@@ -25,6 +25,9 @@ asset="claude-code-statusline-$os-$arch"
 base="https://github.com/levibe/claude-code-statusline/releases/latest/download"
 dest="${CLAUDE_STATUSLINE_INSTALL:-$HOME/.claude/statusline}"
 case "$dest" in /*) ;; *) dest="$PWD/$dest" ;; esac
+# The path settings.json should run: the one asked for, even when it's a link
+command=$dest
+case "$command" in "$HOME"/*) command="~${command#"$HOME"}" ;; esac
 # Through a symlink to the file it points at, as the self-updater does
 hops=0
 while [ -L "$dest" ]; do
@@ -59,3 +62,19 @@ version=$("$staged" --version) || fail "The downloaded binary doesn't run on thi
 mv -f "$staged" "$dest"
 
 echo "Installed $version to $dest"
+
+# Claude Code's settings, in CLAUDE_CONFIG_DIR when that's set
+settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+shown=$settings
+case "$shown" in "$HOME"/*) shown="~${shown#"$HOME"}" ;; esac
+entry='  "statusLine": {
+    "type": "command",
+    "command": "'"$command"'",
+    "refreshInterval": 30
+  }'
+if [ -f "$settings" ]; then
+  printf '\nTo turn it on, set the statusLine entry in %s to:\n\n%s\n' "$shown" "$entry"
+  printf '\nIf your current command starts with options like CLAUDE_STATUSLINE_HIDE=tpm, keep them.\n'
+else
+  printf '\nTo turn it on, create %s with:\n\n{\n%s\n}\n' "$shown" "$entry"
+fi
