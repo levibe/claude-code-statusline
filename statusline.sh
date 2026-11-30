@@ -81,9 +81,11 @@ should_show_window() {
 write_state() {
   _state=$1; shift
   [ -d "$_state" ] && return 0
-  _tmp=$(mktemp "$_state.XXXXXX" 2>/dev/null) || return 0
+  # In a global, so the exit trap removes it if Claude Code cancels the run
+  state_tmp=$(mktemp "$_state.XXXXXX" 2>/dev/null) || return 0
   # shellcheck disable=SC2059 # the format is the caller's
-  printf "$@" > "$_tmp" && mv -f "$_tmp" "$_state" || rm -f "$_tmp"
+  printf "$@" > "$state_tmp" && mv -f "$state_tmp" "$_state" || rm -f "$state_tmp"
+  state_tmp=""
 }
 
 # Strip leading zeros from the named variable's value, in place, so $(( ))
@@ -175,7 +177,12 @@ middle_truncate() {
 
 # Temp file cleanup (set once, covers all temp files created below)
 untracked_list=""
-trap 'rm -f "$untracked_list"' EXIT
+state_tmp=""
+trap 'rm -f "$untracked_list" "$state_tmp"' EXIT
+# Claude Code cancels a run that's still going when the next update arrives;
+# exiting from the signal runs the cleanup above, which an unhandled signal
+# would skip
+trap 'exit 143' HUP INT TERM
 
 # Tokens per minute: a sliding window over the session transcript.
 #
