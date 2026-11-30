@@ -1,0 +1,172 @@
+//! The JSON payload Claude Code pipes to the statusline on stdin.
+//!
+//! Every field is optional and validated on its own: a missing or malformed
+//! field falls back to a default (or hides its indicator) without affecting
+//! the others, and input that isn't JSON at all yields an all-default payload.
+
+use serde_json::Value;
+
+pub struct RateWindow {
+    /// `used_percentage` as written in the payload (digits and at most one
+    /// dot), kept as text so its first decimal can be read without float
+    /// rounding (2.3 * 10 is 22.999… in binary).
+    pub pct: String,
+    /// Reset time, epoch seconds.
+    pub resets_at: i64,
+}
+
+pub struct Payload {
+    pub cwd: String,
+    pub session_id: String,
+    pub transcript_path: String,
+    /// Raw context usage percentage, before rescaling.
+    pub used: i64,
+    /// Validated model name, or "unknown".
+    pub model: String,
+    pub ctx_size: i64,
+    pub duration_ms: i64,
+    pub five_hour: Option<RateWindow>,
+    pub seven_day: Option<RateWindow>,
+    pub cache_warm: bool,
+    /// Prompt cache expiry, epoch seconds; None when the last response
+    /// reported no cache tokens.
+    pub cache_expires: Option<i64>,
+}
+
+impl Payload {
+    pub fn parse(raw: &[u8]) -> Self {
+        let root: Value = serde_json::from_slice(raw).unwrap_or(Value::Null);
+        let at = |path: &[&str]| -> Option<&Value> {
+            path.iter()
+                .try_fold(&root, |v, key| v.get(key))
+                .filter(|v| !matches!(v, Value::Null | Value::Bool(false)))
+        };
+
+        let model = at(&["model", "display_name"])
+            .and_then(Value::as_str)
+            .map(strip_parenthetical)
+            .filter(|m| is_model_name(m))
+            .unwrap_or_else(|| "unknown".to_owned());
+
+        Payload {
+            cwd: text(at(&["cwd"])),
+            session_id: text(at(&["session_id"])),
+            transcript_path: text(at(&["transcript_path"])),
+            used: floor(at(&["context_window", "used_percentage"])),
+            model,
+            ctx_size: floor(at(&["context_window", "context_window_size"])),
+            duration_ms: floor(at(&["cost", "total_duration_ms"])),
+            five_hour: rate_window(at(&["rate_limits", "five_hour"])),
+            seven_day: rate_window(at(&["rate_limits", "seven_day"])),
+            cache_warm: matches!(at(&["prompt_cache", "warm"]), Some(Value::Bool(true)))
+                || at(&["prompt_cache", "warm"]).and_then(Value::as_str) == Some("true"),
+            cache_expires: at(&["prompt_cache", "expires_at"])
+                .and_then(Value::as_f64)
+                .map(|f| f.floor() as i64)
+                .filter(|&s| s > 0),
+        }
+    }
+}
+
+fn text(v: Option<&Value>) -> String {
+    match v {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Number(n)) => n.to_string(),
+        Some(Value::Bool(true)) => "true".to_owned(),
+        _ => String::new(),
+    }
+}
+
+fn floor(v: Option<&Value>) -> i64 {
+    v.and_then(Value::as_f64).map_or(0, |f| f.floor() as i64)
+}
+
+fn rate_window(v: Option<&Value>) -> Option<RateWindow> {
+    let pct = text(v?.get("used_percentage"));
+    let reset = text(v?.get("resets_at"));
+    let pct_ok = !pct.is_empty()
+        && pct.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+        && pct.bytes().filter(|&b| b == b'.').count() <= 1;
+    if !pct_ok || !is_digits(&reset) {
+        return None;
+    }
+    Some(RateWindow {
+        pct,
+        resets_at: reset.parse().ok()?,
+    })
+}
+
+/// Drop a parenthetical suffix such as " (1M context)".
+fn strip_parenthetical(name: &str) -> String {
+    match (name.find('('), name.rfind(')')) {
+        (Some(open), Some(close)) if close > open => {
+            let head = name[..open].trim_end_matches(' ');
+            format!("{head}{}", &name[close + 1..])
+        }
+        _ => name.to_owned(),
+    }
+}
+
+/// "Name N" or "Name N.N" (e.g. "Fable 5", "Opus 4.6"). Claude Code sometimes
+/// hands over garbled names ("Op.6"); those are treated as unknown so they
+/// don't pollute the per-session model cache.
+pub fn is_model_name(s: &str) -> bool {
+    let Some((name, version)) = s.split_once(' ') else {
+        return false;
+    };
+    let mut chars = name.chars();
+    let name_ok = chars.next().is_some_and(|c| c.is_ascii_uppercase())
+        && !chars.as_str().is_empty()
+        && chars.all(|c| c.is_ascii_lowercase());
+    let version_ok = match version.split_once('.') {
+        Some((major, minor)) => is_digits(major) && is_digits(minor),
+        None => is_digits(version),
+    };
+    name_ok && version_ok
+}
+
+pub fn is_digits(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn model_names() {
+        assert!(is_model_name("Opus 4.6"));
+        assert!(is_model_name("Fable 5"));
+        assert!(!is_model_name("Op.6"));
+        assert!(!is_model_name("O 4"));
+        assert!(!is_model_name("Opus 4.6.1"));
+        assert!(!is_model_name("Opus"));
+    }
+
+    #[test]
+    fn strips_parenthetical() {
+        assert_eq!(strip_parenthetical("Opus 4.6 (1M context)"), "Opus 4.6");
+        assert_eq!(strip_parenthetical("Opus 4.6"), "Opus 4.6");
+        assert_eq!(strip_parenthetical("Opus (x"), "Opus (x");
+    }
+
+    #[test]
+    fn garbage_input_defaults() {
+        let p = Payload::parse(b"not json");
+        assert_eq!(p.model, "unknown");
+        assert_eq!(p.used, 0);
+        assert!(p.five_hour.is_none());
+    }
+
+    #[test]
+    fn rate_window_needs_valid_pct_and_reset() {
+        let p = Payload::parse(
+            br#"{"rate_limits":{"five_hour":{"used_percentage":80.5,"resets_at":1700000000},
+                "seven_day":{"used_percentage":10,"resets_at":"soon"}}}"#,
+        );
+        let five = p.five_hour.unwrap();
+        assert_eq!(five.pct, "80.5");
+        assert_eq!(five.resets_at, 1_700_000_000);
+        assert!(p.seven_day.is_none());
+    }
+}

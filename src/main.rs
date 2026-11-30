@@ -1,0 +1,185 @@
+//! A minimal, configurable Claude Code statusline.
+//!
+//! Reads Claude Code's statusline payload on stdin and prints up to two lines:
+//!   ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
+//!   5h N% XhYm  7d N% XdYh  cache Nm
+//! Rate limits show when on pace or at 75%+; the cache countdown in its last
+//! 10 minutes and once cold. Indicators without data are hidden.
+
+mod git;
+mod input;
+mod limits;
+mod render;
+mod session;
+mod tpm;
+mod update;
+
+use std::env;
+use std::io::{self, Read, Write};
+use std::process::ExitCode;
+use std::thread;
+use std::time::SystemTime;
+
+use input::Payload;
+
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        None => {}
+        Some("--version" | "-V") => {
+            println!("{} {}", env!("CARGO_PKG_NAME"), update::VERSION);
+            return ExitCode::SUCCESS;
+        }
+        Some("--update") => {
+            return match update::run() {
+                Ok(update::Outcome::UpToDate) => {
+                    println!(
+                        "{} {} is up to date",
+                        env!("CARGO_PKG_NAME"),
+                        update::VERSION
+                    );
+                    ExitCode::SUCCESS
+                }
+                Ok(update::Outcome::Updated { to }) => {
+                    println!(
+                        "Updated {} {} to {to}",
+                        env!("CARGO_PKG_NAME"),
+                        update::VERSION
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("update failed: {e}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        Some(flag) if flag == update::BACKGROUND_FLAG => {
+            let _ = update::run();
+            return ExitCode::SUCCESS;
+        }
+        Some(other) => {
+            eprintln!(
+                "unknown argument {other:?}\n\nusage: {} [--version | --update]\n\
+                 Reads the Claude Code statusline payload on stdin.",
+                env!("CARGO_PKG_NAME")
+            );
+            return ExitCode::from(2);
+        }
+    }
+
+    let mut raw = Vec::new();
+    let _ = io::stdin().read_to_end(&mut raw);
+    let out = statusline(&Payload::parse(&raw), SystemTime::now());
+    let mut stdout = io::stdout().lock();
+    let _ = stdout.write_all(out.as_bytes());
+    let _ = stdout.flush();
+    drop(stdout);
+
+    update::maybe_spawn();
+    ExitCode::SUCCESS
+}
+
+/// Names from CLAUDE_STATUSLINE_HIDE, a comma-separated list (branch, diff,
+/// model, context, tpm, limits, cache). Spaces are tolerated and unknown
+/// names ignored. A hidden indicator also skips the work behind it.
+struct Hidden(String);
+
+impl Hidden {
+    fn from_env() -> Self {
+        Hidden(
+            env::var("CLAUDE_STATUSLINE_HIDE")
+                .unwrap_or_default()
+                .replace(' ', ""),
+        )
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.0.split(',').any(|n| n == name)
+    }
+}
+
+fn statusline(p: &Payload, now: SystemTime) -> String {
+    let hide = Hidden::from_env();
+    let now_s = now
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    let sid = session::safe_id(&p.session_id);
+    let has_cwd = !p.cwd.is_empty();
+
+    // The transcript scan and the git diff are independent of each other and
+    // of the branch lookup, so they run alongside it.
+    let (branch, diff, tpm) = thread::scope(|s| {
+        let tpm = (!hide.has("tpm"))
+            .then(|| s.spawn(|| tpm::tokens_per_minute(&p.transcript_path, p.duration_ms, now)));
+        let diff = (has_cwd && !hide.has("diff")).then(|| s.spawn(|| git::diff(&p.cwd)));
+        let branch = (has_cwd && !(hide.has("branch") && hide.has("diff")))
+            .then(|| git::branch(&p.cwd, !hide.has("branch")))
+            .flatten();
+        (
+            branch,
+            diff.and_then(|h| h.join().ok()),
+            tpm.and_then(|h| h.join().ok()).unwrap_or(0),
+        )
+    });
+
+    let (model, ctx_size) = session::resolve_model(&sid, &p.model, p.ctx_size, p.duration_ms);
+    let used = render::rescale_context(
+        p.used,
+        ctx_size,
+        env::var("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE").ok().as_deref(),
+    );
+
+    // ─── Line 1: branch, diff, model, context, tpm ───
+    let mut line1 = Vec::new();
+    if let Some(b) = &branch {
+        if !hide.has("branch") {
+            line1.push(render::branch(b));
+        }
+        // The diff ran alongside the branch lookup; it shows only in a repo
+        if let Some(d) = diff.as_ref().and_then(render::diff) {
+            line1.push(d);
+        }
+    }
+    if !hide.has("model") {
+        line1.push(render::model(&model, ctx_size));
+    }
+    if !hide.has("context") {
+        line1.push(render::context(used));
+    }
+    line1.extend(render::tpm(tpm));
+
+    // ─── Line 2: rate limits, prompt cache ───
+    let mut line2 = Vec::new();
+    if !hide.has("limits") && (p.five_hour.is_some() || p.seven_day.is_some()) {
+        let usage = session::UsageState::load(&sid, now_s);
+        let windows = [
+            ("5h", &p.five_hour, limits::FIVE_HOUR_S),
+            ("7d", &p.seven_day, limits::SEVEN_DAY_S),
+        ];
+        for (label, window, length) in windows {
+            if let Some((pct, remaining)) = window
+                .as_ref()
+                .and_then(|w| limits::visible(w, length, usage.first_usage, now_s))
+            {
+                line2.push(render::rate_window(label, pct, remaining));
+            }
+        }
+        if !line2.is_empty() {
+            usage.record_shown(now_s);
+        }
+    }
+    if !hide.has("cache")
+        && let Some(expires) = p.cache_expires
+    {
+        line2.extend(render::cache(p.cache_warm, expires, now_s));
+    }
+
+    let line1 = line1.join(render::SEP);
+    let line2 = line2.join(render::SEP);
+    match (line1.is_empty(), line2.is_empty()) {
+        (_, true) => line1,
+        (true, false) => line2,
+        (false, false) => format!("{line1}\n{line2}"),
+    }
+}
