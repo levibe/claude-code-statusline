@@ -88,8 +88,11 @@ struct Hidden(String);
 impl Hidden {
     fn from_env() -> Self {
         Hidden(
-            env::var("CLAUDE_STATUSLINE_HIDE")
+            // Lossy and newline-trimmed, as statusline.sh reads it through $(…)
+            env::var_os("CLAUDE_STATUSLINE_HIDE")
                 .unwrap_or_default()
+                .to_string_lossy()
+                .trim_end_matches('\n')
                 .replace(' ', ""),
         )
     }

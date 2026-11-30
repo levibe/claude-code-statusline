@@ -294,6 +294,7 @@ if [ -n "$safe_id" ]; then
     # Reject non-numeric cached values (e.g. from a corrupted/truncated file)
     case "$cached_ctx_size" in ""|*[!0-9]*) cached_ctx_size=0 ;; esac
     case "$cached_duration" in ""|*[!0-9]*) cached_duration=0 ;; esac
+    strip_zeros cached_ctx_size; strip_zeros cached_duration
     if [ "$duration_ms" -lt "$cached_duration" ] 2>/dev/null; then
       # duration_ms went backwards → session restarted; reset cache
       [ "$model" != "unknown" ] && write_state "$model_file" '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms"

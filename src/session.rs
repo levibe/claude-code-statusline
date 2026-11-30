@@ -81,7 +81,7 @@ pub fn resolve_model(safe_id: &str, model: &str, ctx_size: i64, duration_ms: i64
     }
 
     let contents = fs::read_to_string(&path).unwrap_or_default();
-    let mut lines = contents.lines();
+    let mut lines = contents.split('\n');
     let cached_model = lines.next().unwrap_or("");
     let mut cached_ctx = lines.next().unwrap_or("");
     let mut cached_duration = lines.next().unwrap_or("");
@@ -136,7 +136,8 @@ impl UsageState {
             };
         }
         let created = fs::read_to_string(&path).ok().and_then(|s| {
-            s.lines()
+            // split, not lines(): a \r stays, as it does for sed and case
+            s.split('\n')
                 .next()
                 .filter(|l| is_digits(l))?
                 .parse::<i64>()
