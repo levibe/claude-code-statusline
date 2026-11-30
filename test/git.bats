@@ -299,3 +299,14 @@ SH
   [[ "$(plain)" == *"main"* ]] || false
   [[ "$(plain)" != *"⧉"* ]] || false
 }
+
+@test "git: a file named HEAD in a repo with no commits isn't diffed as HEAD" {
+  TEST_GIT_REPO=$(mktemp -d)
+  git -C "$TEST_GIT_REPO" init -b main >/dev/null 2>&1
+  printf 'x\n' > "$TEST_GIT_REPO/HEAD"
+  git -C "$TEST_GIT_REPO" add HEAD
+  printf 'x\ny\n' > "$TEST_GIT_REPO/HEAD"
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" == *"main"* ]] || false
+  [[ "$(plain)" != *"+1"* ]] || false
+}

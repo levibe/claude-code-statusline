@@ -435,16 +435,16 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
       added=0
       removed=0
       # Tracked changes require at least one commit
-      if git --no-optional-locks -C "$cwd" rev-parse HEAD 2>/dev/null >/dev/null; then
+      if git --no-optional-locks -C "$cwd" rev-parse --verify --quiet HEAD 2>/dev/null >/dev/null; then
         # Tracked changes (text)
-        stat=$(git --no-optional-locks -C "$cwd" diff --shortstat HEAD 2>/dev/null)
+        stat=$(git --no-optional-locks -C "$cwd" diff --shortstat HEAD -- 2>/dev/null)
         added=$(printf '%s\n' "$stat" | grep -oE '[0-9]+ insertion' | grep -oE '[0-9]+')
         removed=$(printf '%s\n' "$stat" | grep -oE '[0-9]+ deletion' | grep -oE '[0-9]+')
         added=${added:-0}
         removed=${removed:-0}
         # Tracked binary changes: +1 per added/modified, -1 per deleted
-        bin_added=$(git --no-optional-locks -C "$cwd" diff --diff-filter=AM --numstat HEAD 2>/dev/null | grep -c '^-' || true)
-        bin_deleted=$(git --no-optional-locks -C "$cwd" diff --diff-filter=D --numstat HEAD 2>/dev/null | grep -c '^-' || true)
+        bin_added=$(git --no-optional-locks -C "$cwd" diff --diff-filter=AM --numstat HEAD -- 2>/dev/null | grep -c '^-' || true)
+        bin_deleted=$(git --no-optional-locks -C "$cwd" diff --diff-filter=D --numstat HEAD -- 2>/dev/null | grep -c '^-' || true)
         added=$((added + bin_added))
         removed=$((removed + bin_deleted))
       fi
