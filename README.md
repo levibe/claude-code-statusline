@@ -54,7 +54,7 @@ This puts it at `~/.claude/statusline`; set `CLAUDE_STATUSLINE_INSTALL=/other/pa
 curl -o ~/.claude/statusline.sh https://raw.githubusercontent.com/levibe/claude-code-statusline/main/statusline.sh && chmod +x ~/.claude/statusline.sh
 ```
 
-Or clone and symlink: `git clone https://github.com/levibe/claude-code-statusline && ln -s claude-code-statusline/statusline.sh ~/.claude/statusline.sh`
+Or clone and symlink: `git clone https://github.com/levibe/claude-code-statusline && ln -s "$PWD/claude-code-statusline/statusline.sh" ~/.claude/statusline.sh`
 
 2. Add to your `~/.claude/settings.json`, using `~/.claude/statusline.sh` for the script:
 
@@ -148,7 +148,7 @@ cargo build --release && STATUSLINE_BIN=target/release/claude-code-statusline ba
 cargo test
 ```
 
-Debug builds never update themselves. A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform.
+Debug builds never check for updates on their own (`--update` still works). A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform.
 
 Regenerate the README screenshots (needs Chrome or Chromium; set `CHROME=` to point at one if it isn't found):
 

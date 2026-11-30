@@ -10,7 +10,8 @@
 //! (resolving symlinks), which leaves any statusline still running on the old
 //! inode untouched.
 //!
-//! Debug builds never check. CLAUDE_STATUSLINE_NO_UPDATE=1 turns it off.
+//! Debug builds never check on their own (--update still runs).
+//! CLAUDE_STATUSLINE_NO_UPDATE=1 turns it off.
 
 use std::env;
 use std::fmt::Write as _;
@@ -160,8 +161,8 @@ fn stamp_path() -> Option<PathBuf> {
     Some(cache_dir()?.join("last-update-check"))
 }
 
-/// ~/Library/Caches/claude-code-statusline on macOS,
-/// $XDG_CACHE_HOME/claude-code-statusline or ~/.cache/… elsewhere.
+/// $XDG_CACHE_HOME/claude-code-statusline when that's an absolute path,
+/// otherwise ~/Library/Caches/… on macOS and ~/.cache/… elsewhere.
 fn cache_dir() -> Option<PathBuf> {
     // A relative value is ignored, as the XDG spec says; it would otherwise
     // resolve against each session's project folder
