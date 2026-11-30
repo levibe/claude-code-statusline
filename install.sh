@@ -5,6 +5,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh
 #
 # Env: CLAUDE_STATUSLINE_INSTALL=/path/to/binary (default ~/.claude/statusline)
+#      CLAUDE_CONFIG_DIR, where Claude Code's settings.json is (default ~/.claude)
 
 set -eu
 
@@ -25,9 +26,14 @@ asset="claude-code-statusline-$os-$arch"
 base="https://github.com/levibe/claude-code-statusline/releases/latest/download"
 dest="${CLAUDE_STATUSLINE_INSTALL:-$HOME/.claude/statusline}"
 case "$dest" in /*) ;; *) dest="$PWD/$dest" ;; esac
-# The path settings.json should run: the one asked for, even when it's a link
-command=$dest
-case "$command" in "$HOME"/*) command="~${command#"$HOME"}" ;; esac
+# The path settings.json should run: the one asked for, even when it's a
+# link. Shortened to ~/... when it's plain; quoted whole when the shell would
+# otherwise split or expand it.
+case "$dest" in
+  *[!A-Za-z0-9_./-]*) command="'$dest'" ;;
+  "$HOME"/*) command="~${dest#"$HOME"}" ;;
+  *) command=$dest ;;
+esac
 # Through a symlink to the file it points at, as the self-updater does
 hops=0
 while [ -L "$dest" ]; do
@@ -73,8 +79,8 @@ entry='  "statusLine": {
     "refreshInterval": 30
   }'
 if [ -f "$settings" ]; then
-  printf '\nTo turn it on, set the statusLine entry in %s to:\n\n%s\n' "$shown" "$entry"
-  printf '\nIf your current command starts with options like CLAUDE_STATUSLINE_HIDE=tpm, keep them.\n'
+  printf '\n%s\n\n%s\n' "If you haven't yet, turn it on by adding this to $shown (replacing any statusLine entry):" "$entry"
+  printf '\nIf your old command had something in front of it, like CLAUDE_STATUSLINE_HIDE=tpm, keep that.\n'
 else
   printf '\nTo turn it on, create %s with:\n\n{\n%s\n}\n' "$shown" "$entry"
 fi
