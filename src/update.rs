@@ -163,7 +163,9 @@ fn stamp_path() -> Option<PathBuf> {
 /// ~/Library/Caches/claude-code-statusline on macOS,
 /// $XDG_CACHE_HOME/claude-code-statusline or ~/.cache/… elsewhere.
 fn cache_dir() -> Option<PathBuf> {
-    if let Some(xdg) = env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
+    // A relative value is ignored, as the XDG spec says; it would otherwise
+    // resolve against each session's project folder
+    if let Some(xdg) = env::var_os("XDG_CACHE_HOME").filter(|v| Path::new(v).is_absolute()) {
         return Some(PathBuf::from(xdg).join(NAME));
     }
     let home = PathBuf::from(env::var_os("HOME").filter(|v| !v.is_empty())?);
