@@ -7,31 +7,31 @@ load 'helpers'
 @test "model: accepts 'Opus 4.6'" {
   run run_sl "Opus 4.6"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ Opus 4.6"* ]]
+  [[ "$(plain)" == *"✦ Opus 4.6"* ]] || false
 }
 
 @test "model: accepts 'Sonnet 4.6'" {
   run run_sl "Sonnet 4.6"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ Sonnet 4.6"* ]]
+  [[ "$(plain)" == *"✦ Sonnet 4.6"* ]] || false
 }
 
 @test "model: accepts 'Haiku 4.5'" {
   run run_sl "Haiku 4.5"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ Haiku 4.5"* ]]
+  [[ "$(plain)" == *"✦ Haiku 4.5"* ]] || false
 }
 
 @test "model: accepts bare major version 'Fable 5'" {
   run run_sl "Fable 5"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ Fable 5"* ]]
+  [[ "$(plain)" == *"✦ Fable 5"* ]] || false
 }
 
 @test "model: strips parenthetical suffix 'Opus 4.6 (1M context)'" {
   run run_sl "Opus 4.6 (1M context)"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ Opus 4.6"* ]]
+  [[ "$(plain)" == *"✦ Opus 4.6"* ]] || false
 }
 
 # ─── Context window size indicator ───
@@ -39,55 +39,55 @@ load 'helpers'
 @test "model: shows 1M suffix for 1M context" {
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" "" "" "" "" 1000000
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ Opus 4.6 1M"* ]]
+  [[ "$(plain)" == *"✦ Opus 4.6 1M"* ]] || false
 }
 
 @test "model: no 1M suffix for 200k context" {
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" "" "" "" "" 200000
   [ "$status" -eq 0 ]
-  [[ "$(plain)" != *"1M"* ]]
+  [[ "$(plain)" != *"1M"* ]] || false
 }
 
 @test "model: no 1M suffix when context_window_size missing" {
   run run_sl "Opus 4.6"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" != *"1M"* ]]
+  [[ "$(plain)" != *"1M"* ]] || false
 }
 
 @test "model: rejects garbled 'Op.6'" {
   run run_sl "Op.6"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ unknown"* ]]
+  [[ "$(plain)" == *"✦ unknown"* ]] || false
 }
 
 @test "model: rejects truncated 'Son'" {
   run run_sl "Son"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ unknown"* ]]
+  [[ "$(plain)" == *"✦ unknown"* ]] || false
 }
 
 @test "model: rejects lowercase 'opus 4.6'" {
   run run_sl "opus 4.6"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ unknown"* ]]
+  [[ "$(plain)" == *"✦ unknown"* ]] || false
 }
 
 @test "model: rejects trailing text 'Opus 4.6 extra'" {
   run run_sl "Opus 4.6 extra"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ unknown"* ]]
+  [[ "$(plain)" == *"✦ unknown"* ]] || false
 }
 
 @test "model: rejects multi-word name 'Sonnet Max 4.6'" {
   run run_sl "Sonnet Max 4.6"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ unknown"* ]]
+  [[ "$(plain)" == *"✦ unknown"* ]] || false
 }
 
 @test "model: passes through 'unknown' as-is" {
   run run_sl "unknown"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ unknown"* ]]
+  [[ "$(plain)" == *"✦ unknown"* ]] || false
 }
 
 # ─── Model cache ───
@@ -108,7 +108,7 @@ load 'helpers'
   invoke "Opus 4.6" 25 "$TEST_SID" 60000
   # Same duration, CC now reports Sonnet -- cache should win
   run run_sl "Sonnet 4.6" 25 "$TEST_SID" 60000
-  [[ "$(plain)" == *"✦ Opus 4.6"* ]]
+  [[ "$(plain)" == *"✦ Opus 4.6"* ]] || false
   [ "$(cached_model)" = "Opus 4.6" ]
 }
 
@@ -117,14 +117,14 @@ load 'helpers'
   invoke "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" "" "" "" "" 1000000
   # Same duration, different model+ctx_size from CC -- cache should win for both
   run run_sl "Sonnet 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" "" "" "" "" 200000
-  [[ "$(plain)" == *"✦ Opus 4.6 1M"* ]]
+  [[ "$(plain)" == *"✦ Opus 4.6 1M"* ]] || false
   [ "$(cached_ctx_size)" = "1000000" ]
 }
 
 @test "cache: updated when duration increases with known model" {
   invoke "Opus 4.6" 25 "$TEST_SID" 60000
   run run_sl "Sonnet 4.6" 25 "$TEST_SID" 120000
-  [[ "$(plain)" == *"✦ Sonnet 4.6"* ]]
+  [[ "$(plain)" == *"✦ Sonnet 4.6"* ]] || false
   [ "$(cached_model)" = "Sonnet 4.6" ]
   [ "$(cached_duration)" = "120000" ]
 }
@@ -133,14 +133,14 @@ load 'helpers'
   invoke "Opus 4.6" 25 "$TEST_SID" 60000
   # Garbled name fails validation -> treated as unknown -> cache preserved
   run run_sl "Op.6" 25 "$TEST_SID" 120000
-  [[ "$(plain)" == *"✦ Opus 4.6"* ]]
+  [[ "$(plain)" == *"✦ Opus 4.6"* ]] || false
   [ "$(cached_model)" = "Opus 4.6" ]
 }
 
 @test "cache: session restart (duration decreases) resets cache" {
   invoke "Opus 4.6" 25 "$TEST_SID" 120000
   run run_sl "Sonnet 4.6" 25 "$TEST_SID" 5000
-  [[ "$(plain)" == *"✦ Sonnet 4.6"* ]]
+  [[ "$(plain)" == *"✦ Sonnet 4.6"* ]] || false
   [ "$(cached_model)" = "Sonnet 4.6" ]
   [ "$(cached_duration)" = "5000" ]
 }
@@ -150,7 +150,7 @@ load 'helpers'
   run run_sl "unknown" 25 "$TEST_SID" 5000
   # Restart detected but model is unknown -- display shows unknown
   # (old cache is from previous session lifecycle, not reused)
-  [[ "$(plain)" == *"✦ unknown"* ]]
+  [[ "$(plain)" == *"✦ unknown"* ]] || false
 }
 
 @test "cache: sessions are fully isolated" {
@@ -166,7 +166,7 @@ load 'helpers'
   run run_sl "Sonnet 4.6" 25 "$TEST_SID" 60000
   [ "$status" -eq 0 ]
   # duration_ms (60000) > cached_duration (0, missing line), so cache is updated
-  [[ "$(plain)" == *"✦ Sonnet 4.6"* ]]
+  [[ "$(plain)" == *"✦ Sonnet 4.6"* ]] || false
   [ "$(cached_model)" = "Sonnet 4.6" ]
 }
 
@@ -175,14 +175,14 @@ load 'helpers'
   printf 'Opus 4.6\n60000\n' > "/tmp/claude-code-statusline-model-${TEST_SID}"
   # Same duration -- "no new activity" path should restore cached model
   run run_sl "Sonnet 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" "" "" "" "" 200000
-  [[ "$(plain)" == *"✦ Opus 4.6"* ]]
+  [[ "$(plain)" == *"✦ Opus 4.6"* ]] || false
   [ "$(cached_model)" = "Opus 4.6" ]
 }
 
 @test "cache: empty session_id bypasses caching" {
   run run_sl "Opus 4.6" 25 "" 60000
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ Opus 4.6"* ]]
+  [[ "$(plain)" == *"✦ Opus 4.6"* ]] || false
   # No cache file for empty session (safe_id is empty, caching is skipped)
   [ ! -f "/tmp/claude-code-statusline-model-" ]
 }

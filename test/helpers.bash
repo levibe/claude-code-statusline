@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 
+# Assertions end in `|| false`: under bash 3.2 (macOS /bin/bash) a failing
+# `[[ ]]` fails a test only when it's the test's last command.
+
 SCRIPT="$BATS_TEST_DIRNAME/../statusline.sh"
 
 # STATUSLINE_BIN=path/to/claude-code-statusline runs the suite against the

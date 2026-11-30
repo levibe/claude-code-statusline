@@ -7,15 +7,15 @@ load 'helpers'
 @test "bad input: empty JSON object still produces output" {
   run sh -c 'echo "{}" | sh "$1"' _ "$SCRIPT"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ unknown"* ]]
-  [[ "$(plain)" == *"░░░░░ 0%"* ]]
+  [[ "$(plain)" == *"✦ unknown"* ]] || false
+  [[ "$(plain)" == *"░░░░░ 0%"* ]] || false
 }
 
 @test "bad input: non-JSON input produces safe defaults" {
   run sh -c 'echo "not json" | sh "$1"' _ "$SCRIPT"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ unknown"* ]]
-  [[ "$(plain)" == *"░░░░░ 0%"* ]]
+  [[ "$(plain)" == *"✦ unknown"* ]] || false
+  [[ "$(plain)" == *"░░░░░ 0%"* ]] || false
 }
 
 @test "bad input: missing model field shows unknown" {
@@ -29,5 +29,5 @@ load 'helpers'
   }')
   run sh -c 'printf "%s" "$1" | sh "$2"' _ "$json" "$SCRIPT"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ unknown"* ]]
+  [[ "$(plain)" == *"✦ unknown"* ]] || false
 }
