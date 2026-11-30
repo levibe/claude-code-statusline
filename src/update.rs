@@ -1,10 +1,10 @@
 //! Self-update from GitHub Releases.
 //!
-//! At most once a day (an hour after a failed check, such as one that runs
-//! before a new release's binaries are attached) a statusline run starts a
-//! detached copy of itself to look for a newer release. The parent doesn't wait: it has already printed
-//! the statusline, and the child's stdio is closed, so Claude Code sees the
-//! output as soon as the parent exits. The child downloads the binary for
+//! At most once a day (an hour after a check that couldn't reach GitHub or
+//! ran before a new release's binaries were attached) a statusline run starts
+//! a detached copy of itself to look for a newer release. The parent doesn't
+//! wait: it has already printed the statusline, and the child's stdio is
+//! closed, so Claude Code sees the output as soon as the parent exits. The child downloads the binary for
 //! this platform, checks it against the release's .sha256, runs it with
 //! --version, flushes it to disk, and renames it over the running executable
 //! (resolving symlinks), which leaves any statusline still running on the old
@@ -32,8 +32,9 @@ const LATEST_RELEASE: &str =
     "https://api.github.com/repos/levibe/claude-code-statusline/releases/latest";
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 const RETRY_INTERVAL: Duration = Duration::from_secs(60 * 60);
-/// Stamp contents after a check that completed; anything else (a check in
-/// flight or one that failed) retries after RETRY_INTERVAL.
+/// Stamp contents after a check that completed, or failed in a way another
+/// try within the hour wouldn't fix; anything else (a check in flight, or
+/// one that hit a Failure::Retry) retries after RETRY_INTERVAL.
 const CHECKED: &[u8] = b"ok";
 const VERSION_CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BINARY_BYTES: u64 = 64 * 1024 * 1024;
@@ -41,6 +42,23 @@ const MAX_BINARY_BYTES: u64 = 64 * 1024 * 1024;
 pub enum Outcome {
     UpToDate,
     Updated { to: String },
+}
+
+/// A failed check: Retry when the next try could succeed within the hour (the
+/// network, a release whose binaries aren't attached yet), Later when it
+/// couldn't (nowhere to write the binary, a download that doesn't check out),
+/// so a broken install doesn't download a release every hour.
+pub enum Failure {
+    Retry(String),
+    Later(String),
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Failure::Retry(e) | Failure::Later(e) => f.write_str(e),
+        }
+    }
 }
 
 /// The release asset built for this platform, e.g.
@@ -63,8 +81,10 @@ fn opts_out(value: &str) -> bool {
 
 /// Start a background update check if the last completed one was over a
 /// day ago, or the last attempt over an hour ago. The stamp is rewritten
-/// before spawning, so the many statusline runs that follow within the same
-/// second don't each start their own.
+/// before spawning, so later statusline runs don't each start their own.
+/// Runs in the same instant can both pass the check, which costs a duplicate
+/// download; each stages under its own pid and renames atomically, so the
+/// installed binary stays whole.
 pub fn maybe_spawn() {
     if disabled() {
         return;
@@ -99,14 +119,17 @@ pub fn maybe_spawn() {
         .spawn();
 }
 
-/// Run a check, and on success push the next one out a full day.
-pub fn run_and_record() -> Result<Outcome, String> {
-    let outcome = run()?;
-    if let Some(stamp) = stamp_path() {
+/// Run a check and, unless it's worth retrying within the hour, push the
+/// next one out a full day.
+pub fn run_and_record() -> Result<Outcome, Failure> {
+    let result = run();
+    if !matches!(result, Err(Failure::Retry(_)))
+        && let Some(stamp) = stamp_path()
+    {
         let _ = fs::create_dir_all(stamp.parent().unwrap_or(&stamp));
         let _ = fs::write(&stamp, CHECKED);
     }
-    Ok(outcome)
+    result
 }
 
 fn stamp_path() -> Option<PathBuf> {
@@ -128,13 +151,13 @@ fn cache_dir() -> Option<PathBuf> {
     Some(base.join(NAME))
 }
 
-fn run() -> Result<Outcome, String> {
+fn run() -> Result<Outcome, Failure> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(120)))
         .user_agent(format!("{NAME}/{VERSION}"))
         .build()
         .into();
-    let get = |url: &str, limit: u64| -> Result<Vec<u8>, String> {
+    let get = |url: &str, limit: u64| -> Result<Vec<u8>, Failure> {
         let mut request = agent.get(url);
         if url.starts_with("https://api.github.com/") {
             request = request.header("Accept", "application/vnd.github+json");
@@ -142,20 +165,28 @@ fn run() -> Result<Outcome, String> {
         request
             .call()
             .and_then(|mut r| r.body_mut().with_config().limit(limit).read_to_vec())
-            .map_err(|e| format!("{url}: {e}"))
+            .map_err(|e| {
+                let message = format!("{url}: {e}");
+                // Oversized now means oversized in an hour
+                match e {
+                    ureq::Error::BodyExceedsLimit(_) => Failure::Later(message),
+                    _ => Failure::Retry(message),
+                }
+            })
     };
 
     let release: Value = serde_json::from_slice(&get(LATEST_RELEASE, 1024 * 1024)?)
-        .map_err(|e| format!("release metadata: {e}"))?;
-    let Some(plan) = plan(&release, VERSION, &asset_name())? else {
+        .map_err(|e| Failure::Retry(format!("release metadata: {e}")))?;
+    let Some(plan) = plan(&release, VERSION, &asset_name()).map_err(Failure::Retry)? else {
         return Ok(Outcome::UpToDate);
     };
-    let binary = get(&plan.binary_url, MAX_BINARY_BYTES)?;
-    let checksum = get(&plan.checksum_url, 4096)?;
     let exe = env::current_exe()
         .and_then(fs::canonicalize)
-        .map_err(|e| format!("locating the running binary: {e}"))?;
-    install(&binary, &checksum, &plan.version, &exe)?;
+        .map_err(|e| Failure::Later(format!("locating the running binary: {e}")))?;
+    check_writable(&exe).map_err(Failure::Later)?;
+    let binary = get(&plan.binary_url, MAX_BINARY_BYTES)?;
+    let checksum = get(&plan.checksum_url, 4096)?;
+    install(&binary, &checksum, &plan.version, &exe).map_err(Failure::Later)?;
     Ok(Outcome::Updated { to: plan.version })
 }
 
@@ -192,6 +223,23 @@ fn plan(release: &Value, current: &str, asset: &str) -> Result<Option<Plan>, Str
     }))
 }
 
+/// Where a new binary is written before it replaces `exe`.
+fn staging_path(exe: &Path) -> Result<PathBuf, String> {
+    let dir = exe
+        .parent()
+        .ok_or("the running binary has no parent directory")?;
+    Ok(dir.join(format!(".{NAME}.{}.new", std::process::id())))
+}
+
+/// Fails when the folder holding `exe` can't take the staged copy, so a
+/// release isn't downloaded only to be thrown away.
+fn check_writable(exe: &Path) -> Result<(), String> {
+    let staged = staging_path(exe)?;
+    File::create(&staged).map_err(|e| format!("writing {}: {e}", staged.display()))?;
+    let _ = fs::remove_file(&staged);
+    Ok(())
+}
+
 /// Check `binary` against `checksum` (a sha256sum line), stage it beside
 /// `exe` with `exe`'s permissions, make sure it runs and reports `version`,
 /// flush it to disk, then rename it over `exe`. On any failure `exe` is
@@ -212,10 +260,7 @@ fn install(binary: &[u8], checksum: &[u8], version: &str, exe: &Path) -> Result<
         return Err("checksum mismatch".to_owned());
     }
 
-    let dir = exe
-        .parent()
-        .ok_or("the running binary has no parent directory")?;
-    let staged = dir.join(format!(".{NAME}.{}.new", std::process::id()));
+    let staged = staging_path(exe)?;
     let swap = || -> Result<(), String> {
         let mode = fs::metadata(exe).map_or(0o755, |m| m.permissions().mode() & 0o7777);
         // Flushed before the rename, so a crash can't leave a truncated
@@ -236,7 +281,9 @@ fn install(binary: &[u8], checksum: &[u8], version: &str, exe: &Path) -> Result<
         }
         fs::rename(&staged, exe).map_err(|e| format!("replacing {}: {e}", exe.display()))?;
         // Make the rename itself durable
-        let _ = File::open(dir).and_then(|d| d.sync_all());
+        if let Some(dir) = exe.parent() {
+            let _ = File::open(dir).and_then(|d| d.sync_all());
+        }
         Ok(())
     };
     swap().inspect_err(|_| {
@@ -388,6 +435,21 @@ mod tests {
         assert!(install(new.as_bytes(), &sha256_line(new.as_bytes()), "9.9.8", &exe).is_err());
         assert_eq!(fs::read_to_string(&exe).unwrap(), "old");
         assert_eq!(entries(&dir), 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_read_only_folder_is_caught_before_downloading() {
+        let (dir, exe) = fixture("ro");
+        assert!(check_writable(&exe).is_ok());
+        assert_eq!(entries(&dir), 1);
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+        let result = check_writable(&exe);
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        // root ignores the mode, so only a refusal is checked
+        if let Err(e) = result {
+            assert!(e.contains("writing"));
+        }
         fs::remove_dir_all(dir).unwrap();
     }
 

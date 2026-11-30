@@ -75,7 +75,7 @@ Or clone and symlink: `git clone https://github.com/levibe/claude-code-statuslin
 
 ## Updates
 
-The binary checks GitHub for a new release at most once a day, or an hour after a check that failed. The check runs in a detached background process after the statusline has printed, so it never slows a refresh. A new release is downloaded, verified against its published SHA-256, test-run, and swapped in place of the binary (through a symlink, if that's how it was installed).
+The binary checks GitHub for a new release at most once a day, or an hour after a check cut short by the network or a release still being built. The check runs in a detached background process after the statusline has printed, so it never slows a refresh. A new release is downloaded, verified against its published SHA-256, test-run, and swapped in place of the binary (through a symlink, if that's how it was installed).
 
 - `~/.claude/statusline --update` updates now
 - `CLAUDE_STATUSLINE_NO_UPDATE=1` turns automatic updates off (set it the same way as `CLAUDE_STATUSLINE_HIDE`, below)
