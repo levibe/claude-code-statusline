@@ -19,8 +19,9 @@ const UNTRACKED_LINE_CAP: u64 = 10_000;
 /// own heuristic, so untracked files are judged the way tracked ones are).
 const BINARY_SNIFF_BYTES: u64 = 8000;
 
-fn git_raw(cwd: &str, args: &[&str]) -> Option<(bool, Vec<u8>)> {
-    let out = Command::new("git")
+/// stdout, whatever the exit status; empty when git can't be run.
+fn git_stdout(cwd: &str, args: &[&str]) -> Vec<u8> {
+    Command::new("git")
         .arg("--no-optional-locks")
         .arg("-C")
         .arg(cwd)
@@ -28,16 +29,15 @@ fn git_raw(cwd: &str, args: &[&str]) -> Option<(bool, Vec<u8>)> {
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
-        .ok()?;
-    Some((out.status.success(), out.stdout))
+        .map(|out| out.stdout)
+        .unwrap_or_default()
 }
 
 /// stdout with trailing newlines removed, whatever the exit status (like a
 /// shell `$(…)`): `rev-parse --abbrev-ref HEAD` in an empty repo fails but
 /// still prints HEAD.
 fn git(cwd: &str, args: &[&str]) -> String {
-    let stdout = git_raw(cwd, args).map(|(_, out)| out).unwrap_or_default();
-    String::from_utf8_lossy(&stdout)
+    String::from_utf8_lossy(&git_stdout(cwd, args))
         .trim_end_matches('\n')
         .to_owned()
 }
@@ -144,7 +144,7 @@ fn folder_matches_branch(folder: &str, branch: &str, common_dir: &str) -> bool {
 
 /// Past 19 characters, keep 9 per side around an ellipsis, so a full ticket
 /// id (PRO-14555) survives the cut and so does a collision suffix.
-pub fn middle_truncate(s: &str) -> String {
+fn middle_truncate(s: &str) -> String {
     let chars: Vec<char> = s.chars().collect();
     if chars.len() < 20 {
         return s.to_owned();
@@ -154,7 +154,6 @@ pub fn middle_truncate(s: &str) -> String {
     format!("{head}…{tail}")
 }
 
-#[derive(Default)]
 pub struct Diff {
     pub added: u64,
     pub removed: u64,
@@ -178,9 +177,7 @@ pub fn diff(cwd: &str) -> Diff {
         let stat = s.spawn(|| git(cwd, &["diff", "--shortstat", "HEAD", "--"]));
         let added = s.spawn(|| binary("--diff-filter=AM"));
         let removed = s.spawn(|| binary("--diff-filter=D"));
-        let listing = git_raw(cwd, &["ls-files", "--others", "--exclude-standard", "-z"])
-            .map(|(_, out)| out)
-            .unwrap_or_default();
+        let listing = git_stdout(cwd, &["ls-files", "--others", "--exclude-standard", "-z"]);
         (
             stat.join().unwrap_or_default(),
             added.join().unwrap_or(0),
