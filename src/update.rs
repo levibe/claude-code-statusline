@@ -329,7 +329,8 @@ fn reported_version(path: &Path, timeout: Duration) -> Result<String, String> {
     let deadline = Instant::now() + timeout;
     loop {
         match child.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(status)) if status.success() => break,
+            Ok(Some(status)) => return Err(format!("the new binary's --version {status}")),
             Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
             _ => {
                 let _ = child.kill();
@@ -457,6 +458,16 @@ mod tests {
         let new = format!("#!/bin/sh\necho {NAME} 9.9.9\n");
         assert!(install(new.as_bytes(), &sha256_line(b"other"), "9.9.9", &exe).is_err());
         assert!(install(new.as_bytes(), &sha256_line(new.as_bytes()), "9.9.8", &exe).is_err());
+        let failing = format!("#!/bin/sh\necho {NAME} 9.9.9\nexit 1\n");
+        assert!(
+            install(
+                failing.as_bytes(),
+                &sha256_line(failing.as_bytes()),
+                "9.9.9",
+                &exe
+            )
+            .is_err()
+        );
         assert_eq!(fs::read_to_string(&exe).unwrap(), "old");
         assert_eq!(entries(&dir), 1);
         fs::remove_dir_all(dir).unwrap();
