@@ -10,6 +10,11 @@
 ### Changed
 
 - Install the shell script from the latest release instead of `main`
+- The binary starts its daily update check before rendering, so a release that fails to render can still update
+
+### Fixed
+
+- The binary rounds fractional token counts down and reads a hide list ending in spaces and a newline, as `statusline.sh` does
 
 ## 1.9.0
 
