@@ -194,3 +194,12 @@ load 'helpers'
   # No cache file for empty session (safe_id is empty, caching is skipped)
   [ ! -f "/tmp/claude-code-statusline-model-" ]
 }
+
+@test "model: a link planted at the cache path is replaced, not followed" {
+  printf 'keep\n' > "$BATS_TEST_TMPDIR/target"
+  ln -s "$BATS_TEST_TMPDIR/target" "/tmp/claude-code-statusline-model-$TEST_SID"
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000
+  [ "$(cat "$BATS_TEST_TMPDIR/target")" = keep ]
+  [ ! -L "/tmp/claude-code-statusline-model-$TEST_SID" ]
+  [ "$(sed -n 1p "/tmp/claude-code-statusline-model-$TEST_SID")" = "Opus 4.6" ]
+}

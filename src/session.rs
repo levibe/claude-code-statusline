@@ -3,7 +3,8 @@
 //! rate limit first-use window.
 
 use std::fs;
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 use crate::input::is_digits;
 
@@ -24,6 +25,24 @@ fn state_path(prefix: &str, safe_id: &str) -> PathBuf {
     PathBuf::from(format!("/tmp/{prefix}-{safe_id}"))
 }
 
+/// Write through a fresh temp file and a rename, as statusline.sh does: a
+/// concurrent run never reads the file half-written, and a link planted at
+/// the path is replaced, not followed.
+fn write_state(path: &Path, contents: &str) {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(format!(".{}", std::process::id()));
+    let tmp = PathBuf::from(tmp);
+    let written = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .and_then(|mut f| f.write_all(contents.as_bytes()))
+        .and_then(|()| fs::rename(&tmp, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+}
+
 /// Per-session model cache: keeps a model change made in another session
 /// from showing here before this session has new activity.
 ///
@@ -41,7 +60,7 @@ pub fn resolve_model(safe_id: &str, model: &str, ctx_size: i64, duration_ms: i64
     let known = model != "unknown";
     let record = || {
         if known {
-            let _ = fs::write(&path, format!("{model}\n{ctx_size}\n{duration_ms}\n"));
+            write_state(&path, &format!("{model}\n{ctx_size}\n{duration_ms}\n"));
         }
     };
     if !path.is_file() {
@@ -126,7 +145,7 @@ impl UsageState {
         if let Some(path) = &self.path
             && !self.exists
         {
-            let _ = fs::write(path, format!("{now}\n"));
+            write_state(path, &format!("{now}\n"));
         }
     }
 }
