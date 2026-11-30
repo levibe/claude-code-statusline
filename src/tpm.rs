@@ -155,10 +155,11 @@ fn parse_message(line: &[u8]) -> Option<(String, Message)> {
         return None;
     }
     let message = v.get("message")?;
+    // Keyed by the id's JSON text, so a numeric 1 and a string "1" stay
+    // separate messages, as they do in statusline.sh's jq
     let id = match message.get("id")? {
-        Value::String(s) => s.clone(),
         Value::Null => return None,
-        other => other.to_string(),
+        id => id.to_string(),
     };
     let usage = message.get("usage");
     let tokens = |key: &str| {
@@ -236,6 +237,16 @@ mod tests {
         ]
         .join("\n");
         assert_eq!(work_since(t.as_bytes(), "2026-01-01T00:00:00.000Z"), 95);
+    }
+
+    #[test]
+    fn numeric_and_string_ids_stay_separate() {
+        let t = [
+            r#"{"type":"assistant","timestamp":"2026-01-01T00:00:00.000Z","message":{"id":1,"usage":{"cache_read_input_tokens":1000,"output_tokens":10}}}"#,
+            r#"{"type":"assistant","timestamp":"2026-01-01T00:00:01.000Z","message":{"id":"1","usage":{"cache_read_input_tokens":1010,"output_tokens":20}}}"#,
+        ]
+        .join("\n");
+        assert_eq!(work_since(t.as_bytes(), "2026-01-01T00:00:00.000Z"), 30);
     }
 
     #[test]
