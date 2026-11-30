@@ -2,7 +2,7 @@
 name = "claude-code-statusline"
 # Keep in step with CHANGELOG.md: the self-updater compares this against the
 # latest release tag, and the release workflow refuses a tag that differs.
-version = "1.8.0"
+version = "1.9.0"
 edition = "2024"
 rust-version = "1.89"
 description = "A minimal, configurable Claude Code statusline"

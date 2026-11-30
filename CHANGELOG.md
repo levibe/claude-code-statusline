@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.9.0
 
 ### Added
 
-- A native binary build of the statusline (Rust), with the same output, configuration, and session state as `statusline.sh`
-- The binary updates itself from GitHub releases at most once a day; `--update` updates now and `CLAUDE_STATUSLINE_NO_UPDATE=1` turns it off
-- `install.sh` to download the binary for this platform
+- Add a native binary build (Rust) with the same output, configuration, and session state as `statusline.sh`
+- Update the binary from GitHub releases at most once a day; `--update` updates now and `CLAUDE_STATUSLINE_NO_UPDATE=1` turns it off
+- Add `install.sh` to download the binary for this platform
 
 ### Fixed
 
