@@ -74,13 +74,14 @@ should_show_window() {
   fi
 }
 
-# Write a state file ($1) from a printf format and arguments, through a temp
-# file and a rename: a concurrent run never reads it half-written, and a link
-# planted at the path is replaced, not followed.
+# Write a state file ($1) from a printf format and arguments, through a
+# mktemp file and a rename: a concurrent run never reads it half-written, and
+# a link planted at either path is replaced or refused, never followed.
 write_state() {
   _state=$1; shift
+  _tmp=$(mktemp "$_state.XXXXXX" 2>/dev/null) || return 0
   # shellcheck disable=SC2059 # the format is the caller's
-  printf "$@" > "$_state.$$" && mv -f "$_state.$$" "$_state" || rm -f "$_state.$$"
+  printf "$@" > "$_tmp" && mv -f "$_tmp" "$_state" || rm -f "$_tmp"
 }
 
 # Strip leading zeros from the named variable's value, in place, so $(( ))
