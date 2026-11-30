@@ -68,11 +68,12 @@ impl Payload {
     }
 }
 
+/// A string or number as text; anything else is empty, as in statusline.sh's
+/// jq `str`.
 fn text(v: Option<&Value>) -> String {
     match v {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Number(n)) => n.to_string(),
-        Some(Value::Bool(true)) => "true".to_owned(),
         _ => String::new(),
     }
 }
@@ -156,6 +157,14 @@ mod tests {
         assert_eq!(p.model, "unknown");
         assert_eq!(p.used, 0);
         assert!(p.five_hour.is_none());
+    }
+
+    #[test]
+    fn text_fields_take_strings_and_numbers_only() {
+        let p = Payload::parse(br#"{"session_id":true,"cwd":7,"transcript_path":["a"]}"#);
+        assert_eq!(p.session_id, "");
+        assert_eq!(p.cwd, "7");
+        assert_eq!(p.transcript_path, "");
     }
 
     #[test]

@@ -67,19 +67,20 @@ pub fn rescale_context(used: i64, ctx_size: i64, autocompact_override: Option<&s
             .then(|| s.parse::<i64>().ok())
             .flatten()
     }) {
-        Some(pct @ 1..=100) => size * pct / 100,
+        Some(pct @ 1..=100) => size.saturating_mul(pct) / 100,
         _ => size - 33_000,
     };
     if effective <= 0 {
         return used;
     }
-    (used * size / effective).min(100)
+    // Saturating: an absurd payload shouldn't wrap to a negative percentage
+    (used.saturating_mul(size) / effective).min(100)
 }
 
 /// A 5-character bar in 4 shades (░▒▓█), 20 visual steps.
 pub fn context(used: i64) -> String {
     let bar: String = (0..5)
-        .map(|i| match used - i * 20 {
+        .map(|i| match used.saturating_sub(i * 20) {
             r if r >= 20 => '█',
             r if r >= 13 => '▓',
             r if r >= 7 => '▒',
@@ -206,6 +207,8 @@ mod tests {
         assert_eq!(rescale_context(70, 200_000, Some("100")), 70);
         assert_eq!(rescale_context(40, 200_000, Some("50")), 80);
         assert_eq!(rescale_context(70, 200_000, Some("abc")), 83);
+        assert_eq!(rescale_context(i64::MAX / 2, 1_000_000, None), 100);
+        assert_eq!(context(i64::MIN).matches('░').count(), 5);
     }
 
     #[test]

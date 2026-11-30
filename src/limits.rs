@@ -12,11 +12,14 @@ pub fn visible(w: &RateWindow, window_s: i64, first_usage: bool, now: i64) -> Op
     let (int, frac) = w.pct.split_once('.').unwrap_or((&w.pct, ""));
     let int: i64 = int.parse().unwrap_or(0);
     let tenth: i64 = frac.get(..1).and_then(|d| d.parse().ok()).unwrap_or(0);
-    let pct_x10 = int * 10 + tenth;
+    let pct_x10 = int.saturating_mul(10).saturating_add(tenth);
     let remaining = (w.resets_at - now).max(0);
     let elapsed = window_s - remaining;
 
-    let show = first_usage || int >= 75 || elapsed <= 0 || pct_x10 * window_s >= 1000 * elapsed;
+    let show = first_usage
+        || int >= 75
+        || elapsed <= 0
+        || pct_x10.saturating_mul(window_s) >= 1000 * elapsed;
     show.then_some((int, remaining))
 }
 
