@@ -1,8 +1,9 @@
-# Attach a binary per platform, plus its .sha256, to each published release.
-# The self-updater and install.sh look for these exact asset names. Pull
-# requests run the same builds without the tag check or upload, so a target
-# that no longer builds shows up before a release depends on it.
-name: Release binaries
+# Attach a binary per platform, plus its .sha256, and statusline.sh to each
+# published release. The self-updater, install.sh and the README look for
+# these exact asset names. Pull requests run the same builds without the tag
+# check or upload, so a target that no longer builds shows up before a
+# release depends on it.
+name: Release
 
 on:
   pull_request:
@@ -76,3 +77,21 @@ jobs:
           cp "target/${{ matrix.target }}/release/claude-code-statusline" "${{ matrix.asset }}"
           shasum -a 256 "${{ matrix.asset }}" > "${{ matrix.asset }}.sha256"
           gh release upload "$TAG" "${{ matrix.asset }}" "${{ matrix.asset }}.sha256" --clobber
+
+  # The shell script, so its install comes from a release like the binary's
+  script:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - name: Upload statusline.sh to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shasum -a 256 statusline.sh > statusline.sh.sha256
+          gh release upload "$TAG" statusline.sh statusline.sh.sha256 --clobber
