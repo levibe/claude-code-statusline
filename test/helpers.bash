@@ -2,6 +2,14 @@
 
 SCRIPT="$BATS_TEST_DIRNAME/../statusline.sh"
 
+# STATUSLINE_BIN=path/to/claude-code-statusline runs the suite against the
+# Rust binary instead of the shell script
+if [ -n "${STATUSLINE_BIN:-}" ]; then
+  STATUSLINE_BIN="$(cd "$(dirname "$STATUSLINE_BIN")" && pwd)/$(basename "$STATUSLINE_BIN")"
+  export STATUSLINE_BIN
+  SCRIPT="$BATS_TEST_DIRNAME/rust-shim.sh"
+fi
+
 setup() {
   TEST_SID="bats-$$-${BATS_TEST_NUMBER}"
   cleanup_state "$TEST_SID"
