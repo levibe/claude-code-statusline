@@ -31,7 +31,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Some("--update") => {
-            return match update::run() {
+            return match update::run_and_record() {
                 Ok(update::Outcome::UpToDate) => {
                     println!(
                         "{} {} is up to date",
@@ -55,7 +55,7 @@ fn main() -> ExitCode {
             };
         }
         Some(flag) if flag == update::BACKGROUND_FLAG => {
-            let _ = update::run();
+            let _ = update::run_and_record();
             return ExitCode::SUCCESS;
         }
         Some(other) => {

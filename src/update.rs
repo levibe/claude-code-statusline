@@ -1,24 +1,26 @@
 //! Self-update from GitHub Releases.
 //!
-//! At most once a day a statusline run starts a detached copy of itself to
-//! look for a newer release. The parent doesn't wait: it has already printed
+//! At most once a day (an hour after a failed check, such as one that runs
+//! before a new release's binaries are attached) a statusline run starts a
+//! detached copy of itself to look for a newer release. The parent doesn't wait: it has already printed
 //! the statusline, and the child's stdio is closed, so Claude Code sees the
 //! output as soon as the parent exits. The child downloads the binary for
 //! this platform, checks it against the release's .sha256, runs it with
-//! --version, and renames it over the running executable (resolving
-//! symlinks), which leaves any statusline still running on the old inode
-//! untouched.
+//! --version, flushes it to disk, and renames it over the running executable
+//! (resolving symlinks), which leaves any statusline still running on the old
+//! inode untouched.
 //!
 //! Debug builds never check. CLAUDE_STATUSLINE_NO_UPDATE=1 turns it off.
 
 use std::env;
 use std::fmt::Write as _;
-use std::fs;
+use std::fs::{self, File};
+use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -29,6 +31,11 @@ const NAME: &str = env!("CARGO_PKG_NAME");
 const LATEST_RELEASE: &str =
     "https://api.github.com/repos/levibe/claude-code-statusline/releases/latest";
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+const RETRY_INTERVAL: Duration = Duration::from_secs(60 * 60);
+/// Stamp contents after a check that completed; anything else (a check in
+/// flight or one that failed) retries after RETRY_INTERVAL.
+const CHECKED: &[u8] = b"ok";
+const VERSION_CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BINARY_BYTES: u64 = 64 * 1024 * 1024;
 
 pub enum Outcome {
@@ -43,23 +50,41 @@ pub fn asset_name() -> String {
 }
 
 pub fn disabled() -> bool {
-    cfg!(debug_assertions)
-        || env::var_os("CLAUDE_STATUSLINE_NO_UPDATE").is_some_and(|v| !v.is_empty())
+    cfg!(debug_assertions) || env::var("CLAUDE_STATUSLINE_NO_UPDATE").is_ok_and(|v| opts_out(&v))
 }
 
-/// Start a background update check if the last one was over a day ago.
-/// The timestamp is written before spawning, so the many statusline runs
-/// that follow within the same second don't each start their own.
+/// Any value but empty, 0, false, or no.
+fn opts_out(value: &str) -> bool {
+    !matches!(
+        value.trim().to_ascii_lowercase().as_str(),
+        "" | "0" | "false" | "no"
+    )
+}
+
+/// Start a background update check if the last completed one was over a
+/// day ago, or the last attempt over an hour ago. The stamp is rewritten
+/// before spawning, so the many statusline runs that follow within the same
+/// second don't each start their own.
 pub fn maybe_spawn() {
     if disabled() {
         return;
     }
-    let Some(dir) = cache_dir() else { return };
-    let stamp = dir.join("last-update-check");
+    let Some(stamp) = stamp_path() else { return };
+    let interval = match fs::read(&stamp) {
+        Ok(contents) if contents == CHECKED => CHECK_INTERVAL,
+        _ => RETRY_INTERVAL,
+    };
     let fresh = fs::metadata(&stamp)
         .and_then(|m| m.modified())
-        .is_ok_and(|t| t.elapsed().is_ok_and(|age| age < CHECK_INTERVAL));
-    if fresh || fs::create_dir_all(&dir).is_err() || fs::write(&stamp, b"").is_err() {
+        .is_ok_and(|t| t.elapsed().is_ok_and(|age| age < interval));
+    if fresh {
+        return;
+    }
+    let claimed = stamp
+        .parent()
+        .is_some_and(|dir| fs::create_dir_all(dir).is_ok())
+        && fs::write(&stamp, b"pending").is_ok();
+    if !claimed {
         return;
     }
     let Ok(exe) = env::current_exe() else { return };
@@ -72,6 +97,20 @@ pub fn maybe_spawn() {
         .stderr(Stdio::null())
         .process_group(0)
         .spawn();
+}
+
+/// Run a check, and on success push the next one out a full day.
+pub fn run_and_record() -> Result<Outcome, String> {
+    let outcome = run()?;
+    if let Some(stamp) = stamp_path() {
+        let _ = fs::create_dir_all(stamp.parent().unwrap_or(&stamp));
+        let _ = fs::write(&stamp, CHECKED);
+    }
+    Ok(outcome)
+}
+
+fn stamp_path() -> Option<PathBuf> {
+    Some(cache_dir()?.join("last-update-check"))
 }
 
 /// ~/Library/Caches/claude-code-statusline on macOS,
@@ -89,7 +128,7 @@ fn cache_dir() -> Option<PathBuf> {
     Some(base.join(NAME))
 }
 
-pub fn run() -> Result<Outcome, String> {
+fn run() -> Result<Outcome, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(120)))
         .user_agent(format!("{NAME}/{VERSION}"))
@@ -154,8 +193,9 @@ fn plan(release: &Value, current: &str, asset: &str) -> Result<Option<Plan>, Str
 }
 
 /// Check `binary` against `checksum` (a sha256sum line), stage it beside
-/// `exe`, make sure it runs and reports `version`, then rename it over `exe`.
-/// On any failure `exe` is untouched and the staged copy removed.
+/// `exe` with `exe`'s permissions, make sure it runs and reports `version`,
+/// flush it to disk, then rename it over `exe`. On any failure `exe` is
+/// untouched and the staged copy removed.
 fn install(binary: &[u8], checksum: &[u8], version: &str, exe: &Path) -> Result<(), String> {
     let expected = String::from_utf8_lossy(checksum)
         .split_whitespace()
@@ -177,26 +217,61 @@ fn install(binary: &[u8], checksum: &[u8], version: &str, exe: &Path) -> Result<
         .ok_or("the running binary has no parent directory")?;
     let staged = dir.join(format!(".{NAME}.{}.new", std::process::id()));
     let swap = || -> Result<(), String> {
-        fs::write(&staged, binary).map_err(|e| format!("writing {}: {e}", staged.display()))?;
-        fs::set_permissions(&staged, fs::Permissions::from_mode(0o755))
+        let mode = fs::metadata(exe).map_or(0o755, |m| m.permissions().mode() & 0o7777);
+        // Flushed before the rename, so a crash can't leave a truncated
+        // binary in place that would be unable to update itself
+        let write = || -> std::io::Result<()> {
+            let mut file = File::create(&staged)?;
+            file.write_all(binary)?;
+            file.sync_all()
+        };
+        write().map_err(|e| format!("writing {}: {e}", staged.display()))?;
+        fs::set_permissions(&staged, fs::Permissions::from_mode(mode))
             .map_err(|e| e.to_string())?;
-        let reported = Command::new(&staged)
-            .arg("--version")
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|e| format!("running the new binary: {e}"))?;
-        let reported = String::from_utf8_lossy(&reported.stdout);
-        if reported.trim() != format!("{NAME} {version}") {
+        let reported = reported_version(&staged, VERSION_CHECK_TIMEOUT)?;
+        if reported != format!("{NAME} {version}") {
             return Err(format!(
-                "the new binary reports {:?}, expected {version}",
-                reported.trim()
+                "the new binary reports {reported:?}, expected {version}"
             ));
         }
-        fs::rename(&staged, exe).map_err(|e| format!("replacing {}: {e}", exe.display()))
+        fs::rename(&staged, exe).map_err(|e| format!("replacing {}: {e}", exe.display()))?;
+        // Make the rename itself durable
+        let _ = File::open(dir).and_then(|d| d.sync_all());
+        Ok(())
     };
     swap().inspect_err(|_| {
         let _ = fs::remove_file(&staged);
     })
+}
+
+/// `path --version`, trimmed. A binary that hasn't answered within
+/// `timeout` is killed, so a broken release can't leave the
+/// updater hanging.
+fn reported_version(path: &Path, timeout: Duration) -> Result<String, String> {
+    let mut child = Command::new(path)
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("running the new binary: {e}"))?;
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("the new binary didn't answer --version".to_owned());
+            }
+        }
+    }
+    let mut out = String::new();
+    if let Some(mut stdout) = child.stdout.take() {
+        let _ = stdout.read_to_string(&mut out);
+    }
+    Ok(out.trim().to_owned())
 }
 
 /// Whether `candidate` (MAJOR.MINOR.PATCH) is a later release than
@@ -254,6 +329,17 @@ mod tests {
         assert!(plan(&serde_json::json!({}), "1.8.0", "x").is_err());
     }
 
+    #[test]
+    fn opt_out_values() {
+        assert!(opts_out("1") && opts_out("true") && opts_out("yes"));
+        assert!(!opts_out("") && !opts_out("0") && !opts_out("False") && !opts_out("no"));
+    }
+
+    /// The install tests run scripts they've just written. Run concurrently,
+    /// one thread's fork can inherit the other's open write handle, and exec
+    /// then fails with ETXTBSY on Linux.
+    static SPAWNS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// A temp dir holding an "installed" binary; the stand-in new binary is a
     /// shell script that answers --version.
     fn fixture(name: &str) -> (PathBuf, PathBuf) {
@@ -279,22 +365,42 @@ mod tests {
 
     #[test]
     fn install_replaces_the_binary() {
+        let _serial = SPAWNS.lock().unwrap_or_else(|e| e.into_inner());
         let (dir, exe) = fixture("ok");
+        fs::set_permissions(&exe, fs::Permissions::from_mode(0o750)).unwrap();
         let new = format!("#!/bin/sh\necho {NAME} 9.9.9\n");
         install(new.as_bytes(), &sha256_line(new.as_bytes()), "9.9.9", &exe).unwrap();
         assert_eq!(fs::read_to_string(&exe).unwrap(), new);
+        assert_eq!(
+            fs::metadata(&exe).unwrap().permissions().mode() & 0o777,
+            0o750
+        );
         assert_eq!(entries(&dir), 1);
         fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn install_rejects_a_bad_checksum_or_version() {
+        let _serial = SPAWNS.lock().unwrap_or_else(|e| e.into_inner());
         let (dir, exe) = fixture("bad");
         let new = format!("#!/bin/sh\necho {NAME} 9.9.9\n");
         assert!(install(new.as_bytes(), &sha256_line(b"other"), "9.9.9", &exe).is_err());
         assert!(install(new.as_bytes(), &sha256_line(new.as_bytes()), "9.9.8", &exe).is_err());
         assert_eq!(fs::read_to_string(&exe).unwrap(), "old");
         assert_eq!(entries(&dir), 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_hung_binary_times_out() {
+        let _serial = SPAWNS.lock().unwrap_or_else(|e| e.into_inner());
+        let (dir, _) = fixture("hang");
+        let script = dir.join("hang");
+        fs::write(&script, "#!/bin/sh\nexec sleep 30\n").unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let started = Instant::now();
+        assert!(reported_version(&script, Duration::from_millis(200)).is_err());
+        assert!(started.elapsed() < Duration::from_secs(5));
         fs::remove_dir_all(dir).unwrap();
     }
 
