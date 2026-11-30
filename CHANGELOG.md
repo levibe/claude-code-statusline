@@ -8,6 +8,14 @@
 - The binary updates itself from GitHub releases at most once a day; `--update` updates now and `CLAUDE_STATUSLINE_NO_UPDATE=1` turns it off
 - `install.sh` to download the binary for this platform
 
+### Fixed
+
+- Count untracked lines in `statusline.sh` when it runs outside the session's directory
+- A mistyped payload field no longer blanks every other field in `statusline.sh`, and an array field can no longer run as a command
+- Backslashes in the payload no longer reset `statusline.sh` under shells whose `echo` reads escapes (dash)
+- Read `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` and rate limit values with leading zeros as decimal, not octal
+- A malformed transcript line no longer zeroes throughput
+
 ## 1.8.0
 
 ### Added

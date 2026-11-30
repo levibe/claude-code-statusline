@@ -115,3 +115,9 @@ load 'helpers'
   [[ "$output" == *$'\033[38;5;208m'* ]] || false
   [[ "$output" != *$'\033[91m'"█"* ]] || false
 }
+
+@test "rescale: an override with a leading zero is decimal, not octal" {
+  # 050 is 50%, not octal 40: 40 * 200000 / 100000 = 80
+  CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=050 run run_sl_rescaled "Opus 4.6" 40 "" "" "" "" "" "" "" "" "" "" 200000
+  [[ "$(plain)" == *" 80%"* ]] || false
+}

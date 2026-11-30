@@ -261,3 +261,11 @@ load 'helpers'
   run run_tpm
   [[ "$output" == *$'\033[38;5;198m'"ϟ"* ]] || false
 }
+
+@test "tpm: a malformed assistant line doesn't zero the rest of the transcript" {
+  add_message 10 0 0 1000 500
+  printf '{"type":"assistant","timestamp":"%s","message":"oops"}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$(transcript_path)"
+  run run_tpm
+  [[ "$(plain)" == *"ϟ 500 tpm"* ]] || false
+}

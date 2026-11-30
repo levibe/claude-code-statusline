@@ -74,24 +74,40 @@ should_show_window() {
   fi
 }
 
+# Strip leading zeros from the named variable's value, in place, so $(( ))
+# doesn't read it as octal (050 would be 40, and 08 an error).
+strip_zeros() {
+  eval "_v=\${$1}"
+  while :; do
+    case "$_v" in 0[0-9]*) _v=${_v#0} ;; *) break ;; esac
+  done
+  eval "$1=\$_v"
+}
+
 input=$(cat)
 
-# Single jq call to extract all fields (floor handles potential floats)
-eval "$(echo "$input" | jq -r '
-  "cwd=\(.cwd // "" | @sh)",
-  "session_id=\(.session_id // "" | @sh)",
-  "transcript_path=\(.transcript_path // "" | @sh)",
-  "used=\(.context_window.used_percentage // 0 | floor | @sh)",
-  "model=\(.model.display_name // "unknown" | sub(" *\\(.*\\)"; "") | @sh)",
-  "ctx_size=\(.context_window.context_window_size // 0 | floor | @sh)",
-  "duration_ms=\(.cost.total_duration_ms // 0 | floor | @sh)",
-  "rl_5h_pct=\(.rate_limits.five_hour.used_percentage // "" | @sh)",
-  "rl_5h_reset=\(.rate_limits.five_hour.resets_at // "" | @sh)",
-  "rl_7d_pct=\(.rate_limits.seven_day.used_percentage // "" | @sh)",
-  "rl_7d_reset=\(.rate_limits.seven_day.resets_at // "" | @sh)",
-  "cache_warm=\(.prompt_cache.warm // "" | @sh)",
-  "cache_expires=\(.prompt_cache.expires_at | if type == "number" then floor else 0 end | @sh)"
-')"
+# Single jq call to extract all fields. Each one is coerced to a string or a
+# whole number before @sh, so a field of the wrong type falls back to its
+# default instead of failing the whole extraction (or, for an array, quoting
+# as several words that eval would run as a command). printf, not echo: sh's
+# echo interprets backslash escapes inside the JSON.
+eval "$(printf '%s' "$input" | jq -r '
+  def str: if type == "string" or type == "number" then tostring else "" end;
+  def int: if type == "number" then floor else 0 end;
+  "cwd=\(.cwd | str | @sh)",
+  "session_id=\(.session_id | str | @sh)",
+  "transcript_path=\(.transcript_path | str | @sh)",
+  "used=\(.context_window.used_percentage | int | @sh)",
+  "model=\(.model.display_name | if type == "string" then sub(" *\\(.*\\)"; "") else "unknown" end | @sh)",
+  "ctx_size=\(.context_window.context_window_size | int | @sh)",
+  "duration_ms=\(.cost.total_duration_ms | int | @sh)",
+  "rl_5h_pct=\(.rate_limits.five_hour.used_percentage | str | @sh)",
+  "rl_5h_reset=\(.rate_limits.five_hour.resets_at | str | @sh)",
+  "rl_7d_pct=\(.rate_limits.seven_day.used_percentage | str | @sh)",
+  "rl_7d_reset=\(.rate_limits.seven_day.resets_at | str | @sh)",
+  "cache_warm=\(.prompt_cache.warm | if . == true or . == "true" then "true" else "" end | @sh)",
+  "cache_expires=\(.prompt_cache.expires_at | int | @sh)"
+' 2>/dev/null)"
 
 # Defaults if jq fails or fields are missing
 cwd=${cwd:-}; session_id=${session_id:-}; transcript_path=${transcript_path:-}
@@ -108,12 +124,13 @@ case "$rl_5h_pct" in ""|*[!0-9.]*|*.*.*) rl_5h_pct="" ;; esac
 case "$rl_7d_pct" in ""|*[!0-9.]*|*.*.*) rl_7d_pct="" ;; esac
 # expires_at is null (jq → 0) when the last response reported no cache tokens
 case "$cache_expires" in ""|0|*[!0-9]*) cache_expires="" ;; esac
+for _var in rl_5h_reset rl_7d_reset rl_5h_pct rl_7d_pct; do strip_zeros "$_var"; done
 
 # Validate model name: must match "Name N" or "Name N.N" (e.g. "Fable 5", "Opus 4.6", "Haiku 4.5")
 # Garbled names from Claude Code (e.g. "Op.6") are treated as unknown so they don't pollute the cache
 case "$model" in
   unknown) ;;
-  *) echo "$model" | grep -qE '^[A-Z][a-z]+ [0-9]+(\.[0-9]+)?$' || model="unknown" ;;
+  *) printf '%s\n' "$model" | grep -qE '^[A-Z][a-z]+ [0-9]+(\.[0-9]+)?$' || model="unknown" ;;
 esac
 
 # Session-scoped state key (used by model cache and sliding window TPM)
@@ -205,13 +222,16 @@ if ! hidden tpm && [ -n "$transcript_path" ] && [ "$duration_ms" -gt 0 ] 2>/dev/
         else
           cat "$f"
         fi | grep -a -F '"type":"assistant"' | jq -nR --arg cutoff "$cutoff" '
-          [ inputs | fromjson? | select(.type == "assistant") | .message as $m
+          def n: if type == "number" then . else 0 end;
+          [ inputs | fromjson? | objects | select(.type == "assistant")
+            | select((.message | type) == "object") | .message as $m
             | select($m.id != null and (.timestamp | type) == "string"
                      and (.timestamp | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T.*Z$")))
+            | ($m.usage | if type == "object" then . else {} end) as $u
             | { id: $m.id, ts: .timestamp,
-                ctx: (($m.usage.input_tokens // 0) + ($m.usage.cache_creation_input_tokens // 0)
-                      + ($m.usage.cache_read_input_tokens // 0)),
-                out: ($m.usage.output_tokens // 0) }
+                ctx: (($u.input_tokens | n) + ($u.cache_creation_input_tokens | n)
+                      + ($u.cache_read_input_tokens | n)),
+                out: ($u.output_tokens | n) }
             | select(.ctx > 0) ]
           | group_by(.id) | map(max_by(.out)) | sort_by(.ts)
           | [ range(length) as $i | .[$i] + { prev: (if $i > 0 then .[$i - 1] else null end) } ]
@@ -279,12 +299,14 @@ fi
 effective_ctx_size=$ctx_size
 [ "$effective_ctx_size" -le 0 ] 2>/dev/null && effective_ctx_size=200000
 effective_size=$((effective_ctx_size - 33000))
-case "${CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:-}" in
+autocompact_pct=${CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:-}
+case "$autocompact_pct" in
   ""|*[!0-9]*) ;;
   *)
-    if [ "$CLAUDE_AUTOCOMPACT_PCT_OVERRIDE" -ge 1 ] 2>/dev/null \
-      && [ "$CLAUDE_AUTOCOMPACT_PCT_OVERRIDE" -le 100 ] 2>/dev/null; then
-      effective_size=$((effective_ctx_size * CLAUDE_AUTOCOMPACT_PCT_OVERRIDE / 100))
+    strip_zeros autocompact_pct
+    if [ "$autocompact_pct" -ge 1 ] 2>/dev/null \
+      && [ "$autocompact_pct" -le 100 ] 2>/dev/null; then
+      effective_size=$((effective_ctx_size * autocompact_pct / 100))
     fi
     ;;
 esac
@@ -401,8 +423,8 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
       if git --no-optional-locks -C "$cwd" rev-parse HEAD 2>/dev/null >/dev/null; then
         # Tracked changes (text)
         stat=$(git --no-optional-locks -C "$cwd" diff --shortstat HEAD 2>/dev/null)
-        added=$(echo "$stat" | grep -oE '[0-9]+ insertion' | grep -oE '[0-9]+')
-        removed=$(echo "$stat" | grep -oE '[0-9]+ deletion' | grep -oE '[0-9]+')
+        added=$(printf '%s\n' "$stat" | grep -oE '[0-9]+ insertion' | grep -oE '[0-9]+')
+        removed=$(printf '%s\n' "$stat" | grep -oE '[0-9]+ deletion' | grep -oE '[0-9]+')
         added=${added:-0}
         removed=${removed:-0}
         # Tracked binary changes: +1 per added/modified, -1 per deleted
@@ -419,8 +441,9 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
       total_untracked=$(tr -cd '\0' < "$untracked_list" | wc -c | tr -d ' ')
       total_untracked=${total_untracked:-0}
       if [ "$total_untracked" -gt 0 ] 2>/dev/null; then
+        # ls-files prints paths relative to $cwd, so grep has to run there
         # Text file lines
-        raw_count=$(xargs -0 grep -Ih '' < "$untracked_list" 2>/dev/null | head -n 10001 | wc -l | tr -d ' ')
+        raw_count=$(cd "$cwd" 2>/dev/null && xargs -0 grep -Ih '' < "$untracked_list" 2>/dev/null | head -n 10001 | wc -l | tr -d ' ')
         raw_count=${raw_count:-0}
         if [ "$raw_count" -gt 10000 ] 2>/dev/null; then
           untracked_capped=1
@@ -429,7 +452,7 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
           untracked_lines=$raw_count
         fi
         # Binary files: count each as +1 (total minus text files)
-        text_files=$(xargs -0 grep -Il '' < "$untracked_list" 2>/dev/null | wc -l | tr -d ' ')
+        text_files=$(cd "$cwd" 2>/dev/null && xargs -0 grep -Il '' < "$untracked_list" 2>/dev/null | wc -l | tr -d ' ')
         text_files=${text_files:-0}
         binary_count=$((total_untracked - text_files))
         [ "$binary_count" -gt 0 ] 2>/dev/null && untracked_lines=$((untracked_lines + binary_count))

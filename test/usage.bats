@@ -335,3 +335,11 @@ load 'helpers'
   # Under pace and window expired -> hidden
   [[ "$(plain)" != *"5h "* ]] || false
 }
+
+@test "usage: a percentage with a leading zero is decimal, not octal" {
+  now=$(date +%s)
+  json='{"session_id":"'"$TEST_SID"'","model":{"display_name":"Opus 4.6"},"rate_limits":{"five_hour":{"used_percentage":"080","resets_at":'"$((now + 3600))"'}}}'
+  run sh -c 'printf "%s" "$1" | sh "$2"' _ "$json" "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$(plain)" == *"5h 80%"* ]] || false
+}

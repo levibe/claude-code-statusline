@@ -31,3 +31,26 @@ load 'helpers'
   [ "$status" -eq 0 ]
   [[ "$(plain)" == *"✦ unknown"* ]] || false
 }
+
+@test "bad input: an array cwd is not run as a command" {
+  json='{"cwd":["/tmp","echo","INJECTED"],"session_id":"'"$TEST_SID"'","model":{"display_name":"Opus 4.6"}}'
+  run sh -c 'printf "%s" "$1" | sh "$2"' _ "$json" "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"INJECTED"* ]] || false
+  [[ "$(plain)" == *"✦ Opus 4.6"* ]] || false
+}
+
+@test "bad input: a mistyped field keeps the others" {
+  json='{"session_id":"'"$TEST_SID"'","context_window":{"used_percentage":"50"},"model":{"display_name":"Opus 4.6"}}'
+  run sh -c 'printf "%s" "$1" | sh "$2"' _ "$json" "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$(plain)" == *"✦ Opus 4.6"* ]] || false
+  [[ "$(plain)" == *" 0%"* ]] || false
+}
+
+@test "bad input: backslashes in a string field keep the payload intact" {
+  json='{"cwd":"C:\\temp\\new","session_id":"'"$TEST_SID"'","model":{"display_name":"Opus 4.6"}}'
+  run sh -c 'printf "%s" "$1" | sh "$2"' _ "$json" "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$(plain)" == *"✦ Opus 4.6"* ]] || false
+}

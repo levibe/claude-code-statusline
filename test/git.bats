@@ -25,10 +25,17 @@ load 'helpers'
 @test "git: counts untracked file lines" {
   make_git_repo
   printf 'a\nb\nc\n' > "$TEST_GIT_REPO/untracked.txt"
-  # Must run from repo dir: git ls-files outputs relative paths that grep reads from cwd
-  cd "$TEST_GIT_REPO"
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
   [[ "$(plain)" == *"+3"* ]] || false
+}
+
+@test "git: counts untracked lines from a subdirectory, wherever the process runs" {
+  make_git_repo
+  mkdir "$TEST_GIT_REPO/sub"
+  printf '1\n2\n3\n4\n5\n' > "$TEST_GIT_REPO/sub/u.txt"
+  cd "$BATS_TEST_TMPDIR"
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO/sub"
+  [[ "$(plain)" == *"+5"* ]] || false
 }
 
 @test "git: detached HEAD shows short SHA" {
