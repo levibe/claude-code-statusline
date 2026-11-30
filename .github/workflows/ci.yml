@@ -14,6 +14,17 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      # The release workflow builds from Cargo.toml's version, so a version
+      # bump that only touches the changelog would publish a release with no
+      # binaries
+      - name: Check Cargo.toml matches the latest CHANGELOG version
+        run: |
+          cargo=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          changelog=$(sed -n 's/^## \([0-9][0-9.]*\)$/\1/p' CHANGELOG.md | head -1)
+          if [ "$cargo" != "$changelog" ]; then
+            echo "::error::Cargo.toml says $cargo but CHANGELOG.md's latest release is $changelog"
+            exit 1
+          fi
       - run: rustup component add rustfmt clippy
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
