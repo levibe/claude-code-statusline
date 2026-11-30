@@ -1,7 +1,9 @@
 //! Branch, worktree, and uncommitted diff, read with the git CLI.
 //!
 //! Every call passes --no-optional-locks so a statusline refresh never
-//! contends for the index lock with the user's own git commands.
+//! contends for the index lock with the user's own git commands. Calls that
+//! don't depend on each other run at once, so a refresh waits for the
+//! slowest one rather than their sum.
 
 use std::ffi::OsStr;
 use std::fs::File;
@@ -9,6 +11,7 @@ use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::thread;
 
 /// Untracked text lines are counted up to this many, then shown with a ⚠.
 const UNTRACKED_LINE_CAP: u64 = 10_000;
@@ -51,6 +54,33 @@ pub struct Branch {
 /// The current branch, a short SHA on detached HEAD, or the symbolic ref in a
 /// repo with no commits. None outside a repo.
 pub fn branch(cwd: &str, detect_worktree: bool) -> Option<Branch> {
+    thread::scope(|s| {
+        // In a linked worktree the per-worktree git dir (.git/worktrees/<name>)
+        // differs from the shared common dir (.git); in the main checkout they
+        // match. --path-format=absolute puts both in the same form, which from
+        // a subdirectory of the main checkout they otherwise aren't. Started
+        // before the branch is known, alongside its lookup.
+        let paths = detect_worktree.then(|| {
+            s.spawn(|| {
+                git(
+                    cwd,
+                    &[
+                        "rev-parse",
+                        "--path-format=absolute",
+                        "--git-dir",
+                        "--git-common-dir",
+                        "--show-toplevel",
+                    ],
+                )
+            })
+        });
+        let branch = name(cwd)?;
+        let paths = paths.and_then(|h| h.join().ok());
+        Some(with_worktree(branch, paths.as_deref()))
+    })
+}
+
+fn name(cwd: &str) -> Option<Branch> {
     let mut name = git(cwd, &["rev-parse", "--abbrev-ref", "HEAD"]);
     if name == "HEAD" {
         name = git(cwd, &["rev-parse", "--short", "HEAD"]);
@@ -61,29 +91,19 @@ pub fn branch(cwd: &str, detect_worktree: bool) -> Option<Branch> {
     if name.is_empty() {
         return None;
     }
-    let mut branch = Branch {
+    Some(Branch {
         name,
         worktree: false,
         pair: None,
-    };
-    if !detect_worktree {
-        return Some(branch);
-    }
+    })
+}
 
-    // In a linked worktree the per-worktree git dir (.git/worktrees/<name>)
-    // differs from the shared common dir (.git); in the main checkout they
-    // match. --path-format=absolute puts both in the same form, which from a
-    // subdirectory of the main checkout they otherwise aren't.
-    let paths = git(
-        cwd,
-        &[
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-dir",
-            "--git-common-dir",
-            "--show-toplevel",
-        ],
-    );
+/// Mark `branch` as a linked worktree from the rev-parse `paths` (git dir,
+/// common dir, toplevel), when given.
+fn with_worktree(mut branch: Branch, paths: Option<&str>) -> Branch {
+    let Some(paths) = paths else {
+        return branch;
+    };
     let mut lines = paths.lines();
     let (git_dir, common_dir, toplevel) = (
         lines.next().unwrap_or(""),
@@ -93,7 +113,7 @@ pub fn branch(cwd: &str, detect_worktree: bool) -> Option<Branch> {
     // Git before 2.31 doesn't know --path-format and echoes it back, which
     // would shift every path by a line
     if git_dir.is_empty() || git_dir.starts_with("--") || git_dir == common_dir {
-        return Some(branch);
+        return branch;
     }
     branch.worktree = true;
     // The worktree root's folder name, not the git dir's basename: that one
@@ -102,7 +122,7 @@ pub fn branch(cwd: &str, detect_worktree: bool) -> Option<Branch> {
     if !folder.is_empty() && !folder_matches_branch(folder, &branch.name, common_dir) {
         branch.pair = Some((middle_truncate(folder), middle_truncate(&branch.name)));
     }
-    Some(branch)
+    branch
 }
 
 /// Folder spellings that carry nothing the branch doesn't:
@@ -145,24 +165,35 @@ pub struct Diff {
 /// Uncommitted changes against HEAD plus untracked files. A binary file
 /// counts as one line added or removed.
 pub fn diff(cwd: &str) -> Diff {
-    let mut d = Diff::default();
-
-    // Tracked changes need at least one commit
-    if git_raw(cwd, &["rev-parse", "HEAD"]).is_some_and(|(ok, _)| ok) {
-        let (added, removed) = parse_shortstat(&git(cwd, &["diff", "--shortstat", "HEAD"]));
-        let binary = |filter: &str| {
-            git(cwd, &["diff", filter, "--numstat", "HEAD"])
-                .lines()
-                .filter(|l| l.starts_with('-'))
-                .count() as u64
-        };
-        d.added = added + binary("--diff-filter=AM");
-        d.removed = removed + binary("--diff-filter=D");
-    }
-
-    let listing = git_raw(cwd, &["ls-files", "--others", "--exclude-standard", "-z"])
-        .map(|(_, out)| out)
-        .unwrap_or_default();
+    // Against HEAD, so in a repo with no commits these fail and print
+    // nothing; the -- keeps git from reading HEAD as a path when it isn't a
+    // revision. Binary files show in --numstat as "-".
+    let binary = |filter: &str| {
+        git(cwd, &["diff", filter, "--numstat", "HEAD", "--"])
+            .lines()
+            .filter(|l| l.starts_with('-'))
+            .count() as u64
+    };
+    let (stat, binary_added, binary_removed, listing) = thread::scope(|s| {
+        let stat = s.spawn(|| git(cwd, &["diff", "--shortstat", "HEAD", "--"]));
+        let added = s.spawn(|| binary("--diff-filter=AM"));
+        let removed = s.spawn(|| binary("--diff-filter=D"));
+        let listing = git_raw(cwd, &["ls-files", "--others", "--exclude-standard", "-z"])
+            .map(|(_, out)| out)
+            .unwrap_or_default();
+        (
+            stat.join().unwrap_or_default(),
+            added.join().unwrap_or(0),
+            removed.join().unwrap_or(0),
+            listing,
+        )
+    });
+    let (added, removed) = parse_shortstat(&stat);
+    let mut d = Diff {
+        added: added + binary_added,
+        removed: removed + binary_removed,
+        capped: false,
+    };
     let mut lines = 0;
     for rel in listing.split(|&b| b == 0).filter(|p| !p.is_empty()) {
         let path = Path::new(cwd).join(OsStr::from_bytes(rel));
