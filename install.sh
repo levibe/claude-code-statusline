@@ -25,6 +25,14 @@ asset="claude-code-statusline-$os-$arch"
 base="https://github.com/levibe/claude-code-statusline/releases/latest/download"
 dest="${CLAUDE_STATUSLINE_INSTALL:-$HOME/.claude/statusline}"
 case "$dest" in /*) ;; *) dest="$PWD/$dest" ;; esac
+# Through a symlink to the file it points at, as the self-updater does
+hops=0
+while [ -L "$dest" ]; do
+  hops=$((hops + 1))
+  [ "$hops" -le 40 ] || fail "Too many levels of symlinks at $dest"
+  link=$(readlink "$dest")
+  case "$link" in /*) dest=$link ;; *) dest="$(dirname "$dest")/$link" ;; esac
+done
 [ -d "$dest" ] && fail "$dest is a directory; set CLAUDE_STATUSLINE_INSTALL to a file path"
 dir=$(dirname "$dest")
 mkdir -p "$dir"
