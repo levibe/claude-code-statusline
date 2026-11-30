@@ -44,6 +44,9 @@ impl Payload {
 
         let model = at(&["model", "display_name"])
             .and_then(Value::as_str)
+            // jq's regex can't strip across a newline, so statusline.sh
+            // rejects any name with one
+            .filter(|m| !m.contains('\n'))
             .map(strip_parenthetical)
             .filter(|m| is_model_name(m))
             .unwrap_or_else(|| "unknown".to_owned());
@@ -149,6 +152,12 @@ mod tests {
         assert_eq!(strip_parenthetical("Opus 4.6 (1M context)"), "Opus 4.6");
         assert_eq!(strip_parenthetical("Opus 4.6"), "Opus 4.6");
         assert_eq!(strip_parenthetical("Opus (x"), "Opus (x");
+    }
+
+    #[test]
+    fn a_newline_anywhere_in_the_model_is_unknown() {
+        let p = Payload::parse(br#"{"model":{"display_name":"Opus 4.6 (a\nb)"}}"#);
+        assert_eq!(p.model, "unknown");
     }
 
     #[test]
