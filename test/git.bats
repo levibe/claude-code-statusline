@@ -310,3 +310,17 @@ SH
   [[ "$(plain)" == *"main"* ]] || false
   [[ "$(plain)" != *"+1"* ]] || false
 }
+
+@test "git: an untracked file named like an option is counted, not passed to grep as a flag" {
+  make_git_repo
+  printf 'a\nb\n' > "$TEST_GIT_REPO/-r"
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" == *" +2 "* ]] || false
+}
+
+@test "git: untracked text that isn't valid UTF-8 is counted in full" {
+  make_git_repo
+  printf 'one\ncaf\351\nthree\nfour\n' > "$TEST_GIT_REPO/latin1.txt"
+  LC_ALL=C.UTF-8 LANG=C.UTF-8 run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" == *" +4 "* ]] || false
+}

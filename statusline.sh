@@ -468,9 +468,11 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
       if [ "$total_untracked" -gt 0 ] 2>/dev/null; then
         # ls-files prints paths relative to $cwd, so grep has to run there
         # (CDPATH unset, so cd prints nothing into the count). -D skip: a
-        # FIFO would block grep until a writer appears.
+        # FIFO would block grep until a writer appears. -- so a file named
+        # like an option (-r) is read as a file. LC_ALL=C so GNU grep doesn't
+        # stop at a byte that isn't valid UTF-8; -I still means a NUL byte.
         # Text file lines
-        raw_count=$(CDPATH= cd "$cwd" 2>/dev/null && xargs -0 grep -D skip -Ih '' < "$untracked_list" 2>/dev/null | head -n 10001 | wc -l | tr -d ' ')
+        raw_count=$(CDPATH= cd "$cwd" 2>/dev/null && LC_ALL=C xargs -0 grep -D skip -Ih -e '' -- < "$untracked_list" 2>/dev/null | head -n 10001 | wc -l | tr -d ' ')
         raw_count=${raw_count:-0}
         if [ "$raw_count" -gt 10000 ] 2>/dev/null; then
           untracked_capped=1
@@ -479,7 +481,7 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
           untracked_lines=$raw_count
         fi
         # Binary files: count each as +1 (total minus text files)
-        text_files=$(CDPATH= cd "$cwd" 2>/dev/null && xargs -0 grep -D skip -Il '' < "$untracked_list" 2>/dev/null | wc -l | tr -d ' ')
+        text_files=$(CDPATH= cd "$cwd" 2>/dev/null && LC_ALL=C xargs -0 grep -D skip -Il -e '' -- < "$untracked_list" 2>/dev/null | wc -l | tr -d ' ')
         text_files=${text_files:-0}
         binary_count=$((total_untracked - text_files))
         [ "$binary_count" -gt 0 ] 2>/dev/null && untracked_lines=$((untracked_lines + binary_count))
