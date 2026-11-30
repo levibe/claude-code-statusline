@@ -1,5 +1,6 @@
 # claude-code-statusline
 
+[![Release](https://img.shields.io/github/v/release/levibe/claude-code-statusline)](https://github.com/levibe/claude-code-statusline/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
 [![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)]()
@@ -36,27 +37,28 @@ Indicators without data are hidden rather than shown empty, and any indicator ca
 
 ## Install
 
-The statusline comes two ways with the same output and configuration: a native binary that updates itself, or a POSIX shell script.
+There are two versions, with the same output and settings:
 
-1. Install one of them.
+- **Binary** (recommended): fast, needs nothing else installed, and keeps itself up to date. For macOS and Linux, on ARM or Intel/AMD.
+- **Shell script**: one POSIX script you can read and change. Needs `jq`. Use it on other systems, or if you'd rather not run a binary.
 
-**Binary** (macOS and Linux, arm64 and x86_64):
+**1. Download one.**
+
+The binary:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh
 ```
 
-This puts it at `~/.claude/statusline`; set `CLAUDE_STATUSLINE_INSTALL=/other/path` to change that. See [Updates](#updates).
+It goes in `~/.claude/statusline`, and the installer prints the settings to add next. To put it somewhere else, change the end of the command to `| CLAUDE_STATUSLINE_INSTALL=/path/to/file sh`.
 
-**Shell script**:
+Or the script:
 
 ```bash
-curl -o ~/.claude/statusline.sh https://raw.githubusercontent.com/levibe/claude-code-statusline/main/statusline.sh && chmod +x ~/.claude/statusline.sh
+curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/claude-code-statusline/releases/latest/download/statusline.sh && chmod +x ~/.claude/statusline.sh
 ```
 
-Or clone and symlink: `git clone https://github.com/levibe/claude-code-statusline && ln -s "$PWD/claude-code-statusline/statusline.sh" ~/.claude/statusline.sh`
-
-2. Add to your `~/.claude/settings.json`, using `~/.claude/statusline.sh` for the script:
+**2. Turn it on** in `~/.claude/settings.json`. For the script, use `~/.claude/statusline.sh` as the command.
 
 ```json
 {
@@ -68,19 +70,19 @@ Or clone and symlink: `git clone https://github.com/levibe/claude-code-statuslin
 }
 ```
 
-`refreshInterval` re-runs the statusline every 30 seconds while the session is idle so the prompt cache countdown keeps ticking. Without it, the countdown still updates on every event and still flips to cold on time. It just stays fixed between events.
-
-3. Restart Claude Code.
+Claude Code picks up the change on its own; restart it if the statusline doesn't appear. `refreshInterval` redraws the statusline every 30 seconds while you're idle, so the prompt cache countdown keeps ticking.
 
 
 ## Updates
 
-The binary checks GitHub for a new release at most once a day, or an hour after a check cut short by the network or a release still being built. The check runs in a detached background process after the statusline has printed, so it never slows a refresh. A new release is downloaded, verified against its published SHA-256, test-run, and swapped in place of the binary (through a symlink, if that's how it was installed).
+Both versions share one version number and one [changelog](CHANGELOG.md). Each [release](https://github.com/levibe/claude-code-statusline/releases) includes the binary for every platform and the matching `statusline.sh`.
 
-- `~/.claude/statusline --update` updates now
+The binary updates itself. Once a day, after the statusline has printed, it looks for a new release in the background, verifies the download against its published checksum, and swaps it in. It never slows the statusline down.
+
+- `~/.claude/statusline --update` updates right away
 - `CLAUDE_STATUSLINE_NO_UPDATE=1` turns automatic updates off (set it the same way as `CLAUDE_STATUSLINE_HIDE`, below)
 
-The shell script doesn't update itself; download it again, or `git pull` a clone.
+The script doesn't update itself: run its download command again to get the latest release. To follow `main` instead, clone the repo, symlink its `statusline.sh` to `~/.claude/statusline.sh`, and `git pull` to update.
 
 
 ## Configuration
@@ -91,12 +93,12 @@ Hide indicators you don't want by setting `CLAUDE_STATUSLINE_HIDE` to a comma-se
 {
   "statusLine": {
     "type": "command",
-    "command": "CLAUDE_STATUSLINE_HIDE=tpm ~/.claude/statusline.sh"
+    "command": "CLAUDE_STATUSLINE_HIDE=tpm ~/.claude/statusline"
   }
 }
 ```
 
-Or add it to the `env` block in the same file, which the statusline inherits. The same works for the binary.
+Or add it to the `env` block in the same file, which the statusline inherits. The same works for the script.
 
 | Name | Hides |
 |---|---|
