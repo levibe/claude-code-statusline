@@ -76,9 +76,11 @@ should_show_window() {
 
 # Write a state file ($1) from a printf format and arguments, through a
 # mktemp file and a rename: a concurrent run never reads it half-written, and
-# a link planted at either path is replaced or refused, never followed.
+# a link planted at the path is replaced, not followed. A directory there is
+# left alone, since mv would move the file into it.
 write_state() {
   _state=$1; shift
+  [ -d "$_state" ] && return 0
   _tmp=$(mktemp "$_state.XXXXXX" 2>/dev/null) || return 0
   # shellcheck disable=SC2059 # the format is the caller's
   printf "$@" > "$_tmp" && mv -f "$_tmp" "$_state" || rm -f "$_tmp"

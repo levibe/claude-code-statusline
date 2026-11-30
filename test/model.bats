@@ -203,3 +203,14 @@ load 'helpers'
   [ ! -L "/tmp/claude-code-statusline-model-$TEST_SID" ]
   [ "$(sed -n 1p "/tmp/claude-code-statusline-model-$TEST_SID")" = "Opus 4.6" ]
 }
+
+@test "model: a directory at the cache path is left alone, not written into" {
+  mkdir "/tmp/claude-code-statusline-model-$TEST_SID"
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000
+  [ "$status" -eq 0 ]
+  [[ "$(plain)" == *"✦ Opus 4.6"* ]] || false
+  local entries
+  entries=$(ls -A "/tmp/claude-code-statusline-model-$TEST_SID" | wc -l | tr -d ' ')
+  rmdir "/tmp/claude-code-statusline-model-$TEST_SID"
+  [ "$entries" -eq 0 ]
+}

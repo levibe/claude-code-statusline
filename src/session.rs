@@ -2,8 +2,11 @@
 //! so switching between the two mid-session keeps the cached model and the
 //! rate limit first-use window.
 
+use std::collections::hash_map::RandomState;
 use std::fs;
+use std::hash::{BuildHasher, Hasher};
 use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use crate::input::is_digits;
@@ -25,20 +28,28 @@ fn state_path(prefix: &str, safe_id: &str) -> PathBuf {
     PathBuf::from(format!("/tmp/{prefix}-{safe_id}"))
 }
 
-/// Write through a fresh temp file and a rename, as statusline.sh does: a
-/// concurrent run never reads the file half-written, and a link planted at
-/// the path is replaced, not followed.
+/// Write through a fresh, private temp file and a rename, as statusline.sh
+/// does with mktemp: a concurrent run never reads the file half-written, a
+/// link planted at the path is replaced, not followed, and the temp name
+/// can't be guessed and planted in advance.
 fn write_state(path: &Path, contents: &str) {
+    let suffix = RandomState::new().build_hasher().finish();
     let mut tmp = path.as_os_str().to_owned();
-    tmp.push(format!(".{}", std::process::id()));
+    tmp.push(format!(".{suffix:016x}"));
     let tmp = PathBuf::from(tmp);
-    let written = fs::OpenOptions::new()
+    let Ok(mut file) = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
+        .mode(0o600)
         .open(&tmp)
-        .and_then(|mut f| f.write_all(contents.as_bytes()))
-        .and_then(|()| fs::rename(&tmp, path));
-    if written.is_err() {
+    else {
+        return;
+    };
+    if file
+        .write_all(contents.as_bytes())
+        .and_then(|()| fs::rename(&tmp, path))
+        .is_err()
+    {
         let _ = fs::remove_file(&tmp);
     }
 }
