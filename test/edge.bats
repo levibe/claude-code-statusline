@@ -20,9 +20,9 @@ load 'helpers'
 
 @test "bad input: missing model field shows unknown" {
   local json
-  json=$(jq -n '{
+  json=$(jq -n --arg sid "$TEST_SID" '{
     cwd: "",
-    session_id: "test",
+    session_id: $sid,
     transcript_path: "",
     context_window: { used_percentage: 25, total_input_tokens: 0, total_output_tokens: 0 },
     cost: { total_duration_ms: 0 }

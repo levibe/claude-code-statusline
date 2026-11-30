@@ -35,7 +35,7 @@ run_cache() {
 
 @test "cache: hidden while warm with more than 10m left" {
   now=$(date +%s)
-  run run_cache true $((now + 660))
+  run run_cache true $((now + 620))
   [ "$status" -eq 0 ]
   [[ "$(plain)" != *"cache"* ]] || false
   [[ "$(plain)" != *$'\n'* ]] || false

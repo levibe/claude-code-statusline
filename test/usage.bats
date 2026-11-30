@@ -196,6 +196,7 @@ load 'helpers'
   # 70% used with 60% elapsed (7200s remaining of 18000s) -> projected 116%, over pace
   reset=$((now + 7200))
   invoke "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 70 "$reset" "" ""
+  expire_first_usage
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 70 "$reset" "" ""
   [ "$status" -eq 0 ]
   [[ "$(plain)" == *"5h 70%"* ]] || false
@@ -203,12 +204,30 @@ load 'helpers'
 
 @test "usage: always shown when >= 75% regardless of pace" {
   now=$(date +%s)
-  # 75% used with only 10% elapsed (16200s remaining of 18000s)
-  reset=$((now + 16200))
-  invoke "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 75 "$reset" "" ""
-  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 75 "$reset" "" ""
+  # 76% used with 80% elapsed (3600s remaining of 18000s): under pace, so
+  # only the 75% rule shows it
+  reset=$((now + 3600))
+  invoke "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 76 "$reset" "" ""
+  expire_first_usage
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 76 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"5h 75%"* ]] || false
+  [[ "$(plain)" == *"5h 76%"* ]] || false
+}
+
+@test "usage: the first render records when the limits were first shown" {
+  now=$(date +%s)
+  invoke "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 30 "$((now + 9000))" "" ""
+  [ -f "/tmp/claude-code-statusline-usage-$TEST_SID" ]
+  recorded=$(sed -n 1p "/tmp/claude-code-statusline-usage-$TEST_SID")
+  [ "$recorded" -ge "$now" ]
+  [ "$recorded" -le "$((now + 5))" ]
+}
+
+@test "usage: two spaces separate the 5h and 7d limits" {
+  now=$(date +%s)
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 80 "$((now + 3600))" 80 "$((now + 90000))"
+  [[ "$(plain)" == *"5h 80% "* ]] || false
+  [[ "$(plain)" == *"m  7d 80% "* ]] || false
 }
 
 @test "usage: 5h and 7d visibility independent" {

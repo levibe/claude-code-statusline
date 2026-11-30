@@ -17,9 +17,8 @@ load 'helpers'
   git -C "$TEST_GIT_REPO" -c user.name=test -c user.email=test@test commit -m "add file" >/dev/null 2>&1
   printf 'changed\nline2\nline3\nnew\n' > "$TEST_GIT_REPO/file.txt"
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
-  # 1 insertion (+new line, +changed), 1 deletion (-line1)
-  [[ "$(plain)" == *"+2"* ]] || false
-  [[ "$(plain)" == *"-1"* ]] || false
+  # 2 insertions (changed, new), 1 deletion (line1), one space between
+  [[ "$(plain)" == *" +2 -1 "* ]] || false
 }
 
 @test "git: counts untracked file lines" {
@@ -323,4 +322,31 @@ SH
   printf 'one\ncaf\351\nthree\nfour\n' > "$TEST_GIT_REPO/latin1.txt"
   LC_ALL=C.UTF-8 LANG=C.UTF-8 run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
   [[ "$(plain)" == *" +4 "* ]] || false
+}
+
+@test "git: a tracked binary file counts +1 when changed and -1 when deleted" {
+  make_git_repo
+  printf 'a\0b' > "$TEST_GIT_REPO/changed.bin"
+  printf 'c\0d' > "$TEST_GIT_REPO/gone.bin"
+  git -C "$TEST_GIT_REPO" add changed.bin gone.bin
+  git -C "$TEST_GIT_REPO" -c user.name=test -c user.email=test@test commit -m bins >/dev/null 2>&1
+  printf 'e\0f' > "$TEST_GIT_REPO/changed.bin"
+  rm "$TEST_GIT_REPO/gone.bin"
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" == *" +1 -1 "* ]] || false
+}
+
+@test "git: untracked lines past 10000 are capped with a warning" {
+  make_git_repo
+  seq 1 10001 > "$TEST_GIT_REPO/big.txt"
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" == *"⚠ +10000 "* ]] || false
+}
+
+@test "git: exactly 10000 untracked lines aren't capped" {
+  make_git_repo
+  seq 1 10000 > "$TEST_GIT_REPO/big.txt"
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" == *" +10000 "* ]] || false
+  [[ "$(plain)" != *"⚠"* ]] || false
 }

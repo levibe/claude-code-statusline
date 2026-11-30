@@ -5,6 +5,10 @@
 
 SCRIPT="$BATS_TEST_DIRNAME/../statusline.sh"
 
+# The suite sets these per test; a value from the developer's own shell (or a
+# Claude Code session's env block) would change every expected output
+unset CLAUDE_STATUSLINE_HIDE CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
+
 # STATUSLINE_BIN=path/to/claude-code-statusline runs the suite against the
 # Rust binary instead of the shell script
 if [ -n "${STATUSLINE_BIN:-}" ]; then
@@ -64,7 +68,8 @@ make_worktree_at() {
 make_json() {
   local model="${1:-Opus 4.6}"
   local used="${2:-25}"
-  local session_id="${3:-$TEST_SID}"
+  # Unset defaults to the test's session; an explicit "" stays empty
+  local session_id="${3-$TEST_SID}"
   local duration_ms="${4:-60000}"
   local total_in="${5:-5000}"
   local total_out="${6:-3000}"
