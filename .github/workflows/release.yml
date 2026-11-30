@@ -35,6 +35,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.TAG }}
+          # Dependency build scripts run below; only the upload needs the token
+          persist-credentials: false
       # A binary whose version differs from its tag would see every release
       # as newer and fail the updater's --version check each day
       - name: Check the tag matches Cargo.toml
@@ -61,8 +63,11 @@ jobs:
         run: |
           bin="target/${{ matrix.target }}/release/claude-code-statusline"
           "$bin" --version
-          printf '%s' '{"model":{"display_name":"Opus 4.6"},"context_window":{"used_percentage":40}}' \
-            | CLAUDE_STATUSLINE_NO_UPDATE=1 "$bin" | grep -q 'Opus 4.6'
+          # Captured first, so a binary that prints and then fails still fails
+          out=$(printf '%s' '{"model":{"display_name":"Opus 4.6"},"context_window":{"used_percentage":40}}' \
+            | CLAUDE_STATUSLINE_NO_UPDATE=1 "$bin")
+          echo "$out"
+          case "$out" in *'Opus 4.6'*) ;; *) exit 1 ;; esac
       - name: Upload to the release
         if: github.event_name != 'pull_request'
         env:
