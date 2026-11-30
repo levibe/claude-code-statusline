@@ -4,8 +4,12 @@
 
 ### Added
 
-- `install.sh` prints the settings to add
-- Attach `statusline.sh` and its `.sha256` to each release; the README's script install downloads the latest release instead of `main`
+- Print the `settings.json` entry to add after installing
+- Attach `statusline.sh` and its `.sha256` to each release
+
+### Changed
+
+- Install the shell script from the latest release instead of `main`
 
 ## 1.9.0
 

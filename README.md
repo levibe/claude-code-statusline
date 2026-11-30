@@ -3,7 +3,7 @@
 [![Release](https://img.shields.io/github/v/release/levibe/claude-code-statusline)](https://github.com/levibe/claude-code-statusline/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
-[![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)]()
+![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)
 
 A minimal, configurable Claude Code statusline showing branch, diff, model, context, throughput, rate limit usage, and prompt cache state.
 
@@ -37,9 +37,9 @@ Indicators without data are hidden rather than shown empty, and any indicator ca
 
 ## Install
 
-There are two versions, with the same output and settings:
+It comes two ways, with the same output and settings:
 
-- **Binary** (recommended): fast, needs nothing else installed, and keeps itself up to date. For macOS and Linux, on ARM or Intel/AMD.
+- **Binary** (recommended): fast, needs no `jq`, and keeps itself up to date. For macOS and Linux, on ARM or Intel/AMD.
 - **Shell script**: one POSIX script you can read and change. Needs `jq`. Use it on other systems, or if you'd rather not run a binary.
 
 **1. Download one.**
@@ -58,7 +58,7 @@ Or the script:
 curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/claude-code-statusline/releases/latest/download/statusline.sh && chmod +x ~/.claude/statusline.sh
 ```
 
-**2. Turn it on** in `~/.claude/settings.json`. For the script, use `~/.claude/statusline.sh` as the command.
+**2. Turn it on** by adding this to `~/.claude/settings.json` (create the file if it's missing). For the script, make the command `~/.claude/statusline.sh`; for a binary somewhere else, use the path the installer printed.
 
 ```json
 {
@@ -72,33 +72,42 @@ curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/cl
 
 Claude Code picks up the change on its own; restart it if the statusline doesn't appear. `refreshInterval` redraws the statusline every 30 seconds while you're idle, so the prompt cache countdown keeps ticking.
 
+To check it works, run the command with a sample payload. This should print `✦ Opus 4.6  ░░░░░ 0%`:
+
+```bash
+echo '{"model":{"display_name":"Opus 4.6"}}' | ~/.claude/statusline
+```
+
 
 ## Updates
 
-Both versions share one version number and one [changelog](CHANGELOG.md). Each [release](https://github.com/levibe/claude-code-statusline/releases) includes the binary for every platform and the matching `statusline.sh`.
+Each [release](https://github.com/levibe/claude-code-statusline/releases) has the binary for every platform and the matching `statusline.sh`; see the [changelog](CHANGELOG.md) for what changed.
 
-The binary updates itself. Once a day, after the statusline has printed, it looks for a new release in the background, verifies the download against its published checksum, and swaps it in. It never slows the statusline down.
+The binary updates itself. Once a day it checks for a new release in the background, verifies it against its published checksum, and swaps it in, without slowing the statusline.
 
 - `~/.claude/statusline --update` updates right away
 - `CLAUDE_STATUSLINE_NO_UPDATE=1` turns automatic updates off (set it the same way as `CLAUDE_STATUSLINE_HIDE`, below)
 
-The script doesn't update itself: run its download command again to get the latest release. To follow `main` instead, clone the repo, symlink its `statusline.sh` to `~/.claude/statusline.sh`, and `git pull` to update.
+The script doesn't update itself: run its download command again to get the latest release. To follow `main` instead, clone the repo and link the script into place, then `git pull` to update:
+
+```bash
+git clone https://github.com/levibe/claude-code-statusline && ln -s "$PWD/claude-code-statusline/statusline.sh" ~/.claude/statusline.sh
+```
 
 
 ## Configuration
 
-Hide indicators you don't want by setting `CLAUDE_STATUSLINE_HIDE` to a comma-separated list of names. Prefix the command in `~/.claude/settings.json`:
+Hide indicators you don't want by setting `CLAUDE_STATUSLINE_HIDE` to a comma-separated list of names. Put it in front of the command in `~/.claude/settings.json`:
 
 ```json
-{
-  "statusLine": {
-    "type": "command",
-    "command": "CLAUDE_STATUSLINE_HIDE=tpm ~/.claude/statusline"
-  }
-}
+"command": "CLAUDE_STATUSLINE_HIDE=tpm ~/.claude/statusline"
 ```
 
-Or add it to the `env` block in the same file, which the statusline inherits. The same works for the script.
+Or add it to the `env` block in the same file, which the statusline inherits:
+
+```json
+"env": { "CLAUDE_STATUSLINE_HIDE": "tpm" }
+```
 
 | Name | Hides |
 |---|---|
@@ -117,6 +126,7 @@ Unknown names are ignored. A hidden indicator also skips the work behind it, so 
 
 - `git`: branch and diff information
 - [`jq`](https://jqlang.github.io/jq/): JSON parsing, for the shell script only
+- Claude Code 2.1.251 or later for the prompt cache countdown
 
 `brew install jq git` or `apt install jq git`
 
@@ -128,8 +138,7 @@ Unknown names are ignored. A hidden indicator also skips the work behind it, so 
 - Throughput counts tokens added to the conversation plus model output over the last 5 minutes of the transcript, subagents included; re-reading or re-caching existing context is not new work and does not count
 - Shows short SHA on detached HEAD; falls back to symbolic ref in empty repos
 - Marks a linked git worktree with a distinct icon and color, separating it from the main checkout. When the worktree's folder name differs from its branch, both are shown, each middle-truncated past 19 characters. Flattened slashes, Claude Code's own `worktree-<name>` branch prefix, and a repo-name folder prefix don't count as a difference
-- Computes prompt cache warmth from `expires_at` against the clock rather than trusting the `warm` flag, which can lag when Claude Code re-runs the script at the moment of expiry (requires Claude Code 2.1.251 or later for `prompt_cache`)
-- Uses `--no-optional-locks` on all git calls to prevent lock contention
+- Computes prompt cache warmth from `expires_at` against the clock rather than trusting the `warm` flag, which can lag when Claude Code re-runs the statusline at the moment of expiry
 - Fixes model name bleeding across sessions ([Claude Code bug](https://github.com/anthropics/claude-code/issues/19570))
 - Validates model names to filter garbled input from Claude Code
 
@@ -150,7 +159,7 @@ cargo build --release && STATUSLINE_BIN=target/release/claude-code-statusline ba
 cargo test
 ```
 
-Debug builds never check for updates on their own (`--update` still works). A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform.
+Debug builds never check for updates on their own (`--update` still works). A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform, plus `statusline.sh` and its `.sha256`.
 
 Regenerate the README screenshots (needs Chrome or Chromium; set `CHROME=` to point at one if it isn't found):
 
