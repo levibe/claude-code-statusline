@@ -86,27 +86,29 @@ strip_zeros() {
 
 input=$(cat)
 
-# Single jq call to extract all fields. Each one is coerced to a string or a
-# whole number before @sh, so a field of the wrong type falls back to its
-# default instead of failing the whole extraction (or, for an array, quoting
-# as several words that eval would run as a command). printf, not echo: sh's
-# echo interprets backslash escapes inside the JSON.
+# Single jq call to extract all fields. Each path is read through get, so a
+# parent of the wrong type reads as null, and each value is coerced to a
+# string or a whole number before @sh, so a field of the wrong type falls
+# back to its default instead of failing the whole extraction (or, for an
+# array, quoting as several words that eval would run as a command). printf,
+# not echo: sh's echo interprets backslash escapes inside the JSON.
 eval "$(printf '%s' "$input" | jq -r '
+  def get(f): try f catch null;
   def str: if type == "string" or type == "number" then tostring else "" end;
   def int: if type == "number" then floor else 0 end;
-  "cwd=\(.cwd | str | @sh)",
-  "session_id=\(.session_id | str | @sh)",
-  "transcript_path=\(.transcript_path | str | @sh)",
-  "used=\(.context_window.used_percentage | int | @sh)",
-  "model=\(.model.display_name | if type == "string" then sub(" *\\(.*\\)"; "") else "unknown" end | @sh)",
-  "ctx_size=\(.context_window.context_window_size | int | @sh)",
-  "duration_ms=\(.cost.total_duration_ms | int | @sh)",
-  "rl_5h_pct=\(.rate_limits.five_hour.used_percentage | str | @sh)",
-  "rl_5h_reset=\(.rate_limits.five_hour.resets_at | str | @sh)",
-  "rl_7d_pct=\(.rate_limits.seven_day.used_percentage | str | @sh)",
-  "rl_7d_reset=\(.rate_limits.seven_day.resets_at | str | @sh)",
-  "cache_warm=\(.prompt_cache.warm | if . == true or . == "true" then "true" else "" end | @sh)",
-  "cache_expires=\(.prompt_cache.expires_at | int | @sh)"
+  "cwd=\(get(.cwd) | str | @sh)",
+  "session_id=\(get(.session_id) | str | @sh)",
+  "transcript_path=\(get(.transcript_path) | str | @sh)",
+  "used=\(get(.context_window.used_percentage) | int | @sh)",
+  "model=\(get(.model.display_name) | if type == "string" then sub(" *\\(.*\\)"; "") else "unknown" end | @sh)",
+  "ctx_size=\(get(.context_window.context_window_size) | int | @sh)",
+  "duration_ms=\(get(.cost.total_duration_ms) | int | @sh)",
+  "rl_5h_pct=\(get(.rate_limits.five_hour.used_percentage) | str | @sh)",
+  "rl_5h_reset=\(get(.rate_limits.five_hour.resets_at) | str | @sh)",
+  "rl_7d_pct=\(get(.rate_limits.seven_day.used_percentage) | str | @sh)",
+  "rl_7d_reset=\(get(.rate_limits.seven_day.resets_at) | str | @sh)",
+  "cache_warm=\(get(.prompt_cache.warm) | if . == true or . == "true" then "true" else "" end | @sh)",
+  "cache_expires=\(get(.prompt_cache.expires_at) | int | @sh)"
 ' 2>/dev/null)"
 
 # Defaults if jq fails or fields are missing
@@ -130,6 +132,8 @@ for _var in rl_5h_reset rl_7d_reset rl_5h_pct rl_7d_pct; do strip_zeros "$_var";
 # Garbled names from Claude Code (e.g. "Op.6") are treated as unknown so they don't pollute the cache
 case "$model" in
   unknown) ;;
+  *"
+"*) model="unknown" ;; # grep would pass it on any one matching line
   *) printf '%s\n' "$model" | grep -qE '^[A-Z][a-z]+ [0-9]+(\.[0-9]+)?$' || model="unknown" ;;
 esac
 
@@ -222,7 +226,7 @@ if ! hidden tpm && [ -n "$transcript_path" ] && [ "$duration_ms" -gt 0 ] 2>/dev/
         else
           cat "$f"
         fi | grep -a -F '"type":"assistant"' | jq -nR --arg cutoff "$cutoff" '
-          def n: if type == "number" then . else 0 end;
+          def n: if type == "number" then floor else 0 end;
           [ inputs | fromjson? | objects | select(.type == "assistant")
             | select((.message | type) == "object") | .message as $m
             | select($m.id != null and (.timestamp | type) == "string"

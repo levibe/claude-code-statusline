@@ -269,3 +269,11 @@ load 'helpers'
   run run_tpm
   [[ "$(plain)" == *"ϟ 500 tpm"* ]] || false
 }
+
+@test "tpm: a fractional token count is truncated, not a reason to drop the window" {
+  add_message 10 0 0 1000 500
+  printf '{"type":"assistant","timestamp":"%s","message":{"id":"frac","usage":{"cache_read_input_tokens":1500,"output_tokens":100.5}}}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$(transcript_path)"
+  run run_tpm
+  [[ "$(plain)" == *"ϟ 600 tpm"* ]] || false
+}

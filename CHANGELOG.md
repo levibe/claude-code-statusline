@@ -14,7 +14,8 @@
 - A mistyped payload field no longer blanks every other field in `statusline.sh`, and an array field can no longer run as a command
 - Backslashes in the payload no longer reset `statusline.sh` under shells whose `echo` reads escapes (dash)
 - Read `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` and rate limit values with leading zeros as decimal, not octal
-- A malformed transcript line no longer zeroes throughput
+- A malformed transcript line or fractional token count no longer zeroes throughput
+- A model name spanning two lines shows as unknown instead of splitting the statusline
 
 ## 1.8.0
 

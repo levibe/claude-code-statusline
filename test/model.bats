@@ -10,6 +10,14 @@ load 'helpers'
   [[ "$(plain)" == *"✦ Opus 4.6"* ]] || false
 }
 
+@test "model: rejects a name spanning two lines" {
+  run run_sl "$(printf 'Opus 4.6\nOpus 4.7')"
+  [ "$status" -eq 0 ]
+  [[ "$(plain)" == *"✦ unknown"* ]] || false
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 1 ]
+  [ "$(wc -l < "/tmp/claude-code-statusline-model-$TEST_SID" 2>/dev/null || echo 0)" -le 3 ]
+}
+
 @test "model: accepts 'Sonnet 4.6'" {
   run run_sl "Sonnet 4.6"
   [ "$status" -eq 0 ]
