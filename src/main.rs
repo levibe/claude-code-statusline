@@ -3,8 +3,8 @@
 //! Reads Claude Code's statusline payload on stdin and prints up to two lines:
 //!   ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
 //!   5h N% XhYm  7d N% XdYh  cache Nm
-//! Rate limits show when on pace or at 75%+; the cache countdown in its last
-//! 10 minutes and once cold. Indicators without data are hidden.
+//! Rate limits show on first use, when on pace, or at 75%+; the cache
+//! countdown in its last 10 minutes and once cold. Indicators without data are hidden.
 
 mod git;
 mod input;
@@ -68,6 +68,10 @@ fn main() -> ExitCode {
         }
     }
 
+    // Before rendering, so a release that panics or hangs on some payload can
+    // still fetch the release that fixes it
+    update::maybe_spawn();
+
     let mut raw = Vec::new();
     let _ = io::stdin().read_to_end(&mut raw);
     let out = statusline(&Payload::parse(&raw), SystemTime::now());
@@ -75,8 +79,6 @@ fn main() -> ExitCode {
     let _ = stdout.write_all(out.as_bytes());
     let _ = stdout.flush();
     drop(stdout);
-
-    update::maybe_spawn();
     ExitCode::SUCCESS
 }
 
@@ -88,12 +90,14 @@ struct Hidden(String);
 impl Hidden {
     fn from_env() -> Self {
         Hidden(
-            // Lossy and newline-trimmed, as statusline.sh reads it through $(…)
+            // As statusline.sh reads it: spaces dropped, then trailing
+            // newlines (its $(…)), lossy for bytes that aren't UTF-8
             env::var_os("CLAUDE_STATUSLINE_HIDE")
                 .unwrap_or_default()
                 .to_string_lossy()
+                .replace(' ', "")
                 .trim_end_matches('\n')
-                .replace(' ', ""),
+                .to_owned(),
         )
     }
 
