@@ -90,7 +90,9 @@ pub fn branch(cwd: &str, detect_worktree: bool) -> Option<Branch> {
         lines.next().unwrap_or(""),
         lines.next().unwrap_or(""),
     );
-    if git_dir.is_empty() || git_dir == common_dir {
+    // Git before 2.31 doesn't know --path-format and echoes it back, which
+    // would shift every path by a line
+    if git_dir.is_empty() || git_dir.starts_with("--") || git_dir == common_dir {
         return Some(branch);
     }
     branch.worktree = true;
@@ -182,6 +184,11 @@ pub fn diff(cwd: &str) -> Diff {
 /// Lines in a text file, counting an unterminated last line, and stopping
 /// once past `budget`. None for a binary, empty, or unreadable file.
 fn count_text_lines(path: &Path, budget: u64) -> Option<u64> {
+    // Only regular files (through a symlink, as grep reads them): opening a
+    // FIFO would block until a writer appears
+    if !std::fs::metadata(path).is_ok_and(|m| m.is_file()) {
+        return None;
+    }
     let mut file = File::open(path).ok()?;
     let mut head = Vec::new();
     file.by_ref()

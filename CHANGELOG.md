@@ -16,6 +16,9 @@
 - Read `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` and rate limit values with leading zeros as decimal, not octal
 - A malformed transcript line or fractional token count no longer zeroes throughput
 - A model name spanning two lines shows as unknown instead of splitting the statusline
+- Git before 2.31 no longer marks every checkout as a worktree
+- An untracked symlink to a FIFO no longer hangs the statusline
+- Session state files are written atomically and no longer follow a link planted at their path
 
 ## 1.8.0
 

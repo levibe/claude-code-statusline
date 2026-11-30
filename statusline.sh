@@ -74,6 +74,15 @@ should_show_window() {
   fi
 }
 
+# Write a state file ($1) from a printf format and arguments, through a temp
+# file and a rename: a concurrent run never reads it half-written, and a link
+# planted at the path is replaced, not followed.
+write_state() {
+  _state=$1; shift
+  # shellcheck disable=SC2059 # the format is the caller's
+  printf "$@" > "$_state.$$" && mv -f "$_state.$$" "$_state" || rm -f "$_state.$$"
+}
+
 # Strip leading zeros from the named variable's value, in place, so $(( ))
 # doesn't read it as octal (050 would be 40, and 08 an error).
 strip_zeros() {
@@ -277,10 +286,10 @@ if [ -n "$safe_id" ]; then
     case "$cached_duration" in ""|*[!0-9]*) cached_duration=0 ;; esac
     if [ "$duration_ms" -lt "$cached_duration" ] 2>/dev/null; then
       # duration_ms went backwards → session restarted; reset cache
-      [ "$model" != "unknown" ] && printf '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms" > "$model_file"
+      [ "$model" != "unknown" ] && write_state "$model_file" '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms"
     elif [ "$duration_ms" -gt "$cached_duration" ] 2>/dev/null && [ "$model" != "unknown" ]; then
       # New activity with a known model → update cache
-      printf '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms" > "$model_file"
+      write_state "$model_file" '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms"
     else
       # No new activity, or model is unknown → keep cached model + context size
       if [ -n "$cached_model" ]; then
@@ -291,7 +300,7 @@ if [ -n "$safe_id" ]; then
   elif [ "$model" != "unknown" ]; then
     # First invocation for this session → initialize cache
     # Skip initialization if model is unknown (jq failure) to avoid caching a bad value
-    printf '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms" > "$model_file"
+    write_state "$model_file" '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms"
   fi
 fi
 
@@ -384,6 +393,8 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
       gitpaths=$(git --no-optional-locks -C "$cwd" rev-parse --path-format=absolute --git-dir --git-common-dir --show-toplevel 2>/dev/null)
       gd=$(printf '%s\n' "$gitpaths" | sed -n '1p')
       gcd=$(printf '%s\n' "$gitpaths" | sed -n '2p')
+      # Git before 2.31 doesn't know --path-format and echoes it back
+      case "$gd" in --*) gd="" ;; esac
       if [ -n "$gd" ] && [ "$gd" != "$gcd" ]; then
         branch_glyph="⧉"                # worktree = a parallel copy of the repo
         branch_color="\033[38;5;182m"   # light mauve, distinct from the cyan main checkout
@@ -446,8 +457,10 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
       total_untracked=${total_untracked:-0}
       if [ "$total_untracked" -gt 0 ] 2>/dev/null; then
         # ls-files prints paths relative to $cwd, so grep has to run there
+        # (CDPATH unset, so cd prints nothing into the count). -D skip: a
+        # FIFO would block grep until a writer appears.
         # Text file lines
-        raw_count=$(cd "$cwd" 2>/dev/null && xargs -0 grep -Ih '' < "$untracked_list" 2>/dev/null | head -n 10001 | wc -l | tr -d ' ')
+        raw_count=$(CDPATH= cd "$cwd" 2>/dev/null && xargs -0 grep -D skip -Ih '' < "$untracked_list" 2>/dev/null | head -n 10001 | wc -l | tr -d ' ')
         raw_count=${raw_count:-0}
         if [ "$raw_count" -gt 10000 ] 2>/dev/null; then
           untracked_capped=1
@@ -456,7 +469,7 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
           untracked_lines=$raw_count
         fi
         # Binary files: count each as +1 (total minus text files)
-        text_files=$(cd "$cwd" 2>/dev/null && xargs -0 grep -Il '' < "$untracked_list" 2>/dev/null | wc -l | tr -d ' ')
+        text_files=$(CDPATH= cd "$cwd" 2>/dev/null && xargs -0 grep -D skip -Il '' < "$untracked_list" 2>/dev/null | wc -l | tr -d ' ')
         text_files=${text_files:-0}
         binary_count=$((total_untracked - text_files))
         [ "$binary_count" -gt 0 ] 2>/dev/null && untracked_lines=$((untracked_lines + binary_count))
@@ -534,7 +547,7 @@ if ! hidden limits && { [ -n "$rl_5h_pct" ] || [ -n "$rl_7d_pct" ]; }; then
   # Create state file only once a window has actually rendered
   if [ "$usage_state_exists" -eq 0 ] && [ -n "$safe_id" ] \
      && { [ "$show_5h" -eq 1 ] || [ "$show_7d" -eq 1 ]; }; then
-    printf '%s\n' "$_now" > "$usage_state"
+    write_state "$usage_state" '%s\n' "$_now"
   fi
 fi
 

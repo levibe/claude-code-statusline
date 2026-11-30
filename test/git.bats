@@ -262,3 +262,40 @@ load 'helpers'
   [[ "$(plain)" == *"⌥ main"* ]] || false
   [[ "$(plain)" != *"⧉"* ]] || false
 }
+
+@test "git: an untracked symlink to a FIFO doesn't hang the count" {
+  make_git_repo
+  mkfifo "$BATS_TEST_TMPDIR/pipe"
+  ln -s "$BATS_TEST_TMPDIR/pipe" "$TEST_GIT_REPO/link"
+  # Release valve: if the count blocks on the FIFO, these opens unblock each
+  # read after 6s, so a regression fails on the elapsed time instead of
+  # hanging. fd 3 is closed so bats doesn't wait for the valve.
+  (sleep 6; for _ in 1 2 3 4 5 6; do : 4<> "$BATS_TEST_TMPDIR/pipe"; sleep 1; done) \
+    >/dev/null 2>&1 3>&- &
+  local started=$SECONDS
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [ $((SECONDS - started)) -lt 5 ]
+  [ "$status" -eq 0 ]
+  [[ "$(plain)" == *"+1"* ]] || false
+}
+
+@test "git: a git that echoes --path-format back (before 2.31) isn't read as a worktree" {
+  make_git_repo
+  mkdir "$BATS_TEST_TMPDIR/oldgit"
+  real_git=$(command -v git)
+  cat > "$BATS_TEST_TMPDIR/oldgit/git" <<SH
+#!/bin/sh
+for arg; do
+  [ "\$arg" = --path-format=absolute ] && old=1
+done
+if [ -n "\${old:-}" ]; then
+  echo --path-format=absolute
+  for arg; do [ "\$arg" = --path-format=absolute ] || set -- "\$@" "\$arg"; shift; done
+fi
+exec "$real_git" "\$@"
+SH
+  chmod +x "$BATS_TEST_TMPDIR/oldgit/git"
+  PATH="$BATS_TEST_TMPDIR/oldgit:$PATH" run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" == *"main"* ]] || false
+  [[ "$(plain)" != *"⧉"* ]] || false
+}
