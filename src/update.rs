@@ -14,7 +14,7 @@
 
 use std::env;
 use std::fmt::Write as _;
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
@@ -80,31 +80,13 @@ fn opts_out(value: &str) -> bool {
 }
 
 /// Start a background update check if the last completed one was over a
-/// day ago, or the last attempt over an hour ago. The stamp is rewritten
-/// before spawning, so later statusline runs don't each start their own.
-/// Runs in the same instant can both pass the check, which costs a duplicate
-/// download; each stages under its own pid and renames atomically, so the
-/// installed binary stays whole.
+/// day ago, or the last attempt over an hour ago.
 pub fn maybe_spawn() {
     if disabled() {
         return;
     }
     let Some(stamp) = stamp_path() else { return };
-    let interval = match fs::read(&stamp) {
-        Ok(contents) if contents == CHECKED => CHECK_INTERVAL,
-        _ => RETRY_INTERVAL,
-    };
-    let fresh = fs::metadata(&stamp)
-        .and_then(|m| m.modified())
-        .is_ok_and(|t| t.elapsed().is_ok_and(|age| age < interval));
-    if fresh {
-        return;
-    }
-    let claimed = stamp
-        .parent()
-        .is_some_and(|dir| fs::create_dir_all(dir).is_ok())
-        && fs::write(&stamp, b"pending").is_ok();
-    if !claimed {
+    if !claim(&stamp) {
         return;
     }
     let Ok(exe) = env::current_exe() else { return };
@@ -117,6 +99,48 @@ pub fn maybe_spawn() {
         .stderr(Stdio::null())
         .process_group(0)
         .spawn();
+}
+
+/// Whether a check is due and this run should start it. The stamp is
+/// rewritten to "pending" first, so later runs find it fresh, and that
+/// happens under an exclusive lock on a file beside it, so runs in the same
+/// instant can't both claim: the others find the lock held, or take it
+/// afterwards and find the stamp already rewritten. The lock goes when this
+/// returns, or with the process, so a crash can't leave it stuck.
+fn claim(stamp: &Path) -> bool {
+    // The common case, without touching the lock
+    if is_fresh(stamp) {
+        return false;
+    }
+    let Some(dir) = stamp.parent() else {
+        return false;
+    };
+    let Ok(lock) = fs::create_dir_all(dir).and_then(|()| {
+        OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(stamp.with_extension("lock"))
+    }) else {
+        return false;
+    };
+    // A filesystem without locks claims unlocked, as a best effort
+    if let Err(TryLockError::WouldBlock) = lock.try_lock() {
+        return false;
+    }
+    !is_fresh(stamp) && fs::write(stamp, b"pending").is_ok()
+}
+
+/// Whether the stamp is younger than its interval: a day after a check that
+/// completed, an hour otherwise.
+fn is_fresh(stamp: &Path) -> bool {
+    let interval = match fs::read(stamp) {
+        Ok(contents) if contents == CHECKED => CHECK_INTERVAL,
+        _ => RETRY_INTERVAL,
+    };
+    fs::metadata(stamp)
+        .and_then(|m| m.modified())
+        .is_ok_and(|t| t.elapsed().is_ok_and(|age| age < interval))
 }
 
 /// Run a check and, unless it's worth retrying within the hour, push the
@@ -450,6 +474,46 @@ mod tests {
         if let Err(e) = result {
             assert!(e.contains("writing"));
         }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn only_one_of_many_simultaneous_runs_claims_a_check() {
+        let (dir, _) = fixture("claim");
+        let stamp = dir.join("last-update-check");
+        let racers = 16;
+        let start = std::sync::Barrier::new(racers);
+        let claims = std::thread::scope(|s| {
+            let handles: Vec<_> = (0..racers)
+                .map(|_| {
+                    s.spawn(|| {
+                        start.wait();
+                        claim(&stamp)
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| h.join().unwrap())
+                .filter(|&claimed| claimed)
+                .count()
+        });
+        assert_eq!(claims, 1);
+        assert_eq!(fs::read(&stamp).unwrap(), b"pending");
+        // Fresh now, so no one claims until it ages out
+        assert!(!claim(&stamp));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_held_lock_defers_the_claim() {
+        let (dir, _) = fixture("held");
+        let stamp = dir.join("last-update-check");
+        let held = File::create(stamp.with_extension("lock")).unwrap();
+        held.lock().unwrap();
+        assert!(!claim(&stamp));
+        held.unlock().unwrap();
+        assert!(claim(&stamp));
         fs::remove_dir_all(dir).unwrap();
     }
 
