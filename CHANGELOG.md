@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- A native binary build of the statusline (Rust), with the same output, configuration, and session state as `statusline.sh`
+- The binary updates itself from GitHub releases at most once a day; `--update` updates now and `CLAUDE_STATUSLINE_NO_UPDATE=1` turns it off
+- `install.sh` to download the binary for this platform
+
+### Fixed
+
+- Count untracked lines in `statusline.sh` when it runs outside the session's directory
+- A mistyped payload field no longer blanks every other field in `statusline.sh`, and an array field can no longer run as a command
+- Backslashes in the payload no longer reset `statusline.sh` under shells whose `echo` reads escapes (dash)
+- Read `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` and rate limit values with leading zeros as decimal, not octal
+- A malformed transcript line or fractional token count no longer zeroes throughput
+- A model name spanning two lines shows as unknown instead of splitting the statusline
+- A cancelled run no longer leaves temp files in `/tmp` under dash
+- An untracked file named like an option (`-r`) is counted as a file, not passed to grep as a flag
+- Untracked files with non-UTF-8 text are counted in full under GNU grep
+- Git before 2.31 no longer marks every checkout as a worktree
+- An untracked symlink to a FIFO no longer hangs the statusline
+- Session state files are written atomically and no longer follow a link planted at their path
+
 ## 1.8.0
 
 ### Added

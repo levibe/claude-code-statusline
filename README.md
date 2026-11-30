@@ -36,29 +36,51 @@ Indicators without data are hidden rather than shown empty, and any indicator ca
 
 ## Install
 
-1. Download the script:
+The statusline comes two ways with the same output and configuration: a native binary that updates itself, or a POSIX shell script.
+
+1. Install one of them.
+
+**Binary** (macOS and Linux, arm64 and x86_64):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh
+```
+
+This puts it at `~/.claude/statusline`; set `CLAUDE_STATUSLINE_INSTALL=/other/path` to change that. See [Updates](#updates).
+
+**Shell script**:
 
 ```bash
 curl -o ~/.claude/statusline.sh https://raw.githubusercontent.com/levibe/claude-code-statusline/main/statusline.sh && chmod +x ~/.claude/statusline.sh
 ```
 
-Or clone and symlink: `git clone https://github.com/levibe/claude-code-statusline && ln -s claude-code-statusline/statusline.sh ~/.claude/statusline.sh`
+Or clone and symlink: `git clone https://github.com/levibe/claude-code-statusline && ln -s "$PWD/claude-code-statusline/statusline.sh" ~/.claude/statusline.sh`
 
-2. Add to your `~/.claude/settings.json`:
+2. Add to your `~/.claude/settings.json`, using `~/.claude/statusline.sh` for the script:
 
 ```json
 {
   "statusLine": {
     "type": "command",
-    "command": "~/.claude/statusline.sh",
+    "command": "~/.claude/statusline",
     "refreshInterval": 30
   }
 }
 ```
 
-`refreshInterval` re-runs the script every 30 seconds while the session is idle so the prompt cache countdown keeps ticking. Without it, the countdown still updates on every event and still flips to cold on time. It just stays fixed between events.
+`refreshInterval` re-runs the statusline every 30 seconds while the session is idle so the prompt cache countdown keeps ticking. Without it, the countdown still updates on every event and still flips to cold on time. It just stays fixed between events.
 
 3. Restart Claude Code.
+
+
+## Updates
+
+The binary checks GitHub for a new release at most once a day, or an hour after a check cut short by the network or a release still being built. The check runs in a detached background process after the statusline has printed, so it never slows a refresh. A new release is downloaded, verified against its published SHA-256, test-run, and swapped in place of the binary (through a symlink, if that's how it was installed).
+
+- `~/.claude/statusline --update` updates now
+- `CLAUDE_STATUSLINE_NO_UPDATE=1` turns automatic updates off (set it the same way as `CLAUDE_STATUSLINE_HIDE`, below)
+
+The shell script doesn't update itself; download it again, or `git pull` a clone.
 
 
 ## Configuration
@@ -74,7 +96,7 @@ Hide indicators you don't want by setting `CLAUDE_STATUSLINE_HIDE` to a comma-se
 }
 ```
 
-Or add it to the `env` block in the same file, which the statusline inherits.
+Or add it to the `env` block in the same file, which the statusline inherits. The same works for the binary.
 
 | Name | Hides |
 |---|---|
@@ -91,8 +113,8 @@ Unknown names are ignored. A hidden indicator also skips the work behind it, so 
 
 ## Requirements
 
-- [`jq`](https://jqlang.github.io/jq/): JSON parsing
 - `git`: branch and diff information
+- [`jq`](https://jqlang.github.io/jq/): JSON parsing, for the shell script only
 
 `brew install jq git` or `apt install jq git`
 
@@ -117,12 +139,16 @@ Unknown names are ignored. A hidden indicator also skips the work behind it, so 
 
 ## Development
 
-Run the test suite:
+Run the test suite against the shell script, and against the binary:
 
 ```bash
 brew install bats-core  # https://bats-core.readthedocs.io/en/stable/installation.html
 bats test/
+cargo build --release && STATUSLINE_BIN=target/release/claude-code-statusline bats test/
+cargo test
 ```
+
+Debug builds never check for updates on their own (`--update` still works). A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform.
 
 Regenerate the README screenshots (needs Chrome or Chromium; set `CHROME=` to point at one if it isn't found):
 

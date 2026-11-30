@@ -7,7 +7,7 @@ load 'helpers'
 @test "usage: no second line when rate_limits absent" {
   run run_sl "Opus 4.6" 25
   [ "$status" -eq 0 ]
-  [[ "$(plain)" != *$'\n'* ]]
+  [[ "$(plain)" != *$'\n'* ]] || false
 }
 
 @test "usage: shows 5h only when only five_hour present" {
@@ -17,8 +17,8 @@ load 'helpers'
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 80 "$reset" "" ""
   [ "$status" -eq 0 ]
   plain_out=$(plain)
-  [[ "$plain_out" == *"5h 80%"* ]]
-  [[ "$plain_out" != *"7d "* ]]
+  [[ "$plain_out" == *"5h 80%"* ]] || false
+  [[ "$plain_out" != *"7d "* ]] || false
 }
 
 @test "usage: shows 7d only when only seven_day present" {
@@ -28,8 +28,8 @@ load 'helpers'
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" "" "" 80 "$reset"
   [ "$status" -eq 0 ]
   plain_out=$(plain)
-  [[ "$plain_out" != *"5h "* ]]
-  [[ "$plain_out" == *"7d 80%"* ]]
+  [[ "$plain_out" != *"5h "* ]] || false
+  [[ "$plain_out" == *"7d 80%"* ]] || false
 }
 
 @test "usage: shows both when both present" {
@@ -39,8 +39,8 @@ load 'helpers'
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 80 "$reset_5h" 80 "$reset_7d"
   [ "$status" -eq 0 ]
   plain_out=$(plain)
-  [[ "$plain_out" == *"5h 80%"* ]]
-  [[ "$plain_out" == *"7d 80%"* ]]
+  [[ "$plain_out" == *"5h 80%"* ]] || false
+  [[ "$plain_out" == *"7d 80%"* ]] || false
 }
 
 @test "usage: second line separated by newline" {
@@ -49,7 +49,7 @@ load 'helpers'
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 80 "$reset" "" ""
   [ "$status" -eq 0 ]
   line2=$(plain | sed -n '2p')
-  [[ "$line2" == *"5h 80%"* ]]
+  [[ "$line2" == *"5h 80%"* ]] || false
 }
 
 @test "usage: percentage is floored to integer" {
@@ -58,7 +58,7 @@ load 'helpers'
   # 83.7% -> should display as 83%
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 83.7 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"5h 83%"* ]]
+  [[ "$(plain)" == *"5h 83%"* ]] || false
 }
 
 # ─── Countdown formatting ───
@@ -69,7 +69,7 @@ load 'helpers'
   reset=$((now + 190830))
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" "" "" 80 "$reset"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"2d 5h"* ]]
+  [[ "$(plain)" == *"2d 5h"* ]] || false
 }
 
 @test "usage: countdown shows hours and minutes" {
@@ -78,7 +78,7 @@ load 'helpers'
   reset=$((now + 12602))
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 80 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"3h 30m"* ]]
+  [[ "$(plain)" == *"3h 30m"* ]] || false
 }
 
 @test "usage: countdown shows minutes when under an hour" {
@@ -86,7 +86,7 @@ load 'helpers'
   reset=$((now + 330))
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 80 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"5m"* ]]
+  [[ "$(plain)" == *"5m"* ]] || false
 }
 
 @test "usage: countdown shows seconds when under a minute" {
@@ -94,7 +94,7 @@ load 'helpers'
   reset=$((now + 50))
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 80 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"49s"* ]] || [[ "$(plain)" == *"50s"* ]]
+  [[ "$(plain)" == *"49s"* ]] || [[ "$(plain)" == *"50s"* ]] || false
 }
 
 @test "usage: 0% usage is displayed correctly" {
@@ -102,7 +102,7 @@ load 'helpers'
   reset=$((now + 9000))
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 0 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"5h 0%"* ]]
+  [[ "$(plain)" == *"5h 0%"* ]] || false
 }
 
 @test "usage: resets_at in the past clamps to 0s" {
@@ -110,7 +110,7 @@ load 'helpers'
   reset=$((now - 100))
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 80 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"5h 80% 0s"* ]]
+  [[ "$(plain)" == *"5h 80% 0s"* ]] || false
 }
 
 @test "usage: non-numeric resets_at is ignored" {
@@ -119,7 +119,7 @@ load 'helpers'
   run sh -c 'echo "$1" | sh "$2"' _ "$json" "$SCRIPT"
   [ "$status" -eq 0 ]
   plain_out=$(printf '%s' "$output" | sed $'s/\033\[[0-9;]*m//g')
-  [[ "$plain_out" != *"5h "* ]]
+  [[ "$plain_out" != *"5h "* ]] || false
 }
 
 @test "usage: empty session_id still shows rate limits" {
@@ -129,7 +129,7 @@ load 'helpers'
   # Use 60% (under-pace) to verify the empty-session fallback shows it anyway
   run run_sl "Opus 4.6" 25 "" 60000 5000 3000 "" "" 60 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"5h 60%"* ]]
+  [[ "$(plain)" == *"5h 60%"* ]] || false
 }
 
 # ─── Color tiers ───
@@ -139,7 +139,7 @@ load 'helpers'
   reset=$((now + 3600))
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 49 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[38;5;247m'"5h "$'\033[97m'"49%"* ]]
+  [[ "$output" == *$'\033[38;5;247m'"5h "$'\033[97m'"49%"* ]] || false
 }
 
 @test "usage color: yellow at 50%" {
@@ -147,7 +147,7 @@ load 'helpers'
   reset=$((now + 3600))
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 50 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[93m'"5h "$'\033[93m'"50%"* ]]
+  [[ "$output" == *$'\033[93m'"5h "$'\033[93m'"50%"* ]] || false
 }
 
 @test "usage color: orange at 75%" {
@@ -155,7 +155,7 @@ load 'helpers'
   reset=$((now + 3600))
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 75 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[38;5;208m'"5h "$'\033[38;5;208m'"75%"* ]]
+  [[ "$output" == *$'\033[38;5;208m'"5h "$'\033[38;5;208m'"75%"* ]] || false
 }
 
 @test "usage color: red at 90%" {
@@ -163,7 +163,7 @@ load 'helpers'
   reset=$((now + 3600))
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 90 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[91m'"5h "$'\033[91m'"90%"* ]]
+  [[ "$output" == *$'\033[91m'"5h "$'\033[91m'"90%"* ]] || false
 }
 
 # ─── Pace visibility ───
@@ -175,7 +175,7 @@ load 'helpers'
   reset=$((now + 9000))
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 30 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"5h 30%"* ]]
+  [[ "$(plain)" == *"5h 30%"* ]] || false
 }
 
 @test "usage: hidden when under pace on second invocation" {
@@ -188,7 +188,7 @@ load 'helpers'
   # Second invocation should apply pace logic -> hidden
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 30 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" != *"5h "* ]]
+  [[ "$(plain)" != *"5h "* ]] || false
 }
 
 @test "usage: shown when over pace on second invocation" {
@@ -196,19 +196,38 @@ load 'helpers'
   # 70% used with 60% elapsed (7200s remaining of 18000s) -> projected 116%, over pace
   reset=$((now + 7200))
   invoke "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 70 "$reset" "" ""
+  expire_first_usage
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 70 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"5h 70%"* ]]
+  [[ "$(plain)" == *"5h 70%"* ]] || false
 }
 
 @test "usage: always shown when >= 75% regardless of pace" {
   now=$(date +%s)
-  # 75% used with only 10% elapsed (16200s remaining of 18000s)
-  reset=$((now + 16200))
-  invoke "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 75 "$reset" "" ""
-  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 75 "$reset" "" ""
+  # 76% used with 80% elapsed (3600s remaining of 18000s): under pace, so
+  # only the 75% rule shows it
+  reset=$((now + 3600))
+  invoke "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 76 "$reset" "" ""
+  expire_first_usage
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 76 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"5h 75%"* ]]
+  [[ "$(plain)" == *"5h 76%"* ]] || false
+}
+
+@test "usage: the first render records when the limits were first shown" {
+  now=$(date +%s)
+  invoke "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 30 "$((now + 9000))" "" ""
+  [ -f "/tmp/claude-code-statusline-usage-$TEST_SID" ]
+  recorded=$(sed -n 1p "/tmp/claude-code-statusline-usage-$TEST_SID")
+  [ "$recorded" -ge "$now" ]
+  [ "$recorded" -le "$((now + 5))" ]
+}
+
+@test "usage: two spaces separate the 5h and 7d limits" {
+  now=$(date +%s)
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 80 "$((now + 3600))" 80 "$((now + 90000))"
+  [[ "$(plain)" == *"5h 80% "* ]] || false
+  [[ "$(plain)" == *"m  7d 80% "* ]] || false
 }
 
 @test "usage: 5h and 7d visibility independent" {
@@ -222,8 +241,8 @@ load 'helpers'
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 30 "$reset_5h" 80 "$reset_7d"
   [ "$status" -eq 0 ]
   plain_out=$(plain)
-  [[ "$plain_out" != *"5h "* ]]
-  [[ "$plain_out" == *"7d 80%"* ]]
+  [[ "$plain_out" != *"5h "* ]] || false
+  [[ "$plain_out" == *"7d 80%"* ]] || false
 }
 
 @test "usage: shown when window just started (elapsed <= 0)" {
@@ -234,7 +253,7 @@ load 'helpers'
   expire_first_usage
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 0 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"5h 0%"* ]]
+  [[ "$(plain)" == *"5h 0%"* ]] || false
 }
 
 # ─── First-usage window ───
@@ -247,7 +266,7 @@ load 'helpers'
   # Second invocation is immediate (within 5s window) -> should still show
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 30 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"5h 30%"* ]]
+  [[ "$(plain)" == *"5h 30%"* ]] || false
 }
 
 @test "usage: hidden after first-usage window expires" {
@@ -257,7 +276,7 @@ load 'helpers'
   expire_first_usage
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 30 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" != *"5h "* ]]
+  [[ "$(plain)" != *"5h "* ]] || false
 }
 
 @test "usage: 100% usage displayed correctly" {
@@ -265,7 +284,7 @@ load 'helpers'
   reset=$((now + 60))
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 100 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"5h 100%"* ]]
+  [[ "$(plain)" == *"5h 100%"* ]] || false
 }
 
 @test "usage: pace check uses decimal precision (49.9% over pace, 49% would not be)" {
@@ -286,7 +305,7 @@ load 'helpers'
   expire_first_usage
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 49.9 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"5h 49%"* ]]
+  [[ "$(plain)" == *"5h 49%"* ]] || false
 }
 
 @test "usage: pace check at 49% (integer) hidden at same elapsed where 49.9% shows" {
@@ -298,7 +317,7 @@ load 'helpers'
   expire_first_usage
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 49 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" != *"5h "* ]]
+  [[ "$(plain)" != *"5h "* ]] || false
 }
 
 @test "usage: partial data (pct without reset) does not burn first-usage window" {
@@ -306,11 +325,11 @@ load 'helpers'
   reset=$((now + 9000))
   # First invocation: 5h has pct but no reset -> cannot render, should not create state file
   invoke "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 30 "" "" ""
-  [[ ! -f "/tmp/claude-code-statusline-usage-${TEST_SID}" ]]
+  [[ ! -f "/tmp/claude-code-statusline-usage-${TEST_SID}" ]] || false
   # Second invocation: complete data arrives, first-usage still active -> shown
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 30 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"5h 30%"* ]]
+  [[ "$(plain)" == *"5h 30%"* ]] || false
 }
 
 @test "usage: partial data (reset without pct) does not burn first-usage window" {
@@ -318,11 +337,11 @@ load 'helpers'
   reset=$((now + 9000))
   # First invocation: 5h has reset but no pct -> cannot render
   invoke "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" "" "$reset" "" ""
-  [[ ! -f "/tmp/claude-code-statusline-usage-${TEST_SID}" ]]
+  [[ ! -f "/tmp/claude-code-statusline-usage-${TEST_SID}" ]] || false
   # Second invocation: complete data -> first-usage still active
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 30 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"5h 30%"* ]]
+  [[ "$(plain)" == *"5h 30%"* ]] || false
 }
 
 @test "usage: empty state file from old version treated as window expired" {
@@ -333,5 +352,13 @@ load 'helpers'
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 30 "$reset" "" ""
   [ "$status" -eq 0 ]
   # Under pace and window expired -> hidden
-  [[ "$(plain)" != *"5h "* ]]
+  [[ "$(plain)" != *"5h "* ]] || false
+}
+
+@test "usage: a percentage with a leading zero is decimal, not octal" {
+  now=$(date +%s)
+  json='{"session_id":"'"$TEST_SID"'","model":{"display_name":"Opus 4.6"},"rate_limits":{"five_hour":{"used_percentage":"080","resets_at":'"$((now + 3600))"'}}}'
+  run sh -c 'printf "%s" "$1" | sh "$2"' _ "$json" "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$(plain)" == *"5h 80%"* ]] || false
 }

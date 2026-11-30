@@ -74,24 +74,56 @@ should_show_window() {
   fi
 }
 
+# Write a state file ($1) from a printf format and arguments, through a
+# mktemp file and a rename: a concurrent run never reads it half-written, and
+# a link planted at the path is replaced, not followed. A directory there is
+# left alone, since mv would move the file into it.
+write_state() {
+  _state=$1; shift
+  [ -d "$_state" ] && return 0
+  # In a global, so the exit trap removes it if Claude Code cancels the run
+  state_tmp=$(mktemp "$_state.XXXXXX" 2>/dev/null) || return 0
+  # shellcheck disable=SC2059 # the format is the caller's
+  printf "$@" > "$state_tmp" && mv -f "$state_tmp" "$_state" || rm -f "$state_tmp"
+  state_tmp=""
+}
+
+# Strip leading zeros from the named variable's value, in place, so $(( ))
+# doesn't read it as octal (050 would be 40, and 08 an error).
+strip_zeros() {
+  eval "_v=\${$1}"
+  while :; do
+    case "$_v" in 0[0-9]*) _v=${_v#0} ;; *) break ;; esac
+  done
+  eval "$1=\$_v"
+}
+
 input=$(cat)
 
-# Single jq call to extract all fields (floor handles potential floats)
-eval "$(echo "$input" | jq -r '
-  "cwd=\(.cwd // "" | @sh)",
-  "session_id=\(.session_id // "" | @sh)",
-  "transcript_path=\(.transcript_path // "" | @sh)",
-  "used=\(.context_window.used_percentage // 0 | floor | @sh)",
-  "model=\(.model.display_name // "unknown" | sub(" *\\(.*\\)"; "") | @sh)",
-  "ctx_size=\(.context_window.context_window_size // 0 | floor | @sh)",
-  "duration_ms=\(.cost.total_duration_ms // 0 | floor | @sh)",
-  "rl_5h_pct=\(.rate_limits.five_hour.used_percentage // "" | @sh)",
-  "rl_5h_reset=\(.rate_limits.five_hour.resets_at // "" | @sh)",
-  "rl_7d_pct=\(.rate_limits.seven_day.used_percentage // "" | @sh)",
-  "rl_7d_reset=\(.rate_limits.seven_day.resets_at // "" | @sh)",
-  "cache_warm=\(.prompt_cache.warm // "" | @sh)",
-  "cache_expires=\(.prompt_cache.expires_at | if type == "number" then floor else 0 end | @sh)"
-')"
+# Single jq call to extract all fields. Each path is read through get, so a
+# parent of the wrong type reads as null, and each value is coerced to a
+# string or a whole number before @sh, so a field of the wrong type falls
+# back to its default instead of failing the whole extraction (or, for an
+# array, quoting as several words that eval would run as a command). printf,
+# not echo: sh's echo interprets backslash escapes inside the JSON.
+eval "$(printf '%s' "$input" | jq -r '
+  def get(f): try f catch null;
+  def str: if type == "string" or type == "number" then tostring else "" end;
+  def int: if type == "number" then floor else 0 end;
+  "cwd=\(get(.cwd) | str | @sh)",
+  "session_id=\(get(.session_id) | str | @sh)",
+  "transcript_path=\(get(.transcript_path) | str | @sh)",
+  "used=\(get(.context_window.used_percentage) | int | @sh)",
+  "model=\(get(.model.display_name) | if type == "string" then sub(" *\\(.*\\)"; "") else "unknown" end | @sh)",
+  "ctx_size=\(get(.context_window.context_window_size) | int | @sh)",
+  "duration_ms=\(get(.cost.total_duration_ms) | int | @sh)",
+  "rl_5h_pct=\(get(.rate_limits.five_hour.used_percentage) | str | @sh)",
+  "rl_5h_reset=\(get(.rate_limits.five_hour.resets_at) | str | @sh)",
+  "rl_7d_pct=\(get(.rate_limits.seven_day.used_percentage) | str | @sh)",
+  "rl_7d_reset=\(get(.rate_limits.seven_day.resets_at) | str | @sh)",
+  "cache_warm=\(get(.prompt_cache.warm) | if . == true or . == "true" then "true" else "" end | @sh)",
+  "cache_expires=\(get(.prompt_cache.expires_at) | int | @sh)"
+' 2>/dev/null)"
 
 # Defaults if jq fails or fields are missing
 cwd=${cwd:-}; session_id=${session_id:-}; transcript_path=${transcript_path:-}
@@ -108,12 +140,15 @@ case "$rl_5h_pct" in ""|*[!0-9.]*|*.*.*) rl_5h_pct="" ;; esac
 case "$rl_7d_pct" in ""|*[!0-9.]*|*.*.*) rl_7d_pct="" ;; esac
 # expires_at is null (jq → 0) when the last response reported no cache tokens
 case "$cache_expires" in ""|0|*[!0-9]*) cache_expires="" ;; esac
+for _var in rl_5h_reset rl_7d_reset rl_5h_pct rl_7d_pct; do strip_zeros "$_var"; done
 
 # Validate model name: must match "Name N" or "Name N.N" (e.g. "Fable 5", "Opus 4.6", "Haiku 4.5")
 # Garbled names from Claude Code (e.g. "Op.6") are treated as unknown so they don't pollute the cache
 case "$model" in
   unknown) ;;
-  *) echo "$model" | grep -qE '^[A-Z][a-z]+ [0-9]+(\.[0-9]+)?$' || model="unknown" ;;
+  *"
+"*) model="unknown" ;; # grep would pass it on any one matching line
+  *) printf '%s\n' "$model" | grep -qE '^[A-Z][a-z]+ [0-9]+(\.[0-9]+)?$' || model="unknown" ;;
 esac
 
 # Session-scoped state key (used by model cache and sliding window TPM)
@@ -142,7 +177,12 @@ middle_truncate() {
 
 # Temp file cleanup (set once, covers all temp files created below)
 untracked_list=""
-trap 'rm -f "$untracked_list"' EXIT
+state_tmp=""
+trap 'rm -f "$untracked_list" "$state_tmp"' EXIT
+# Claude Code cancels a run that's still going when the next update arrives;
+# exiting from the signal runs the cleanup above, which an unhandled signal
+# would skip
+trap 'exit 143' HUP INT TERM
 
 # Tokens per minute: a sliding window over the session transcript.
 #
@@ -205,13 +245,16 @@ if ! hidden tpm && [ -n "$transcript_path" ] && [ "$duration_ms" -gt 0 ] 2>/dev/
         else
           cat "$f"
         fi | grep -a -F '"type":"assistant"' | jq -nR --arg cutoff "$cutoff" '
-          [ inputs | fromjson? | select(.type == "assistant") | .message as $m
+          def n: if type == "number" then floor else 0 end;
+          [ inputs | fromjson? | objects | select(.type == "assistant")
+            | select((.message | type) == "object") | .message as $m
             | select($m.id != null and (.timestamp | type) == "string"
                      and (.timestamp | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T.*Z$")))
+            | ($m.usage | if type == "object" then . else {} end) as $u
             | { id: $m.id, ts: .timestamp,
-                ctx: (($m.usage.input_tokens // 0) + ($m.usage.cache_creation_input_tokens // 0)
-                      + ($m.usage.cache_read_input_tokens // 0)),
-                out: ($m.usage.output_tokens // 0) }
+                ctx: (($u.input_tokens | n) + ($u.cache_creation_input_tokens | n)
+                      + ($u.cache_read_input_tokens | n)),
+                out: ($u.output_tokens | n) }
             | select(.ctx > 0) ]
           | group_by(.id) | map(max_by(.out)) | sort_by(.ts)
           | [ range(length) as $i | .[$i] + { prev: (if $i > 0 then .[$i - 1] else null end) } ]
@@ -251,12 +294,13 @@ if [ -n "$safe_id" ]; then
     # Reject non-numeric cached values (e.g. from a corrupted/truncated file)
     case "$cached_ctx_size" in ""|*[!0-9]*) cached_ctx_size=0 ;; esac
     case "$cached_duration" in ""|*[!0-9]*) cached_duration=0 ;; esac
+    strip_zeros cached_ctx_size; strip_zeros cached_duration
     if [ "$duration_ms" -lt "$cached_duration" ] 2>/dev/null; then
       # duration_ms went backwards → session restarted; reset cache
-      [ "$model" != "unknown" ] && printf '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms" > "$model_file"
+      [ "$model" != "unknown" ] && write_state "$model_file" '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms"
     elif [ "$duration_ms" -gt "$cached_duration" ] 2>/dev/null && [ "$model" != "unknown" ]; then
       # New activity with a known model → update cache
-      printf '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms" > "$model_file"
+      write_state "$model_file" '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms"
     else
       # No new activity, or model is unknown → keep cached model + context size
       if [ -n "$cached_model" ]; then
@@ -267,7 +311,7 @@ if [ -n "$safe_id" ]; then
   elif [ "$model" != "unknown" ]; then
     # First invocation for this session → initialize cache
     # Skip initialization if model is unknown (jq failure) to avoid caching a bad value
-    printf '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms" > "$model_file"
+    write_state "$model_file" '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms"
   fi
 fi
 
@@ -279,12 +323,14 @@ fi
 effective_ctx_size=$ctx_size
 [ "$effective_ctx_size" -le 0 ] 2>/dev/null && effective_ctx_size=200000
 effective_size=$((effective_ctx_size - 33000))
-case "${CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:-}" in
+autocompact_pct=${CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:-}
+case "$autocompact_pct" in
   ""|*[!0-9]*) ;;
   *)
-    if [ "$CLAUDE_AUTOCOMPACT_PCT_OVERRIDE" -ge 1 ] 2>/dev/null \
-      && [ "$CLAUDE_AUTOCOMPACT_PCT_OVERRIDE" -le 100 ] 2>/dev/null; then
-      effective_size=$((effective_ctx_size * CLAUDE_AUTOCOMPACT_PCT_OVERRIDE / 100))
+    strip_zeros autocompact_pct
+    if [ "$autocompact_pct" -ge 1 ] 2>/dev/null \
+      && [ "$autocompact_pct" -le 100 ] 2>/dev/null; then
+      effective_size=$((effective_ctx_size * autocompact_pct / 100))
     fi
     ;;
 esac
@@ -358,6 +404,8 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
       gitpaths=$(git --no-optional-locks -C "$cwd" rev-parse --path-format=absolute --git-dir --git-common-dir --show-toplevel 2>/dev/null)
       gd=$(printf '%s\n' "$gitpaths" | sed -n '1p')
       gcd=$(printf '%s\n' "$gitpaths" | sed -n '2p')
+      # Git before 2.31 doesn't know --path-format and echoes it back
+      case "$gd" in --*) gd="" ;; esac
       if [ -n "$gd" ] && [ "$gd" != "$gcd" ]; then
         branch_glyph="⧉"                # worktree = a parallel copy of the repo
         branch_color="\033[38;5;182m"   # light mauve, distinct from the cyan main checkout
@@ -398,16 +446,16 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
       added=0
       removed=0
       # Tracked changes require at least one commit
-      if git --no-optional-locks -C "$cwd" rev-parse HEAD 2>/dev/null >/dev/null; then
+      if git --no-optional-locks -C "$cwd" rev-parse --verify --quiet HEAD 2>/dev/null >/dev/null; then
         # Tracked changes (text)
-        stat=$(git --no-optional-locks -C "$cwd" diff --shortstat HEAD 2>/dev/null)
-        added=$(echo "$stat" | grep -oE '[0-9]+ insertion' | grep -oE '[0-9]+')
-        removed=$(echo "$stat" | grep -oE '[0-9]+ deletion' | grep -oE '[0-9]+')
+        stat=$(git --no-optional-locks -C "$cwd" diff --shortstat HEAD -- 2>/dev/null)
+        added=$(printf '%s\n' "$stat" | grep -oE '[0-9]+ insertion' | grep -oE '[0-9]+')
+        removed=$(printf '%s\n' "$stat" | grep -oE '[0-9]+ deletion' | grep -oE '[0-9]+')
         added=${added:-0}
         removed=${removed:-0}
         # Tracked binary changes: +1 per added/modified, -1 per deleted
-        bin_added=$(git --no-optional-locks -C "$cwd" diff --diff-filter=AM --numstat HEAD 2>/dev/null | grep -c '^-' || true)
-        bin_deleted=$(git --no-optional-locks -C "$cwd" diff --diff-filter=D --numstat HEAD 2>/dev/null | grep -c '^-' || true)
+        bin_added=$(git --no-optional-locks -C "$cwd" diff --diff-filter=AM --numstat HEAD -- 2>/dev/null | grep -c '^-' || true)
+        bin_deleted=$(git --no-optional-locks -C "$cwd" diff --diff-filter=D --numstat HEAD -- 2>/dev/null | grep -c '^-' || true)
         added=$((added + bin_added))
         removed=$((removed + bin_deleted))
       fi
@@ -419,8 +467,13 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
       total_untracked=$(tr -cd '\0' < "$untracked_list" | wc -c | tr -d ' ')
       total_untracked=${total_untracked:-0}
       if [ "$total_untracked" -gt 0 ] 2>/dev/null; then
+        # ls-files prints paths relative to $cwd, so grep has to run there
+        # (CDPATH unset, so cd prints nothing into the count). -D skip: a
+        # FIFO would block grep until a writer appears. -- so a file named
+        # like an option (-r) is read as a file. LC_ALL=C so GNU grep doesn't
+        # stop at a byte that isn't valid UTF-8; -I still means a NUL byte.
         # Text file lines
-        raw_count=$(xargs -0 grep -Ih '' < "$untracked_list" 2>/dev/null | head -n 10001 | wc -l | tr -d ' ')
+        raw_count=$(CDPATH= cd "$cwd" 2>/dev/null && LC_ALL=C xargs -0 grep -D skip -Ih -e '' -- < "$untracked_list" 2>/dev/null | head -n 10001 | wc -l | tr -d ' ')
         raw_count=${raw_count:-0}
         if [ "$raw_count" -gt 10000 ] 2>/dev/null; then
           untracked_capped=1
@@ -429,7 +482,7 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
           untracked_lines=$raw_count
         fi
         # Binary files: count each as +1 (total minus text files)
-        text_files=$(xargs -0 grep -Il '' < "$untracked_list" 2>/dev/null | wc -l | tr -d ' ')
+        text_files=$(CDPATH= cd "$cwd" 2>/dev/null && LC_ALL=C xargs -0 grep -D skip -Il -e '' -- < "$untracked_list" 2>/dev/null | wc -l | tr -d ' ')
         text_files=${text_files:-0}
         binary_count=$((total_untracked - text_files))
         [ "$binary_count" -gt 0 ] 2>/dev/null && untracked_lines=$((untracked_lines + binary_count))
@@ -507,7 +560,7 @@ if ! hidden limits && { [ -n "$rl_5h_pct" ] || [ -n "$rl_7d_pct" ]; }; then
   # Create state file only once a window has actually rendered
   if [ "$usage_state_exists" -eq 0 ] && [ -n "$safe_id" ] \
      && { [ "$show_5h" -eq 1 ] || [ "$show_7d" -eq 1 ]; }; then
-    printf '%s\n' "$_now" > "$usage_state"
+    write_state "$usage_state" '%s\n' "$_now"
   fi
 fi
 

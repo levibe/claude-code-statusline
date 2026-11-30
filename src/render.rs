@@ -1,0 +1,220 @@
+//! Segment formatting and colors.
+//!
+//! Line 1: ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
+//! Line 2: 5h N% XhYm  7d N% XdYh  cache Nm
+
+use crate::git::{Branch, Diff};
+
+pub const RESET: &str = "\x1b[0m";
+pub const DIM: &str = "\x1b[38;5;247m";
+const RED: &str = "\x1b[91m";
+const ORANGE: &str = "\x1b[38;5;208m";
+const YELLOW: &str = "\x1b[93m";
+const GREEN: &str = "\x1b[92m";
+const WHITE: &str = "\x1b[97m";
+const LIGHT: &str = "\x1b[38;5;252m";
+const COUNTDOWN: &str = "\x1b[2;38;5;249m";
+pub const SEP: &str = "  ";
+
+/// Show the prompt cache countdown at or below this many seconds left.
+const CACHE_SHOW_S: i64 = 600;
+
+pub fn branch(b: &Branch) -> String {
+    let (glyph, color) = if b.worktree {
+        ("⧉", "\x1b[38;5;182m") // a parallel copy of the repo, in light mauve
+    } else {
+        ("⌥", "\x1b[36m") // main checkout, cyan
+    };
+    match &b.pair {
+        // Worktree folder leads; the branch trails dimmed
+        Some((folder, branch)) => format!("{color}{glyph} {folder}{RESET} {DIM}{branch}{RESET}"),
+        None => format!("{color}{glyph} {}{RESET}", b.name),
+    }
+}
+
+pub fn diff(d: &Diff) -> Option<String> {
+    let mut s = String::new();
+    if d.capped {
+        s += &format!("{YELLOW}⚠ +{}{RESET}", d.added);
+    } else if d.added > 0 {
+        s += &format!("{GREEN}+{}{RESET}", d.added);
+    }
+    if d.removed > 0 {
+        if d.added > 0 {
+            s.push(' ');
+        }
+        s += &format!("{RED}-{}{RESET}", d.removed);
+    }
+    (!s.is_empty()).then_some(s)
+}
+
+pub fn model(name: &str, ctx_size: i64) -> String {
+    let one_m = if ctx_size >= 1_000_000 {
+        format!(" {LIGHT}1M{RESET}")
+    } else {
+        String::new()
+    };
+    format!("{LIGHT}✦ {name}{RESET}{one_m}")
+}
+
+/// Rescale context usage so 100% matches the actual autocompact point rather
+/// than the raw window: Claude Code reserves ~33k tokens as an autocompact
+/// buffer, so an unscaled 70% compacts at what looks like 83%.
+pub fn rescale_context(used: i64, ctx_size: i64, autocompact_override: Option<&str>) -> i64 {
+    let size = if ctx_size <= 0 { 200_000 } else { ctx_size };
+    let effective = match autocompact_override.and_then(|s| {
+        crate::input::is_digits(s)
+            .then(|| s.parse::<i64>().ok())
+            .flatten()
+    }) {
+        Some(pct @ 1..=100) => size.saturating_mul(pct) / 100,
+        _ => size - 33_000,
+    };
+    if effective <= 0 {
+        return used;
+    }
+    // Saturating: an absurd payload shouldn't wrap to a negative percentage
+    (used.saturating_mul(size) / effective).min(100)
+}
+
+/// A 5-character bar in 4 shades (░▒▓█), 20 visual steps.
+pub fn context(used: i64) -> String {
+    let bar: String = (0..5)
+        .map(|i| match used.saturating_sub(i * 20) {
+            r if r >= 20 => '█',
+            r if r >= 13 => '▓',
+            r if r >= 7 => '▒',
+            _ => '░',
+        })
+        .collect();
+    let color = match used {
+        90.. => RED, // compaction imminent or past
+        75.. => ORANGE,
+        50.. => YELLOW,
+        35.. => "\x1b[38;5;148m", // yellow-green
+        _ => DIM,
+    };
+    format!("{color}{bar} {used}%{RESET}")
+}
+
+pub fn tpm(tpm: i64) -> Option<String> {
+    if tpm <= 0 {
+        return None;
+    }
+    let display = match tpm {
+        100_000_000.. => format!("{}M", tpm / 1_000_000),
+        1_000_000.. => format!("{}.{}M", tpm / 1_000_000, tpm % 1_000_000 / 100_000),
+        100_000.. => format!("{}k", tpm / 1000),
+        1000.. => format!("{}.{}k", tpm / 1000, tpm % 1000 / 100),
+        _ => tpm.to_string(),
+    };
+    let bolt_color = match tpm {
+        1_000_000.. => "\x1b[38;5;198m", // hot pink: ludicrous, likely a measurement glitch
+        20_000.. => "\x1b[38;5;57m",     // deep violet
+        10_000.. => RED,
+        5000.. => "\x1b[38;5;209m", // orange
+        1000.. => YELLOW,
+        _ => "",
+    };
+    let bolt = if bolt_color.is_empty() {
+        "ϟ".to_owned()
+    } else {
+        format!("{bolt_color}ϟ{DIM}")
+    };
+    Some(format!("{DIM}{bolt} {display} tpm{RESET}"))
+}
+
+pub fn fmt_countdown(s: i64) -> String {
+    match s {
+        86_400.. => format!("{}d {}h", s / 86_400, s % 86_400 / 3600),
+        3600.. => format!("{}h {}m", s / 3600, s % 3600 / 60),
+        60.. => format!("{}m", s / 60),
+        _ => format!("{s}s"),
+    }
+}
+
+fn usage_color(pct: i64) -> &'static str {
+    match pct {
+        90.. => RED,
+        75.. => ORANGE,
+        50.. => YELLOW,
+        _ => DIM,
+    }
+}
+
+pub fn rate_window(label: &str, pct: i64, remaining: i64) -> String {
+    let value_color = if pct >= 50 { usage_color(pct) } else { WHITE };
+    format!(
+        "{}{label} {value_color}{pct}%{RESET} {COUNTDOWN}{}{RESET}",
+        usage_color(pct),
+        fmt_countdown(remaining)
+    )
+}
+
+/// The prompt cache countdown, or `cache cold`. Warmth comes from expires_at
+/// against the clock rather than the `warm` flag: Claude Code re-runs the
+/// statusline the moment a warm cache reaches expires_at, but the payload it
+/// hands over may still say warm. None while comfortably warm.
+pub fn cache(warm: bool, expires_at: i64, now: i64) -> Option<String> {
+    let left = expires_at - now;
+    if !warm || left <= 0 {
+        return Some(format!("\x1b[38;5;63mcache cold{RESET}")); // blue
+    }
+    if left > CACHE_SHOW_S {
+        return None;
+    }
+    let color = match left {
+        ..120 => RED,
+        120..300 => ORANGE,
+        _ => YELLOW,
+    };
+    // A refresh tick can't support second precision
+    let countdown = if left < 60 {
+        "<1m".to_owned()
+    } else {
+        fmt_countdown(left)
+    };
+    Some(format!("{color}cache {countdown}{RESET}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn countdowns() {
+        assert_eq!(fmt_countdown(0), "0s");
+        assert_eq!(fmt_countdown(59), "59s");
+        assert_eq!(fmt_countdown(125), "2m");
+        assert_eq!(fmt_countdown(3725), "1h 2m");
+        assert_eq!(fmt_countdown(90_000), "1d 1h");
+    }
+
+    #[test]
+    fn tpm_display() {
+        let plain = |n| tpm(n).map(|s| s.replace(DIM, "").replace(RESET, ""));
+        assert_eq!(tpm(0), None);
+        assert!(plain(999).unwrap().ends_with("999 tpm"));
+        assert!(plain(12_345).unwrap().ends_with("12.3k tpm"));
+        assert!(plain(123_456).unwrap().ends_with("123k tpm"));
+        assert!(plain(2_500_000).unwrap().ends_with("2.5M tpm"));
+    }
+
+    #[test]
+    fn rescale() {
+        assert_eq!(rescale_context(70, 200_000, None), 83);
+        assert_eq!(rescale_context(95, 200_000, None), 100);
+        assert_eq!(rescale_context(70, 200_000, Some("100")), 70);
+        assert_eq!(rescale_context(40, 200_000, Some("50")), 80);
+        assert_eq!(rescale_context(70, 200_000, Some("abc")), 83);
+        assert_eq!(rescale_context(i64::MAX / 2, 1_000_000, None), 100);
+        assert_eq!(context(i64::MIN).matches('░').count(), 5);
+    }
+
+    #[test]
+    fn bar() {
+        assert!(context(0).contains("░░░░░ 0%"));
+        assert!(context(50).contains("██▒░░ 50%"));
+        assert!(context(100).contains("█████ 100%"));
+    }
+}
