@@ -44,7 +44,13 @@ jobs:
         if: contains(matrix.target, 'musl')
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: rustup target add ${{ matrix.target }}
+      # cc looks for aarch64-linux-musl-gcc when building ring's C code for
+      # this target and, unlike x86_64, has no musl-gcc fallback; musl-tools
+      # only ships musl-gcc
       - run: cargo build --release --target ${{ matrix.target }}
+        env:
+          CC_aarch64_unknown_linux_musl: musl-gcc
+          AR_aarch64_unknown_linux_musl: ar
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ github.token }}
