@@ -157,7 +157,7 @@ impl UsageState {
 /// generated, not the default one peer messaging uses, and /rename changes
 /// it, so it's read on every run. A crashed pid's leftover record can share
 /// the id with a resumed one, so the newest numeric updatedAt wins, and on a
-/// tie the last file in name order (as statusline.sh's glob and jq do).
+/// tie the last file in byte order (as statusline.sh sorts them).
 /// Control, zero-width, and bidi characters are dropped so a name can't move
 /// the cursor, recolor the line, or reverse what follows.
 pub fn name(safe_id: &str) -> Option<String> {
@@ -167,7 +167,11 @@ pub fn name(safe_id: &str) -> Option<String> {
     let config = env::var_os("CLAUDE_CONFIG_DIR")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|h| Path::new(&h).join(".claude")))?;
+        .or_else(|| {
+            env::var_os("HOME")
+                .filter(|v| !v.is_empty())
+                .map(|h| Path::new(&h).join(".claude"))
+        })?;
     let mut paths: Vec<PathBuf> = fs::read_dir(config.join("sessions"))
         .ok()?
         .flatten()
@@ -179,10 +183,12 @@ pub fn name(safe_id: &str) -> Option<String> {
         if path.extension() != Some(OsStr::new("json")) {
             continue;
         }
-        // Only records that mention the id are parsed
-        let Ok(text) = fs::read_to_string(&path) else {
+        // Only records that mention the id are parsed. Lossy, as jq reads a
+        // stray non-UTF-8 byte in statusline.sh
+        let Ok(bytes) = fs::read(&path) else {
             continue;
         };
+        let text = String::from_utf8_lossy(&bytes);
         if !text.contains(safe_id) {
             continue;
         }
@@ -207,10 +213,19 @@ pub fn name(safe_id: &str) -> Option<String> {
         .chars()
         .filter(|&c| !c.is_control() && !is_invisible_format(c))
         .collect();
-    (!name.is_empty()).then_some(name)
+    (!name.trim().is_empty()).then_some(name)
 }
 
 /// Zero-width and bidi formatting characters, which `is_control` lets through.
+/// statusline.sh drops the same set.
 fn is_invisible_format(c: char) -> bool {
-    matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+    matches!(
+        c,
+        '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
 }

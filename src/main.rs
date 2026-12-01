@@ -84,7 +84,7 @@ fn main() -> ExitCode {
 }
 
 /// Indicator names from an environment variable: CLAUDE_STATUSLINE_HIDE
-/// (branch, diff, model, context, tpm, limits, cache, update) or the opt-in
+/// (branch, diff, model, context, tpm, limits, cache) or the opt-in
 /// CLAUDE_STATUSLINE_SHOW (session). A comma-separated list; spaces are
 /// tolerated and unknown names ignored. A hidden indicator also skips the work
 /// behind it.
@@ -144,6 +144,7 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
     // ─── Line 1: name, branch, diff, model, context, tpm ───
     let mut line1 = Vec::new();
     if show.has("session")
+        && !hide.has("session")
         && let Some(name) = session::name(&sid)
     {
         line1.push(render::session_name(&name));
