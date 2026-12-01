@@ -17,28 +17,29 @@ run_cache() {
 @test "cache: hidden when prompt_cache absent" {
   run run_sl "Opus 4.6" 25
   [ "$status" -eq 0 ]
-  [[ "$(plain)" != *"cache"* ]]
+  [[ "$(plain)" != *"cache"* ]] || false
 }
 
 @test "cache: hidden when expires_at is null" {
   run run_cache true null
   [ "$status" -eq 0 ]
-  [[ "$(plain)" != *"cache"* ]]
+  [[ "$(plain)" != *"cache"* ]] || false
 }
 
 @test "cache: hidden when expires_at is non-numeric, other fields unaffected" {
   run run_cache true '"soon"'
   [ "$status" -eq 0 ]
-  [[ "$(plain)" != *"cache"* ]]
-  [[ "$(plain)" == *"Opus 4.6"* ]]
+  [[ "$(plain)" != *"cache"* ]] || false
+  [[ "$(plain)" == *"Opus 4.6"* ]] || false
 }
 
-@test "cache: hidden while warm with more than 10m left" {
+@test "cache: hidden while warm with more than 15m left" {
   now=$(date +%s)
-  run run_cache true $((now + 660))
+  # 5s past the edge leaves room for a clock tick; the exact edge is a unit test in render.rs
+  run run_cache true $((now + 905))
   [ "$status" -eq 0 ]
-  [[ "$(plain)" != *"cache"* ]]
-  [[ "$(plain)" != *$'\n'* ]]
+  [[ "$(plain)" != *"cache"* ]] || false
+  [[ "$(plain)" != *$'\n'* ]] || false
 }
 
 @test "cache: line 2 holds only the cache segment when rate limits are hidden" {
@@ -53,46 +54,60 @@ run_cache() {
   now=$(date +%s)
   run run_cache true $((now + 510)) 80 $((now + 3600))
   [ "$status" -eq 0 ]
-  [[ "$(plain | sed -n '2p')" == "5h 80% "*"  cache 8m" ]]
+  [[ "$(plain | sed -n '2p')" == "5h 80% "*"  cache 8m" ]] || false
 }
 
 # ─── Countdown tiers ───
 
-@test "cache: yellow at the 10m threshold" {
+@test "cache: yellow at the 15m threshold" {
   now=$(date +%s)
-  # 600s reads 10m, or 9m if a second ticks before the script runs; either is yellow
-  run run_cache true $((now + 600))
+  # 900s reads 15m, or 14m if a second ticks before the script runs; either is yellow
+  run run_cache true $((now + 900))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[93m'"cache "* ]]
+  [[ "$output" == *$'\033[38;5;220m'"cache "* ]] || false
 }
 
-@test "cache: yellow inside 10m" {
+@test "cache: yellow at 10m" {
+  now=$(date +%s)
+  run run_cache true $((now + 630))
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\033[38;5;220m'"cache 10m"* ]] || false
+}
+
+@test "cache: orange under 10m" {
   now=$(date +%s)
   run run_cache true $((now + 570))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[93m'"cache 9m"* ]]
+  [[ "$output" == *$'\033[38;5;208m'"cache 9m"* ]] || false
 }
 
-@test "cache: orange under 5m" {
+@test "cache: shown in yellow between 10m and 15m" {
   now=$(date +%s)
-  run run_cache true $((now + 299))
+  run run_cache true $((now + 750))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[38;5;208m'"cache 4m"* ]]
+  [[ "$output" == *$'\033[38;5;220m'"cache 12m"* ]] || false
 }
 
-@test "cache: red under 2m" {
+@test "cache: orange at 5m" {
   now=$(date +%s)
-  run run_cache true $((now + 119))
+  run run_cache true $((now + 330))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[91m'"cache 1m"* ]]
+  [[ "$output" == *$'\033[38;5;208m'"cache 5m"* ]] || false
+}
+
+@test "cache: red under 5m" {
+  now=$(date +%s)
+  run run_cache true $((now + 270))
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\033[38;5;203m'"cache 4m"* ]] || false
 }
 
 @test "cache: under a minute floors to <1m instead of seconds" {
   now=$(date +%s)
   run run_cache true $((now + 30))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[91m'"cache <1m"* ]]
-  [[ "$(plain)" != *"30s"* ]]
+  [[ "$output" == *$'\033[38;5;203m'"cache <1m"* ]] || false
+  [[ "$(plain)" != *"30s"* ]] || false
 }
 
 # ─── Cold ───
@@ -101,19 +116,19 @@ run_cache() {
   now=$(date +%s)
   run run_cache true $((now - 5))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[38;5;63m'"cache cold"* ]]
+  [[ "$output" == *$'\033[38;5;63m'"cache cold"* ]] || false
 }
 
 @test "cache: cold at the exact expiry second" {
   now=$(date +%s)
   run run_cache true "$now"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"cache cold"* ]]
+  [[ "$(plain)" == *"cache cold"* ]] || false
 }
 
 @test "cache: cold when warm is false even with a future expires_at" {
   now=$(date +%s)
   run run_cache false $((now + 3000))
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"cache cold"* ]]
+  [[ "$(plain)" == *"cache cold"* ]] || false
 }

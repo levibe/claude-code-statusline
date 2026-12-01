@@ -1,10 +1,12 @@
 # claude-code-statusline
 
+[![Release](https://img.shields.io/github/v/release/levibe/claude-code-statusline)](https://github.com/levibe/claude-code-statusline/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Rust binary](https://img.shields.io/badge/Binary-Rust-orange.svg)](src)
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
-[![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)]()
+![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)
 
-A minimal, configurable Claude Code statusline showing branch, diff, model, context, throughput, rate limit usage, and prompt cache state.
+A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, context, throughput, rate limit usage, and prompt cache state, each of which you can turn off.
 
 <img width="685" alt="A calm session: branch, diff, model, context, throughput" src="screenshots/default.png" />
 
@@ -12,6 +14,7 @@ A minimal, configurable Claude Code statusline showing branch, diff, model, cont
 
 - **Essential**: relevant indicators shown without extra labels, dividers, or empty states
 - **Quiet**: supporting the main action, not competing with it
+- **Fast**: the native binary redraws in milliseconds, even deep into a long session
 - **Terminal-first**: plain text symbols, no emojis
 
 
@@ -26,7 +29,8 @@ A minimal, configurable Claude Code statusline showing branch, diff, model, cont
 | **Context** | Usage bar and percentage, scaled so 100% matches the actual autocompact point | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
 | **Throughput** | Tokens per minute | Grey <1k, yellow 1k, orange 5k, red 10k, violet 20k |
 | **Rate limits** | 5-hour and 7-day usage with a countdown to reset. Hidden while on a comfortable pace | Shown on first use, when on pace to hit the limit, and at 75% and above. Grey <50%, yellow 50%, orange 75%, red 90% |
-| **Prompt cache** | Countdown to the cached prefix going cold, then `cache cold` until the next response warms it. Hidden while warm with time to spare | Shown in the last 10 minutes and once cold. Yellow 10m, orange 5m, red 2m, blue when cold |
+| **Prompt cache** | Countdown to the cached prefix going cold, then `cache cold` until the next response warms it. Hidden while warm with time to spare | Shown in the last 15 minutes and once cold. Yellow from 15m, orange under 10m, red under 5m, blue when cold |
+| **Update** | The binary's new version, after it updates or is installed | Shown in green for 10 minutes |
 
 <img width="685" alt="Every indicator at once" src="screenshots/everything.png" />
 
@@ -37,45 +41,77 @@ Indicators without data are hidden rather than shown empty, and any indicator ca
 
 ## Install
 
-1. Download the script:
+It comes two ways, with the same output and settings:
+
+- **Binary** (recommended): fast, needs no `jq`, and keeps itself up to date. With a 10 MB transcript, it redraws in about 30 ms, against 200 ms for the script. For macOS and Linux, on ARM or Intel/AMD.
+- **Shell script**: one POSIX script you can read and change. Needs `jq`. Use it on other systems, or if you'd rather not run a binary.
+
+**1. Download one.**
+
+The binary:
 
 ```bash
-curl -o ~/.claude/statusline.sh https://raw.githubusercontent.com/levibe/claude-code-statusline/main/statusline.sh && chmod +x ~/.claude/statusline.sh
+curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh
 ```
 
-Or clone and symlink: `git clone https://github.com/levibe/claude-code-statusline && ln -s claude-code-statusline/statusline.sh ~/.claude/statusline.sh`
+It goes in `~/.claude/statusline`, and the installer prints the settings to add next. To put it somewhere else, change the end of the command to `| CLAUDE_STATUSLINE_INSTALL=/path/to/file sh`.
 
-2. Add to your `~/.claude/settings.json`:
+Or the script:
+
+```bash
+curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/claude-code-statusline/releases/latest/download/statusline.sh && chmod +x ~/.claude/statusline.sh
+```
+
+**2. Turn it on** in `~/.claude/settings.json`: add the `statusLine` entry below inside the file's outer `{ }`, or create the file with exactly this if you don't have one. For the script, make the command `~/.claude/statusline.sh`; for a binary somewhere else, use the path the installer printed.
 
 ```json
 {
   "statusLine": {
     "type": "command",
-    "command": "~/.claude/statusline.sh",
+    "command": "~/.claude/statusline",
     "refreshInterval": 30
   }
 }
 ```
 
-`refreshInterval` re-runs the script every 30 seconds while the session is idle so the prompt cache countdown keeps ticking. Without it, the countdown still updates on every event and still flips to cold on time. It just stays fixed between events.
+Claude Code picks up the change on its own; restart it if the statusline doesn't appear. `refreshInterval` redraws the statusline every 30 seconds while you're idle, so the prompt cache countdown keeps ticking.
 
-3. Restart Claude Code.
+To check it works, run your command with a sample payload (swap in your command if it's not the default). This should print `✦ Fable 5.2  ░░░░░ 0%`:
+
+```bash
+echo '{"model":{"display_name":"Fable 5.2"}}' | ~/.claude/statusline
+```
+
+
+## Updates
+
+Each [release](https://github.com/levibe/claude-code-statusline/releases) has the binary for every platform and the matching `statusline.sh`; see the [changelog](CHANGELOG.md) for what changed.
+
+The binary updates itself. Once a day it checks for a new release in the background, verifies it against its published checksum, and swaps it in, without slowing the statusline. For 10 minutes after an update (or a fresh install), line 2 ends with a green `✔ statusline` and the new version.
+
+- `~/.claude/statusline --update` updates right away
+- `CLAUDE_STATUSLINE_NO_UPDATE=1` turns automatic updates off (set it the same way as `CLAUDE_STATUSLINE_HIDE`, below)
+
+The script doesn't update itself: run its download command again to get the latest release. To follow `main` instead, clone the repo and link the script into place, then `git pull` to update:
+
+```bash
+git clone https://github.com/levibe/claude-code-statusline && ln -sf "$PWD/claude-code-statusline/statusline.sh" ~/.claude/statusline.sh
+```
 
 
 ## Configuration
 
-Hide indicators you don't want by setting `CLAUDE_STATUSLINE_HIDE` to a comma-separated list of names. Prefix the command in `~/.claude/settings.json`:
+Hide indicators you don't want by setting `CLAUDE_STATUSLINE_HIDE` to a comma-separated list of names. Put it in front of the command in `~/.claude/settings.json`:
 
 ```json
-{
-  "statusLine": {
-    "type": "command",
-    "command": "CLAUDE_STATUSLINE_HIDE=tpm ~/.claude/statusline.sh"
-  }
-}
+"command": "CLAUDE_STATUSLINE_HIDE=tpm ~/.claude/statusline"
 ```
 
-Or add it to the `env` block in the same file, which the statusline inherits.
+Or add it to the `env` block in the same file, which the statusline inherits:
+
+```json
+"env": { "CLAUDE_STATUSLINE_HIDE": "tpm" }
+```
 
 | Name | Hides |
 |---|---|
@@ -86,6 +122,7 @@ Or add it to the `env` block in the same file, which the statusline inherits.
 | `tpm` | Throughput (tokens per minute) |
 | `limits` | 5-hour and 7-day rate limits |
 | `cache` | Prompt cache countdown and cold state |
+| `update` | The note after the binary updates or is installed |
 
 Unknown names are ignored. A hidden indicator also skips the work behind it, so hiding `diff` avoids the git diff scan and hiding `tpm` avoids reading the session transcript.
 
@@ -98,10 +135,15 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 
 ## Requirements
 
-- [`jq`](https://jqlang.github.io/jq/): JSON parsing
-- `git`: branch and diff information
+To run it:
 
-`brew install jq git` or `apt install jq git`
+- `git`: branch and diff information
+- [`jq`](https://jqlang.github.io/jq/): JSON parsing, for the shell script only
+- Claude Code 2.1.251 or later for the prompt cache countdown
+
+`brew install git` or `apt install git`, plus `jq` for the script.
+
+To work on it, you also need the tools in [Development](#development).
 
 
 ## Notes
@@ -111,8 +153,7 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 - Throughput counts tokens added to the conversation plus model output over the last 5 minutes of the transcript, subagents included; re-reading or re-caching existing context is not new work and does not count
 - Shows short SHA on detached HEAD; falls back to symbolic ref in empty repos
 - Marks a linked git worktree with a distinct icon and color, separating it from the main checkout. When the worktree's folder name differs from its branch, both are shown, each middle-truncated past 19 characters. Flattened slashes, Claude Code's own `worktree-<name>` branch prefix, and a repo-name folder prefix don't count as a difference
-- Computes prompt cache warmth from `expires_at` against the clock rather than trusting the `warm` flag, which can lag when Claude Code re-runs the script at the moment of expiry (requires Claude Code 2.1.251 or later for `prompt_cache`)
-- Uses `--no-optional-locks` on all git calls to prevent lock contention
+- Computes prompt cache warmth from `expires_at` against the clock rather than trusting the `warm` flag, which can lag when Claude Code re-runs the statusline at the moment of expiry
 - Fixes model name bleeding across sessions ([Claude Code bug](https://github.com/anthropics/claude-code/issues/19570))
 - Validates model names to filter garbled input from Claude Code
 
@@ -124,12 +165,20 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 
 ## Development
 
-Run the test suite:
+To work on it:
+
+- [bats-core](https://bats-core.readthedocs.io/en/stable/installation.html) and `jq` for the test suite: `brew install bats-core jq` or `apt install bats jq`. The tests build their payloads with `jq`, so it's needed even when testing the binary
+- Rust 1.89 or later to build the binary
+
+Run the test suite against the shell script, and against the binary:
 
 ```bash
-brew install bats-core  # https://bats-core.readthedocs.io/en/stable/installation.html
 bats test/
+cargo build --release && STATUSLINE_BIN=target/release/claude-code-statusline bats test/
+cargo test
 ```
+
+Debug builds never check for updates on their own (`--update` still works); release builds do, including ones you build yourself, so set `CLAUDE_STATUSLINE_NO_UPDATE=1` when testing one. A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform, plus `statusline.sh` and its `.sha256`.
 
 Regenerate the README screenshots (needs Chrome or Chromium; set `CHROME=` to point at one if it isn't found):
 

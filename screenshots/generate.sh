@@ -203,7 +203,7 @@ screenshot() {
 # Reset offsets sit mid-minute so the script's own clock read cannot round
 # a countdown down across a boundary.
 reset_case() {
-  MODEL="Fable 5.1"; USED=8; CTX=200000; TPM=503
+  MODEL="Fable 5.2"; USED=8; CTX=200000; TPM=503
   RL5=""; RL5_IN=0; RL7=""; RL7_IN=0; CACHE=""; CACHE_IN=0
 }
 

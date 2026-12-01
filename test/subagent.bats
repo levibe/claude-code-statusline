@@ -13,7 +13,7 @@ subagent_file() {
   add_message 10 0 0 1000 100 msg_a1 "$(subagent_file 1)"
   add_message 10 0 0 1000 100 msg_b1 "$(subagent_file 2)"
   run run_tpm
-  [[ "$(plain)" == *"ϟ 700 tpm"* ]]
+  [[ "$(plain)" == *"ϟ 700 tpm"* ]] || false
 }
 
 @test "subagent: context growth is measured within each file, not across files" {
@@ -25,19 +25,19 @@ subagent_file() {
   add_message 15 0 0 100000 50 msg_a1 "$(subagent_file 1)"
   add_message 10 0 200 100000 50 msg_a2 "$(subagent_file 1)"
   run run_tpm
-  [[ "$(plain)" == *"ϟ 850 tpm"* ]]
+  [[ "$(plain)" == *"ϟ 850 tpm"* ]] || false
 }
 
 @test "subagent: messages outside the window are ignored" {
   add_message 10 0 0 1000 500
   add_message 400 0 0 100000 50000 msg_old "$(subagent_file 1)"
   run run_tpm 600000
-  [[ "$(plain)" == *"ϟ 100 tpm"* ]]
+  [[ "$(plain)" == *"ϟ 100 tpm"* ]] || false
 }
 
 @test "subagent: transcripts count even when the main transcript is quiet" {
   add_message 400 0 0 1000 500
   add_message 10 0 0 1000 150 msg_a1 "$(subagent_file 1)"
   run run_tpm 600000
-  [[ "$(plain)" == *"ϟ 30 tpm"* ]]
+  [[ "$(plain)" == *"ϟ 30 tpm"* ]] || false
 }
