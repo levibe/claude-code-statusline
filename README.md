@@ -6,7 +6,7 @@
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
 ![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)
 
-A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, context, throughput, rate limit usage, and prompt cache state.
+A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, context, throughput, rate limit usage, and prompt cache state, each of which you can turn off.
 
 <img width="685" alt="A calm session: branch, diff, model, context, throughput" src="screenshots/default.png" />
 
@@ -41,7 +41,7 @@ Indicators without data are hidden rather than shown empty, and any indicator ca
 
 It comes two ways, with the same output and settings:
 
-- **Binary** (recommended): fast (around 30 ms a refresh, against 260 ms for the script), needs no `jq`, and keeps itself up to date. For macOS and Linux, on ARM or Intel/AMD.
+- **Binary** (recommended): fast (around 30 ms a refresh, against 200 ms for the script with a 10 MB transcript), needs no `jq`, and keeps itself up to date. For macOS and Linux, on ARM or Intel/AMD.
 - **Shell script**: one POSIX script you can read and change. Needs `jq`. Use it on other systems, or if you'd rather not run a binary.
 
 **1. Download one.**
