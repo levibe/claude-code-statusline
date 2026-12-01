@@ -31,8 +31,9 @@ run_bin() {
   [[ "$output" == *$'\n\033[38;5;114m✔ statusline '"$version"$'\033[0m' ]] || false
 }
 
-@test "update: still shown at 14 minutes old" {
-  touch -t "$(date -v-14M +%Y%m%d%H%M 2>/dev/null || date -d '14 minutes ago' +%Y%m%d%H%M)" "$bin"
+@test "update: still shown at 13 minutes old" {
+  # touch -t has minute precision, so 13 leaves a minute of margin before 15
+  touch -t "$(date -v-13M +%Y%m%d%H%M 2>/dev/null || date -d '13 minutes ago' +%Y%m%d%H%M)" "$bin"
   run run_bin "Opus 4.6"
   [ "$status" -eq 0 ]
   [[ "$(plain)" == *"✔ statusline $version"* ]] || false
