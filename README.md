@@ -151,7 +151,7 @@ To work on it, you also need the tools in [Development](#development).
 - Counts untracked lines up to 10k, then marks the count with ⚠, so huge untracked files don't slow it down
 - Throughput counts tokens added to the conversation plus model output over the last 5 minutes of the transcript, subagents included; re-reading or re-caching existing context is not new work and does not count
 - Shows short SHA on detached HEAD; falls back to symbolic ref in empty repos
-- Marks a linked git worktree with a distinct icon and color, separating it from the main checkout. When the worktree's folder name differs from its branch, both are shown, each shortened in the middle past 19 characters. Flattened slashes, Claude Code's own `worktree-<name>` branch prefix, and a repo-name folder prefix don't count as a difference
+- Marks a linked git worktree with a distinct icon and color, separating it from the main checkout. When the worktree's folder name differs from its branch, both are shown, each shortened in the middle past 19 columns (characters in the script). Flattened slashes, Claude Code's own `worktree-<name>` branch prefix, and a repo-name folder prefix don't count as a difference
 - Computes prompt cache warmth from `expires_at` against the clock rather than trusting the `warm` flag, which can lag when Claude Code re-runs the statusline at the moment of expiry
 - Keeps each session's model name from showing in another session (works around a [Claude Code bug](https://github.com/anthropics/claude-code/issues/19570))
 - Ignores garbled model names from Claude Code (like `Op.6`)

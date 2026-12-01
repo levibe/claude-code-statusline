@@ -171,7 +171,8 @@ shown() {
 }
 
 # Middle-truncate $1 past 19 characters, keeping 9 per side so a full ticket
-# id (PRO-14555) survives the cut; 19 or fewer pass through untouched. sed's
+# id (PRO-14555) survives the cut; 19 or fewer pass through untouched. The
+# binary counts terminal columns and cuts between graphemes instead (#55). sed's
 # `.` is a byte in the C locale (what we get when Claude Code starts without
 # LANG), which would split a multibyte character. So pin the C locale and
 # spell out a UTF-8 character ourselves: one non-continuation byte followed
