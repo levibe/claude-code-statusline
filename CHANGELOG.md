@@ -4,8 +4,7 @@
 
 ### Changed
 
-- Show the update note for 15 minutes instead of 10
-- The update note always shows; `CLAUDE_STATUSLINE_HIDE` doesn't apply to it
+- Show the update note for 15 minutes instead of 10; it's a system notice, so `CLAUDE_STATUSLINE_HIDE` doesn't hide it
 
 ## 1.10.0
 
