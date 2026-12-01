@@ -610,8 +610,8 @@ fi
 session_name=""
 if shown session && ! hidden session && [ -n "$safe_id" ]; then
   session_name=$(grep -l -F -- "$safe_id" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/sessions/*.json 2>/dev/null |
-    LC_ALL=C sort | while IFS= read -r f; do tr -d '\n' < "$f"; echo; done |
-    jq -Rrn --arg id "$safe_id" '[inputs | fromjson? | objects | select(.sessionId == $id)] | max_by(.updatedAt | numbers // null) | .name | strings | gsub("[[:cntrl:]\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | select(test("\\S"))' 2>/dev/null)
+    LC_ALL=C sort | while IFS= read -r f; do { tr -d '\n' < "$f"; } 2>/dev/null; echo; done |
+    jq -Rrn --arg id "$safe_id" '[inputs | fromjson? | objects | select(.sessionId == $id)] | max_by(.updatedAt | numbers // null) | .name | strings | gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | select(test("\\S"))' 2>/dev/null)
   session_name=$(middle_truncate "$session_name")
 fi
 

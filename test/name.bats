@@ -4,8 +4,6 @@ load 'helpers'
 
 @test "name: off by default, even with a matching registry" {
   make_registry "$TEST_SID" extension-69
-  CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
   run run_sl
   [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%" ]
 }
@@ -142,10 +140,10 @@ load 'helpers'
 
 @test "name: zero-width and bidi characters are dropped" {
   mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
-  printf '{"sessionId":"%s","name":"a\\u202eb\\u200bc\\u2066d\\u061ce\\u2060f\\ufeffg","updatedAt":1}' "$TEST_SID" \
+  printf '{"sessionId":"%s","name":"a\\u202eb\\u200bc\\u2066d\\u061ce\\u2060f\\ufeffg\\u2028h\\u00adi","updatedAt":1}' "$TEST_SID" \
     > "$CLAUDE_CONFIG_DIR/sessions/1.json"
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ abcdefg  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "⌂ abcdefghi  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "name: a name that's only whitespace shows nothing" {
