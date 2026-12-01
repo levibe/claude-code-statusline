@@ -1,8 +1,9 @@
 # claude-code-statusline
 
+[![Release](https://img.shields.io/github/v/release/levibe/claude-code-statusline)](https://github.com/levibe/claude-code-statusline/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
-[![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)]()
+![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)
 
 A minimal, configurable Claude Code statusline showing branch, diff, model, context, throughput, rate limit usage, and prompt cache state.
 
@@ -36,27 +37,28 @@ Indicators without data are hidden rather than shown empty, and any indicator ca
 
 ## Install
 
-The statusline comes two ways with the same output and configuration: a native binary that updates itself, or a POSIX shell script.
+It comes two ways, with the same output and settings:
 
-1. Install one of them.
+- **Binary** (recommended): fast, needs no `jq`, and keeps itself up to date. For macOS and Linux, on ARM or Intel/AMD.
+- **Shell script**: one POSIX script you can read and change. Needs `jq`. Use it on other systems, or if you'd rather not run a binary.
 
-**Binary** (macOS and Linux, arm64 and x86_64):
+**1. Download one.**
+
+The binary:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh
 ```
 
-This puts it at `~/.claude/statusline`; set `CLAUDE_STATUSLINE_INSTALL=/other/path` to change that. See [Updates](#updates).
+It goes in `~/.claude/statusline`, and the installer prints the settings to add next. To put it somewhere else, change the end of the command to `| CLAUDE_STATUSLINE_INSTALL=/path/to/file sh`.
 
-**Shell script**:
+Or the script:
 
 ```bash
-curl -o ~/.claude/statusline.sh https://raw.githubusercontent.com/levibe/claude-code-statusline/main/statusline.sh && chmod +x ~/.claude/statusline.sh
+curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/claude-code-statusline/releases/latest/download/statusline.sh && chmod +x ~/.claude/statusline.sh
 ```
 
-Or clone and symlink: `git clone https://github.com/levibe/claude-code-statusline && ln -s "$PWD/claude-code-statusline/statusline.sh" ~/.claude/statusline.sh`
-
-2. Add to your `~/.claude/settings.json`, using `~/.claude/statusline.sh` for the script:
+**2. Turn it on** in `~/.claude/settings.json`: add the `statusLine` entry below inside the file's outer `{ }`, or create the file with exactly this if you don't have one. For the script, make the command `~/.claude/statusline.sh`; for a binary somewhere else, use the path the installer printed.
 
 ```json
 {
@@ -68,35 +70,44 @@ Or clone and symlink: `git clone https://github.com/levibe/claude-code-statuslin
 }
 ```
 
-`refreshInterval` re-runs the statusline every 30 seconds while the session is idle so the prompt cache countdown keeps ticking. Without it, the countdown still updates on every event and still flips to cold on time. It just stays fixed between events.
+Claude Code picks up the change on its own; restart it if the statusline doesn't appear. `refreshInterval` redraws the statusline every 30 seconds while you're idle, so the prompt cache countdown keeps ticking.
 
-3. Restart Claude Code.
+To check it works, run your command with a sample payload (swap in your command if it's not the default). This should print `✦ Opus 4.6  ░░░░░ 0%`:
+
+```bash
+echo '{"model":{"display_name":"Opus 4.6"}}' | ~/.claude/statusline
+```
 
 
 ## Updates
 
-The binary checks GitHub for a new release at most once a day, or an hour after a check cut short by the network or a release still being built. The check runs in a detached background process after the statusline has printed, so it never slows a refresh. A new release is downloaded, verified against its published SHA-256, test-run, and swapped in place of the binary (through a symlink, if that's how it was installed).
+Each [release](https://github.com/levibe/claude-code-statusline/releases) has the binary for every platform and the matching `statusline.sh`; see the [changelog](CHANGELOG.md) for what changed.
 
-- `~/.claude/statusline --update` updates now
+The binary updates itself. Once a day it checks for a new release in the background, verifies it against its published checksum, and swaps it in, without slowing the statusline.
+
+- `~/.claude/statusline --update` updates right away
 - `CLAUDE_STATUSLINE_NO_UPDATE=1` turns automatic updates off (set it the same way as `CLAUDE_STATUSLINE_HIDE`, below)
 
-The shell script doesn't update itself; download it again, or `git pull` a clone.
+The script doesn't update itself: run its download command again to get the latest release. To follow `main` instead, clone the repo and link the script into place, then `git pull` to update:
+
+```bash
+git clone https://github.com/levibe/claude-code-statusline && ln -sf "$PWD/claude-code-statusline/statusline.sh" ~/.claude/statusline.sh
+```
 
 
 ## Configuration
 
-Hide indicators you don't want by setting `CLAUDE_STATUSLINE_HIDE` to a comma-separated list of names. Prefix the command in `~/.claude/settings.json`:
+Hide indicators you don't want by setting `CLAUDE_STATUSLINE_HIDE` to a comma-separated list of names. Put it in front of the command in `~/.claude/settings.json`:
 
 ```json
-{
-  "statusLine": {
-    "type": "command",
-    "command": "CLAUDE_STATUSLINE_HIDE=tpm ~/.claude/statusline.sh"
-  }
-}
+"command": "CLAUDE_STATUSLINE_HIDE=tpm ~/.claude/statusline"
 ```
 
-Or add it to the `env` block in the same file, which the statusline inherits. The same works for the binary.
+Or add it to the `env` block in the same file, which the statusline inherits:
+
+```json
+"env": { "CLAUDE_STATUSLINE_HIDE": "tpm" }
+```
 
 | Name | Hides |
 |---|---|
@@ -115,6 +126,7 @@ Unknown names are ignored. A hidden indicator also skips the work behind it, so 
 
 - `git`: branch and diff information
 - [`jq`](https://jqlang.github.io/jq/): JSON parsing, for the shell script only
+- Claude Code 2.1.251 or later for the prompt cache countdown
 
 `brew install jq git` or `apt install jq git`
 
@@ -126,8 +138,7 @@ Unknown names are ignored. A hidden indicator also skips the work behind it, so 
 - Throughput counts tokens added to the conversation plus model output over the last 5 minutes of the transcript, subagents included; re-reading or re-caching existing context is not new work and does not count
 - Shows short SHA on detached HEAD; falls back to symbolic ref in empty repos
 - Marks a linked git worktree with a distinct icon and color, separating it from the main checkout. When the worktree's folder name differs from its branch, both are shown, each middle-truncated past 19 characters. Flattened slashes, Claude Code's own `worktree-<name>` branch prefix, and a repo-name folder prefix don't count as a difference
-- Computes prompt cache warmth from `expires_at` against the clock rather than trusting the `warm` flag, which can lag when Claude Code re-runs the script at the moment of expiry (requires Claude Code 2.1.251 or later for `prompt_cache`)
-- Uses `--no-optional-locks` on all git calls to prevent lock contention
+- Computes prompt cache warmth from `expires_at` against the clock rather than trusting the `warm` flag, which can lag when Claude Code re-runs the statusline at the moment of expiry
 - Fixes model name bleeding across sessions ([Claude Code bug](https://github.com/anthropics/claude-code/issues/19570))
 - Validates model names to filter garbled input from Claude Code
 
@@ -148,7 +159,7 @@ cargo build --release && STATUSLINE_BIN=target/release/claude-code-statusline ba
 cargo test
 ```
 
-Debug builds never check for updates on their own (`--update` still works). A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform.
+Debug builds never check for updates on their own (`--update` still works); release builds do, including ones you build yourself, so set `CLAUDE_STATUSLINE_NO_UPDATE=1` when testing one. A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform, plus `statusline.sh` and its `.sha256`.
 
 Regenerate the README screenshots (needs Chrome or Chromium; set `CHROME=` to point at one if it isn't found):
 

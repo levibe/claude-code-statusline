@@ -36,11 +36,7 @@ pub struct Payload {
 impl Payload {
     pub fn parse(raw: &[u8]) -> Self {
         let root: Value = serde_json::from_slice(raw).unwrap_or(Value::Null);
-        let at = |path: &[&str]| -> Option<&Value> {
-            path.iter()
-                .try_fold(&root, |v, key| v.get(key))
-                .filter(|v| !matches!(v, Value::Null | Value::Bool(false)))
-        };
+        let at = |path: &[&str]| path.iter().try_fold(&root, |v, key| v.get(key));
 
         let model = at(&["model", "display_name"])
             .and_then(Value::as_str)
@@ -61,8 +57,11 @@ impl Payload {
             duration_ms: floor(at(&["cost", "total_duration_ms"])),
             five_hour: rate_window(at(&["rate_limits", "five_hour"])),
             seven_day: rate_window(at(&["rate_limits", "seven_day"])),
-            cache_warm: matches!(at(&["prompt_cache", "warm"]), Some(Value::Bool(true)))
-                || at(&["prompt_cache", "warm"]).and_then(Value::as_str) == Some("true"),
+            cache_warm: match at(&["prompt_cache", "warm"]) {
+                Some(Value::Bool(warm)) => *warm,
+                Some(Value::String(s)) => s == "true",
+                _ => false,
+            },
             cache_expires: at(&["prompt_cache", "expires_at"])
                 .and_then(Value::as_f64)
                 .map(|f| f.floor() as i64)
@@ -91,12 +90,12 @@ fn rate_window(v: Option<&Value>) -> Option<RateWindow> {
     let pct_ok = !pct.is_empty()
         && pct.bytes().all(|b| b.is_ascii_digit() || b == b'.')
         && pct.bytes().filter(|&b| b == b'.').count() <= 1;
-    if !pct_ok || !is_digits(&reset) {
+    if !pct_ok {
         return None;
     }
     Some(RateWindow {
         pct,
-        resets_at: reset.parse().ok()?,
+        resets_at: parse_digits(&reset)?,
     })
 }
 
@@ -114,7 +113,7 @@ fn strip_parenthetical(name: &str) -> String {
 /// "Name N" or "Name N.N" (e.g. "Fable 5", "Opus 4.6"). Claude Code sometimes
 /// hands over garbled names ("Op.6"); those are treated as unknown so they
 /// don't pollute the per-session model cache.
-pub fn is_model_name(s: &str) -> bool {
+fn is_model_name(s: &str) -> bool {
     let Some((name, version)) = s.split_once(' ') else {
         return false;
     };
@@ -129,7 +128,13 @@ pub fn is_model_name(s: &str) -> bool {
     name_ok && version_ok
 }
 
-pub fn is_digits(s: &str) -> bool {
+/// A number made only of ASCII digits, as statusline.sh's `case *[!0-9]*`
+/// accepts; None for anything else, or one too large for i64.
+pub fn parse_digits(s: &str) -> Option<i64> {
+    is_digits(s).then(|| s.parse().ok()).flatten()
+}
+
+fn is_digits(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
 

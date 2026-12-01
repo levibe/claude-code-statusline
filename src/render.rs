@@ -5,8 +5,8 @@
 
 use crate::git::{Branch, Diff};
 
-pub const RESET: &str = "\x1b[0m";
-pub const DIM: &str = "\x1b[38;5;247m";
+const RESET: &str = "\x1b[0m";
+const DIM: &str = "\x1b[38;5;247m";
 const RED: &str = "\x1b[91m";
 const ORANGE: &str = "\x1b[38;5;208m";
 const YELLOW: &str = "\x1b[93m";
@@ -62,11 +62,7 @@ pub fn model(name: &str, ctx_size: i64) -> String {
 /// buffer, so an unscaled 70% compacts at what looks like 83%.
 pub fn rescale_context(used: i64, ctx_size: i64, autocompact_override: Option<&str>) -> i64 {
     let size = if ctx_size <= 0 { 200_000 } else { ctx_size };
-    let effective = match autocompact_override.and_then(|s| {
-        crate::input::is_digits(s)
-            .then(|| s.parse::<i64>().ok())
-            .flatten()
-    }) {
+    let effective = match autocompact_override.and_then(crate::input::parse_digits) {
         Some(pct @ 1..=100) => size.saturating_mul(pct) / 100,
         _ => size - 33_000,
     };
@@ -124,7 +120,7 @@ pub fn tpm(tpm: i64) -> Option<String> {
     Some(format!("{DIM}{bolt} {display} tpm{RESET}"))
 }
 
-pub fn fmt_countdown(s: i64) -> String {
+fn fmt_countdown(s: i64) -> String {
     match s {
         86_400.. => format!("{}d {}h", s / 86_400, s % 86_400 / 3600),
         3600.. => format!("{}h {}m", s / 3600, s % 3600 / 60),

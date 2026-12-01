@@ -3,15 +3,16 @@
 //! At most once a day (an hour after a check that couldn't reach GitHub or
 //! ran before a new release's binaries were attached) a statusline run starts
 //! a detached copy of itself to look for a newer release. The parent doesn't
-//! wait: it has already printed the statusline, and the child's stdio is
-//! closed, so Claude Code sees the output as soon as the parent exits. The child downloads the binary for
-//! this platform, checks it against the release's .sha256, runs it with
-//! --version, flushes it to disk, and renames it over the running executable
+//! wait, and the child's stdio is /dev/null, so Claude Code sees the output
+//! as soon as the parent exits. The child downloads the binary for this
+//! platform, checks it against the release's .sha256, flushes it to disk,
+//! runs it with --version, and renames it over the running executable
 //! (resolving symlinks), which leaves any statusline still running on the old
 //! inode untouched.
 //!
-//! Debug builds never check on their own (--update still runs).
-//! CLAUDE_STATUSLINE_NO_UPDATE=1 turns it off.
+//! Debug builds never check on their own (--update still runs); release
+//! builds do, including ones built locally. CLAUDE_STATUSLINE_NO_UPDATE=1
+//! turns it off.
 
 use std::env;
 use std::fmt::Write as _;
@@ -64,11 +65,11 @@ impl std::fmt::Display for Failure {
 
 /// The release asset built for this platform, e.g.
 /// claude-code-statusline-macos-aarch64.
-pub fn asset_name() -> String {
+fn asset_name() -> String {
     format!("{NAME}-{}-{}", env::consts::OS, env::consts::ARCH)
 }
 
-pub fn disabled() -> bool {
+fn disabled() -> bool {
     cfg!(debug_assertions) || env::var("CLAUDE_STATUSLINE_NO_UPDATE").is_ok_and(|v| opts_out(&v))
 }
 
@@ -148,13 +149,19 @@ fn is_fresh(stamp: &Path) -> bool {
 /// next one out a full day.
 pub fn run_and_record() -> Result<Outcome, Failure> {
     let result = run();
-    if !matches!(result, Err(Failure::Retry(_)))
-        && let Some(stamp) = stamp_path()
-    {
-        let _ = fs::create_dir_all(stamp.parent().unwrap_or(&stamp));
-        let _ = fs::write(&stamp, CHECKED);
+    if let Some(stamp) = stamp_path() {
+        record(&result, &stamp);
     }
     result
+}
+
+/// Mark the check done in `stamp`, unless it's worth retrying within the
+/// hour, in which case the stamp keeps the "pending" its claim wrote.
+fn record(result: &Result<Outcome, Failure>, stamp: &Path) {
+    if !matches!(result, Err(Failure::Retry(_))) {
+        let _ = fs::create_dir_all(stamp.parent().unwrap_or(stamp));
+        let _ = fs::write(stamp, CHECKED);
+    }
 }
 
 fn stamp_path() -> Option<PathBuf> {
@@ -268,8 +275,8 @@ fn check_writable(exe: &Path) -> Result<(), String> {
 }
 
 /// Check `binary` against `checksum` (a sha256sum line), stage it beside
-/// `exe` with `exe`'s permissions, make sure it runs and reports `version`,
-/// flush it to disk, then rename it over `exe`. On any failure `exe` is
+/// `exe` with `exe`'s permissions, flush it to disk, make sure it runs and
+/// reports `version`, then rename it over `exe`. On any failure `exe` is
 /// untouched and the staged copy removed.
 fn install(binary: &[u8], checksum: &[u8], version: &str, exe: &Path) -> Result<(), String> {
     let expected = String::from_utf8_lossy(checksum)
@@ -528,6 +535,42 @@ mod tests {
         assert!(!claim(&stamp));
         held.unlock().unwrap();
         assert!(claim(&stamp));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_stamp_is_fresh_for_a_day_after_a_check_and_an_hour_otherwise() {
+        let (dir, _) = fixture("fresh");
+        let stamp = dir.join("last-update-check");
+        let aged = |contents: &[u8], hours: u64| {
+            fs::write(&stamp, contents).unwrap();
+            File::options()
+                .write(true)
+                .open(&stamp)
+                .unwrap()
+                .set_modified(std::time::SystemTime::now() - Duration::from_secs(hours * 3600))
+                .unwrap();
+            is_fresh(&stamp)
+        };
+        assert!(aged(CHECKED, 2));
+        assert!(!aged(CHECKED, 25));
+        assert!(!aged(b"pending", 2));
+        assert!(!is_fresh(&dir.join("missing")));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn only_a_retryable_failure_leaves_the_stamp_pending() {
+        let (dir, _) = fixture("record");
+        let stamp = dir.join("last-update-check");
+        let after = |result: Result<Outcome, Failure>| {
+            fs::write(&stamp, b"pending").unwrap();
+            record(&result, &stamp);
+            fs::read(&stamp).unwrap()
+        };
+        assert_eq!(after(Err(Failure::Retry("net".into()))), b"pending");
+        assert_eq!(after(Err(Failure::Later("ro".into()))), CHECKED);
+        assert_eq!(after(Ok(Outcome::UpToDate)), CHECKED);
         fs::remove_dir_all(dir).unwrap();
     }
 

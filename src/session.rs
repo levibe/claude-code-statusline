@@ -9,7 +9,7 @@ use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-use crate::input::is_digits;
+use crate::input::parse_digits;
 
 const MODEL_STATE_PREFIX: &str = "claude-code-statusline-model";
 const USAGE_STATE_PREFIX: &str = "claude-code-statusline-usage";
@@ -90,14 +90,8 @@ pub fn resolve_model(safe_id: &str, model: &str, ctx_size: i64, duration_ms: i64
         cached_duration = cached_ctx;
         cached_ctx = "0";
     }
-    let number = |s: &str| {
-        if is_digits(s) {
-            s.parse().unwrap_or(0)
-        } else {
-            0
-        }
-    };
-    let (cached_ctx, cached_duration): (i64, i64) = (number(cached_ctx), number(cached_duration));
+    let number = |s: &str| parse_digits(s).unwrap_or(0);
+    let (cached_ctx, cached_duration) = (number(cached_ctx), number(cached_duration));
 
     if duration_ms < cached_duration || (duration_ms > cached_duration && known) {
         record();
@@ -113,8 +107,9 @@ pub fn resolve_model(safe_id: &str, model: &str, ctx_size: i64, duration_ms: i64
 /// limits first rendered, and they stay visible for USAGE_FIRST_WINDOW_S
 /// after that. Without a session id every invocation counts as the first.
 pub struct UsageState {
-    path: Option<PathBuf>,
-    exists: bool,
+    /// Where to record the first render: set only when there's a session id
+    /// and no state file yet.
+    create_at: Option<PathBuf>,
     pub first_usage: bool,
 }
 
@@ -122,41 +117,31 @@ impl UsageState {
     pub fn load(safe_id: &str, now: i64) -> Self {
         if safe_id.is_empty() {
             return UsageState {
-                path: None,
-                exists: false,
+                create_at: None,
                 first_usage: true,
             };
         }
         let path = state_path(USAGE_STATE_PREFIX, safe_id);
         if !path.is_file() {
             return UsageState {
-                path: Some(path),
-                exists: false,
+                create_at: Some(path),
                 first_usage: true,
             };
         }
-        let created = fs::read_to_string(&path).ok().and_then(|s| {
+        let created = fs::read_to_string(&path)
+            .ok()
             // split, not lines(): a \r stays, as it does for sed and case
-            s.split('\n')
-                .next()
-                .filter(|l| is_digits(l))?
-                .parse::<i64>()
-                .ok()
-        });
-        let first_usage = created.is_some_and(|c| now - c < USAGE_FIRST_WINDOW_S);
+            .and_then(|s| parse_digits(s.split('\n').next()?));
         UsageState {
-            path: Some(path),
-            exists: true,
-            first_usage,
+            create_at: None,
+            first_usage: created.is_some_and(|c| now - c < USAGE_FIRST_WINDOW_S),
         }
     }
 
     /// Start the first-use window. Deferred until a window actually renders,
     /// so partial data doesn't burn the grace period.
     pub fn record_shown(&self, now: i64) {
-        if let Some(path) = &self.path
-            && !self.exists
-        {
+        if let Some(path) = &self.create_at {
             write_state(path, &format!("{now}\n"));
         }
     }

@@ -165,7 +165,7 @@ fn parse_message(line: &[u8]) -> Option<(String, Message)> {
     let tokens = |key: &str| {
         usage
             .and_then(|u| u.get(key))
-            .and_then(|n| n.as_i64().or_else(|| n.as_f64().map(|f| f as i64)))
+            .and_then(|n| n.as_i64().or_else(|| n.as_f64().map(|f| f.floor() as i64)))
             .unwrap_or(0)
     };
     let ctx = tokens("input_tokens")
