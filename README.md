@@ -85,7 +85,7 @@ echo '{"model":{"display_name":"Fable 5.2"}}' | ~/.claude/statusline
 
 Each [release](https://github.com/levibe/claude-code-statusline/releases) has the binary for every platform and the matching `statusline.sh`; see the [changelog](CHANGELOG.md) for what changed.
 
-The binary updates itself. Once a day it checks for a new release in the background, verifies it against its published checksum, and swaps it in, without slowing the statusline. For 10 minutes after an update (or a fresh install), line 2 ends with a green `✔ statusline` and the new version.
+The binary updates itself. Once a day it checks for a new release in the background, verifies it against its published checksum, and swaps it in, without slowing the statusline. For 10 minutes after an update (or a fresh install), line 2 ends with a green `✔ statusline` and the new version. It's a system notice, so `CLAUDE_STATUSLINE_HIDE` doesn't hide it.
 
 - `~/.claude/statusline --update` updates right away
 - `CLAUDE_STATUSLINE_NO_UPDATE=1` turns automatic updates off (set it the same way as `CLAUDE_STATUSLINE_HIDE`, below)

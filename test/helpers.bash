@@ -16,7 +16,7 @@ if [ -n "${STATUSLINE_BIN:-}" ]; then
   export STATUSLINE_BIN
   # The shim runs an old-dated copy: a freshly built binary shows its update
   # note, which the script has no equivalent of. test/update.bats covers it
-  STATUSLINE_BIN_AGED="$BATS_RUN_TMPDIR/claude-code-statusline-aged"
+  STATUSLINE_BIN_AGED="${BATS_RUN_TMPDIR:-${TMPDIR:-/tmp}}/claude-code-statusline-aged"
   if [ ! -x "$STATUSLINE_BIN_AGED" ]; then
     cp "$STATUSLINE_BIN" "$STATUSLINE_BIN_AGED.$$"
     touch -t 200001010000 "$STATUSLINE_BIN_AGED.$$"

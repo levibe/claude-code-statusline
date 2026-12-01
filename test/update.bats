@@ -41,5 +41,6 @@ run_bin() {
 
 @test "update: CLAUDE_STATUSLINE_HIDE doesn't apply to it" {
   CLAUDE_STATUSLINE_HIDE=branch,diff,model,context,tpm,limits,cache,update run run_bin "Opus 4.6"
+  [ "$status" -eq 0 ]
   [[ "$(plain)" == *"✔ statusline $version"* ]] || false
 }
