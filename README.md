@@ -14,7 +14,7 @@ A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, c
 
 - **Essential**: relevant indicators shown without extra labels, dividers, or empty states
 - **Quiet**: supporting the main action, not competing with it
-- **Fast**: a native binary that redraws in milliseconds, even deep into a long session
+- **Fast**: the native binary redraws in milliseconds, even deep into a long session
 - **Terminal-first**: plain text symbols, no emojis
 
 
@@ -41,7 +41,7 @@ Indicators without data are hidden rather than shown empty, and any indicator ca
 
 It comes two ways, with the same output and settings:
 
-- **Binary** (recommended): fast (around 30 ms a refresh, against 200 ms for the script with a 10 MB transcript), needs no `jq`, and keeps itself up to date. For macOS and Linux, on ARM or Intel/AMD.
+- **Binary** (recommended): fast, needs no `jq`, and keeps itself up to date. With a 10 MB transcript, it redraws in about 30 ms, against 200 ms for the script. For macOS and Linux, on ARM or Intel/AMD.
 - **Shell script**: one POSIX script you can read and change. Needs `jq`. Use it on other systems, or if you'd rather not run a binary.
 
 **1. Download one.**
@@ -156,15 +156,14 @@ To work on it, you also need the tools in [Development](#development).
 
 ## Development
 
-Working on it needs more than running it:
+To work on it:
 
-- [bats-core](https://bats-core.readthedocs.io/en/stable/installation.html) and `jq` for the test suite. The tests build their payloads with `jq`, so it's needed even when testing the binary
+- [bats-core](https://bats-core.readthedocs.io/en/stable/installation.html) and `jq` for the test suite: `brew install bats-core jq` or `apt install bats jq`. The tests build their payloads with `jq`, so it's needed even when testing the binary
 - Rust 1.89 or later to build the binary
 
 Run the test suite against the shell script, and against the binary:
 
 ```bash
-brew install bats-core jq
 bats test/
 cargo build --release && STATUSLINE_BIN=target/release/claude-code-statusline bats test/
 cargo test
