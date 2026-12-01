@@ -160,8 +160,8 @@ pub fn cache(warm: bool, expires_at: i64, now: i64) -> Option<String> {
         return None;
     }
     let color = match left {
-        ..120 => RED,
-        120..300 => ORANGE,
+        ..300 => RED,
+        300..600 => ORANGE,
         _ => YELLOW,
     };
     // A refresh tick can't support second precision
@@ -190,6 +190,14 @@ mod tests {
     fn cache_shows_from_15m() {
         assert_eq!(cache(true, 901, 0), None);
         assert!(cache(true, 900, 0).unwrap().contains("cache 15m"));
+    }
+
+    #[test]
+    fn cache_tiers() {
+        assert!(cache(true, 600, 0).unwrap().starts_with(YELLOW));
+        assert!(cache(true, 599, 0).unwrap().starts_with(ORANGE));
+        assert!(cache(true, 300, 0).unwrap().starts_with(ORANGE));
+        assert!(cache(true, 299, 0).unwrap().starts_with(RED));
     }
 
     #[test]

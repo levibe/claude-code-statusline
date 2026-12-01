@@ -67,11 +67,18 @@ run_cache() {
   [[ "$output" == *$'\033[93m'"cache "* ]] || false
 }
 
-@test "cache: yellow at 9m" {
+@test "cache: yellow at 10m" {
+  now=$(date +%s)
+  run run_cache true $((now + 630))
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\033[93m'"cache 10m"* ]] || false
+}
+
+@test "cache: orange under 10m" {
   now=$(date +%s)
   run run_cache true $((now + 570))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[93m'"cache 9m"* ]] || false
+  [[ "$output" == *$'\033[38;5;208m'"cache 9m"* ]] || false
 }
 
 @test "cache: shown in yellow between 10m and 15m" {
@@ -81,18 +88,18 @@ run_cache() {
   [[ "$output" == *$'\033[93m'"cache 12m"* ]] || false
 }
 
-@test "cache: orange under 5m" {
+@test "cache: orange at 5m" {
   now=$(date +%s)
-  run run_cache true $((now + 299))
+  run run_cache true $((now + 330))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[38;5;208m'"cache 4m"* ]] || false
+  [[ "$output" == *$'\033[38;5;208m'"cache 5m"* ]] || false
 }
 
-@test "cache: red under 2m" {
+@test "cache: red under 5m" {
   now=$(date +%s)
-  run run_cache true $((now + 119))
+  run run_cache true $((now + 270))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[91m'"cache 1m"* ]] || false
+  [[ "$output" == *$'\033[91m'"cache 4m"* ]] || false
 }
 
 @test "cache: under a minute floors to <1m instead of seconds" {

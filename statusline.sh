@@ -575,12 +575,12 @@ if ! hidden cache && [ -n "$cache_expires" ]; then
   if [ "$cache_warm" != "true" ] || [ "$cache_left" -le 0 ]; then
     cache_seg="\033[38;5;63mcache cold"          # blue
   elif [ "$cache_left" -le "$CACHE_SHOW_S" ]; then
-    if [ "$cache_left" -lt 120 ]; then
-      cache_color="\033[91m"                       # red: under 2m
-    elif [ "$cache_left" -lt 300 ]; then
-      cache_color="\033[38;5;208m"                 # orange: under 5m
+    if [ "$cache_left" -lt 300 ]; then
+      cache_color="\033[91m"                       # red: under 5m
+    elif [ "$cache_left" -lt 600 ]; then
+      cache_color="\033[38;5;208m"                 # orange: under 10m
     else
-      cache_color="\033[93m"                       # yellow: 5m to 15m
+      cache_color="\033[93m"                       # yellow: 10m to 15m
     fi
     if [ "$cache_left" -lt 60 ]; then
       cache_countdown="<1m"    # a refresh tick can't support second precision
