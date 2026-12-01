@@ -35,7 +35,8 @@ run_cache() {
 
 @test "cache: hidden while warm with more than 15m left" {
   now=$(date +%s)
-  run run_cache true $((now + 920))
+  # 5s past the edge leaves room for a clock tick; the exact edge is a unit test in render.rs
+  run run_cache true $((now + 905))
   [ "$status" -eq 0 ]
   [[ "$(plain)" != *"cache"* ]] || false
   [[ "$(plain)" != *$'\n'* ]] || false
@@ -66,7 +67,7 @@ run_cache() {
   [[ "$output" == *$'\033[93m'"cache "* ]] || false
 }
 
-@test "cache: yellow inside 10m" {
+@test "cache: yellow at 9m" {
   now=$(date +%s)
   run run_cache true $((now + 570))
   [ "$status" -eq 0 ]

@@ -187,6 +187,12 @@ mod tests {
     }
 
     #[test]
+    fn cache_shows_from_15m() {
+        assert_eq!(cache(true, 901, 0), None);
+        assert!(cache(true, 900, 0).unwrap().contains("cache 15m"));
+    }
+
+    #[test]
     fn tpm_display() {
         let plain = |n| tpm(n).map(|s| s.replace(DIM, "").replace(RESET, ""));
         assert_eq!(tpm(0), None);
