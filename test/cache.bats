@@ -33,9 +33,10 @@ run_cache() {
   [[ "$(plain)" == *"Opus 4.6"* ]] || false
 }
 
-@test "cache: hidden while warm with more than 10m left" {
+@test "cache: hidden while warm with more than 15m left" {
   now=$(date +%s)
-  run run_cache true $((now + 620))
+  # 5s past the edge leaves room for a clock tick; the exact edge is a unit test in render.rs
+  run run_cache true $((now + 905))
   [ "$status" -eq 0 ]
   [[ "$(plain)" != *"cache"* ]] || false
   [[ "$(plain)" != *$'\n'* ]] || false
@@ -58,33 +59,47 @@ run_cache() {
 
 # ─── Countdown tiers ───
 
-@test "cache: yellow at the 10m threshold" {
+@test "cache: yellow at the 15m threshold" {
   now=$(date +%s)
-  # 600s reads 10m, or 9m if a second ticks before the script runs; either is yellow
-  run run_cache true $((now + 600))
+  # 900s reads 15m, or 14m if a second ticks before the script runs; either is yellow
+  run run_cache true $((now + 900))
   [ "$status" -eq 0 ]
   [[ "$output" == *$'\033[93m'"cache "* ]] || false
 }
 
-@test "cache: yellow inside 10m" {
+@test "cache: yellow at 10m" {
+  now=$(date +%s)
+  run run_cache true $((now + 630))
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\033[93m'"cache 10m"* ]] || false
+}
+
+@test "cache: orange under 10m" {
   now=$(date +%s)
   run run_cache true $((now + 570))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[93m'"cache 9m"* ]] || false
+  [[ "$output" == *$'\033[38;5;208m'"cache 9m"* ]] || false
 }
 
-@test "cache: orange under 5m" {
+@test "cache: shown in yellow between 10m and 15m" {
   now=$(date +%s)
-  run run_cache true $((now + 299))
+  run run_cache true $((now + 750))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[38;5;208m'"cache 4m"* ]] || false
+  [[ "$output" == *$'\033[93m'"cache 12m"* ]] || false
 }
 
-@test "cache: red under 2m" {
+@test "cache: orange at 5m" {
   now=$(date +%s)
-  run run_cache true $((now + 119))
+  run run_cache true $((now + 330))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[91m'"cache 1m"* ]] || false
+  [[ "$output" == *$'\033[38;5;208m'"cache 5m"* ]] || false
+}
+
+@test "cache: red under 5m" {
+  now=$(date +%s)
+  run run_cache true $((now + 270))
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\033[91m'"cache 4m"* ]] || false
 }
 
 @test "cache: under a minute floors to <1m instead of seconds" {
