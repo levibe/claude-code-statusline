@@ -2,9 +2,10 @@
 //!
 //! Reads Claude Code's statusline payload on stdin and prints up to two lines:
 //!   ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
-//!   5h N% XhYm  7d N% XdYh  cache Nm
+//!   5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 //! Rate limits show on first use, when on pace, or at 75%+; the cache
-//! countdown in its last 15 minutes and once cold. Indicators without data are hidden.
+//! countdown in its last 15 minutes and once cold; the binary's version for 10
+//! minutes after it's installed or updates itself. Indicators without data are hidden.
 
 mod git;
 mod input;
@@ -83,7 +84,7 @@ fn main() -> ExitCode {
 }
 
 /// Names from CLAUDE_STATUSLINE_HIDE, a comma-separated list (branch, diff,
-/// model, context, tpm, limits, cache). Spaces are tolerated and unknown
+/// model, context, tpm, limits, cache, update). Spaces are tolerated and unknown
 /// names ignored. A hidden indicator also skips the work behind it.
 struct Hidden(String);
 
@@ -180,6 +181,12 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
         && let Some(expires) = p.cache_expires
     {
         line2.extend(render::cache(p.cache_warm, expires, now_s));
+    }
+    // Binary only: statusline.sh doesn't update itself
+    if !hide.has("update")
+        && let Some(version) = update::recent_update()
+    {
+        line2.push(render::updated(version));
     }
 
     let line1 = line1.join(render::SEP);

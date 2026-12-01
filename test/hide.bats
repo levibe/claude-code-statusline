@@ -121,7 +121,7 @@ make_repo() {
   make_json "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 90 "$((now + 9000))" "" "" \
     | jq --argjson exp "$((now - 60))" '.prompt_cache = { warm: false, ttl: "1h", expires_at: $exp }' \
     > "$BATS_TEST_TMPDIR/payload.json"
-  run env CLAUDE_STATUSLINE_HIDE=branch,diff,model,context,tpm,limits,cache CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=100 sh "$SCRIPT" < "$BATS_TEST_TMPDIR/payload.json"
+  run env CLAUDE_STATUSLINE_HIDE=branch,diff,model,context,tpm,limits,cache,update CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=100 sh "$SCRIPT" < "$BATS_TEST_TMPDIR/payload.json"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }

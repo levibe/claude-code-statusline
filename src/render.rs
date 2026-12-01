@@ -1,7 +1,7 @@
 //! Segment formatting and colors.
 //!
 //! Line 1: ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
-//! Line 2: 5h N% XhYm  7d N% XdYh  cache Nm
+//! Line 2: 5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 
 use crate::git::{Branch, Diff};
 
@@ -91,6 +91,12 @@ pub fn context(used: i64) -> String {
         _ => DIM,
     };
     format!("{color}{bar} {used}%{RESET}")
+}
+
+/// The version the binary just updated itself to, in the soft green of
+/// Claude Code's own "Update installed".
+pub fn updated(version: &str) -> String {
+    format!("\x1b[38;5;114m✔ statusline {version}{RESET}")
 }
 
 pub fn tpm(tpm: i64) -> Option<String> {

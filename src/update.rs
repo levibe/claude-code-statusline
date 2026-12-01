@@ -39,6 +39,8 @@ const RETRY_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// one that hit a Failure::Retry) retries after RETRY_INTERVAL.
 const CHECKED: &[u8] = b"ok";
 const VERSION_CHECK_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long the statusline mentions a newly installed binary.
+const UPDATED_NOTE_FOR: Duration = Duration::from_secs(10 * 60);
 const MAX_BINARY_BYTES: u64 = 64 * 1024 * 1024;
 
 pub enum Outcome {
@@ -162,6 +164,23 @@ fn record(result: &Result<Outcome, Failure>, stamp: &Path) {
         let _ = fs::create_dir_all(stamp.parent().unwrap_or(stamp));
         let _ = fs::write(stamp, CHECKED);
     }
+}
+
+/// This binary's version while it's newly installed: its file was written in
+/// the last UPDATED_NOTE_FOR, as it is when the updater or install.sh renames
+/// a fresh download into place. Release builds only, so a debug build doesn't
+/// announce itself after every compile.
+pub fn recent_update() -> Option<&'static str> {
+    if cfg!(debug_assertions) {
+        return None;
+    }
+    is_new(&env::current_exe().ok()?).then_some(VERSION)
+}
+
+fn is_new(file: &Path) -> bool {
+    fs::metadata(file)
+        .and_then(|m| m.modified())
+        .is_ok_and(|t| t.elapsed().is_ok_and(|age| age < UPDATED_NOTE_FOR))
 }
 
 fn stamp_path() -> Option<PathBuf> {
@@ -571,6 +590,21 @@ mod tests {
         assert_eq!(after(Err(Failure::Retry("net".into()))), b"pending");
         assert_eq!(after(Err(Failure::Later("ro".into()))), CHECKED);
         assert_eq!(after(Ok(Outcome::UpToDate)), CHECKED);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_binary_is_new_for_ten_minutes_after_its_file_is_written() {
+        let (dir, exe) = fixture("new");
+        assert!(is_new(&exe));
+        File::options()
+            .write(true)
+            .open(&exe)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - Duration::from_secs(11 * 60))
+            .unwrap();
+        assert!(!is_new(&exe));
+        assert!(!is_new(&dir.join("missing")));
         fs::remove_dir_all(dir).unwrap();
     }
 
