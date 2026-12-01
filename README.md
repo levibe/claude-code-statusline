@@ -2,10 +2,11 @@
 
 [![Release](https://img.shields.io/github/v/release/levibe/claude-code-statusline)](https://github.com/levibe/claude-code-statusline/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Rust binary](https://img.shields.io/badge/Binary-Rust-orange.svg)](src)
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
 ![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)
 
-A minimal, configurable Claude Code statusline showing branch, diff, model, context, throughput, rate limit usage, and prompt cache state.
+A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, context, throughput, rate limit usage, and prompt cache state.
 
 <img width="685" alt="A calm session: branch, diff, model, context, throughput" src="screenshots/default.png" />
 
@@ -13,6 +14,7 @@ A minimal, configurable Claude Code statusline showing branch, diff, model, cont
 
 - **Essential**: relevant indicators shown without extra labels, dividers, or empty states
 - **Quiet**: supporting the main action, not competing with it
+- **Fast**: a native binary that redraws in milliseconds, even deep into a long session
 - **Terminal-first**: plain text symbols, no emojis
 
 
@@ -39,7 +41,7 @@ Indicators without data are hidden rather than shown empty, and any indicator ca
 
 It comes two ways, with the same output and settings:
 
-- **Binary** (recommended): fast, needs no `jq`, and keeps itself up to date. For macOS and Linux, on ARM or Intel/AMD.
+- **Binary** (recommended): fast (around 30 ms a refresh, against 260 ms for the script), needs no `jq`, and keeps itself up to date. For macOS and Linux, on ARM or Intel/AMD.
 - **Shell script**: one POSIX script you can read and change. Needs `jq`. Use it on other systems, or if you'd rather not run a binary.
 
 **1. Download one.**
@@ -128,7 +130,7 @@ Unknown names are ignored. A hidden indicator also skips the work behind it, so 
 - [`jq`](https://jqlang.github.io/jq/): JSON parsing, for the shell script only
 - Claude Code 2.1.251 or later for the prompt cache countdown
 
-`brew install jq git` or `apt install jq git`
+`brew install git` or `apt install git`, plus `jq` for the script
 
 
 ## Notes
