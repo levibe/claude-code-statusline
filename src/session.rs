@@ -3,11 +3,15 @@
 //! rate limit first-use window.
 
 use std::collections::hash_map::RandomState;
+use std::env;
+use std::ffi::OsStr;
 use std::fs;
 use std::hash::{BuildHasher, Hasher};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
+
+use serde_json::Value;
 
 use crate::input::parse_digits;
 
@@ -145,4 +149,93 @@ impl UsageState {
             write_state(path, &format!("{now}\n"));
         }
     }
+}
+
+/// The session's name from Claude Code's session registry, one
+/// `<pid>.json` per process in `${CLAUDE_CONFIG_DIR:-~/.claude}/sessions`.
+/// The statusline payload only carries a name the user set or the AI
+/// generated, not the default one peer messaging uses, and /rename changes
+/// it, so it's read on every run. A crashed pid's leftover record can share
+/// the id with a resumed one, so the newest numeric updatedAt wins, and on a
+/// tie the last file in byte order (as statusline.sh sorts them).
+/// Control, zero-width, and bidi characters are dropped so a name can't move
+/// the cursor, recolor the line, or reverse what follows.
+pub fn name(session_id: &str) -> Option<String> {
+    if session_id.is_empty() {
+        return None;
+    }
+    let config = env::var_os("CLAUDE_CONFIG_DIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            env::var_os("HOME")
+                .filter(|v| !v.is_empty())
+                .map(|h| Path::new(&h).join(".claude"))
+        })?;
+    let mut paths: Vec<PathBuf> = fs::read_dir(config.join("sessions"))
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    paths.sort();
+    let mut newest: Option<(f64, Value)> = None;
+    for path in paths {
+        // *.json as the script's glob matches it: no dotfiles
+        let hidden = path
+            .file_name()
+            .is_some_and(|n| n.as_encoded_bytes().starts_with(b"."));
+        if hidden || path.extension() != Some(OsStr::new("json")) {
+            continue;
+        }
+        // Only records that mention the id are parsed. Lossy, as jq reads a
+        // stray non-UTF-8 byte in statusline.sh
+        let Ok(bytes) = fs::read(&path) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&bytes);
+        if !text.contains(session_id) {
+            continue;
+        }
+        let Ok(record) = serde_json::from_str::<Value>(&text) else {
+            continue;
+        };
+        if record.get("sessionId").and_then(Value::as_str) != Some(session_id) {
+            continue;
+        }
+        let updated = record
+            .get("updatedAt")
+            .and_then(Value::as_f64)
+            .unwrap_or(f64::NEG_INFINITY);
+        if newest.as_ref().is_none_or(|(t, _)| updated >= *t) {
+            newest = Some((updated, record));
+        }
+    }
+    let name: String = newest?
+        .1
+        .get("name")?
+        .as_str()?
+        .chars()
+        .filter(|&c| !c.is_control() && !is_invisible_format(c))
+        .collect();
+    (!name.trim().is_empty()).then_some(name)
+}
+
+/// Zero-width, bidi, and line-separator characters, which `is_control` lets
+/// through. The zero-width joiner (U+200D) stays: emoji sequences need it.
+/// statusline.sh drops the same set.
+fn is_invisible_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{180E}'
+            | '\u{200B}'
+            | '\u{200C}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
 }

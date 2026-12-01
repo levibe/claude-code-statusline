@@ -22,6 +22,7 @@ A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, c
 
 | Indicator | Description | Thresholds |
 |---|---|---|
+| **Session name** | Claude Code's name for the session (`extension-69`, or your `/rename`), the one other sessions message it by. Read from Claude Code's session files, which aren't a documented interface, so a Claude Code update can hide it. Off unless turned on, see [Configuration](#configuration) |  |
 | **Branch** | Current git branch |  |
 | **Diff** | Uncommitted additions and deletions |  |
 | **Model** | Active Claude model |  |
@@ -122,6 +123,12 @@ Or add it to the `env` block in the same file, which the statusline inherits:
 | `cache` | Prompt cache countdown and cold state |
 
 Unknown names are ignored. A hidden indicator also skips the work behind it, so hiding `diff` avoids the git diff scan and hiding `tpm` avoids reading the session transcript.
+
+Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUSLINE_SHOW`, a comma-separated list parsed the same way, set where you would set `CLAUDE_STATUSLINE_HIDE` (which still wins):
+
+| Name | Shows |
+|---|---|
+| `session` | Session name, at the start of line 1 |
 
 
 ## Requirements

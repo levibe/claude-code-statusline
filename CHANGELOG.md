@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Show the session name (`⌂ extension-69`, or the `/rename` name) at the start of line 1, opt-in with `CLAUDE_STATUSLINE_SHOW=session`
+
 ## 1.10.1
 
 ### Changed

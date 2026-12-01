@@ -1,5 +1,5 @@
 #!/bin/sh
-# Line 1: ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
+# Line 1: ⌂ name (opt-in)  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
 # Line 2: 5h N% XhYm  7d N% XdYh  cache Nm   (rate limits shown when on pace / ≥75%; cache when ≤15m left or cold)
 
 TPM_WINDOW_MS=300000     # 5 minutes
@@ -157,10 +157,16 @@ safe_id=$(printf '%s' "$session_id" | tr -dc 'a-zA-Z0-9_-')
 # Indicators to hide, from CLAUDE_STATUSLINE_HIDE: a comma-separated list of
 # names (branch, diff, model, context, tpm, limits, cache). Spaces are
 # tolerated and unknown names are ignored. A hidden indicator also skips the
-# work behind it.
+# work behind it. Opt-in indicators (session) are listed the same way in
+# CLAUDE_STATUSLINE_SHOW.
 hide_list=",$(printf '%s' "${CLAUDE_STATUSLINE_HIDE:-}" | tr -d ' '),"
+show_list=",$(printf '%s' "${CLAUDE_STATUSLINE_SHOW:-}" | tr -d ' '),"
 hidden() {
   case "$hide_list" in *,"$1",*) return 0 ;; esac
+  return 1
+}
+shown() {
+  case "$show_list" in *,"$1",*) return 0 ;; esac
   return 1
 }
 
@@ -591,7 +597,26 @@ if ! hidden cache && [ -n "$cache_expires" ]; then
   fi
 fi
 
-# ─── Line 1: branch, diff, model, context, tpm ───
+# Session name, e.g. "extension-69". Claude Code's statusline JSON only carries
+# a name the user set or the AI generated, not the default one that peer
+# messaging uses, so read it from the session registry. It can change on
+# /rename, so look it up on every run. grep picks the files that mention the
+# id; each is joined onto one line and parsed leniently, so a half-written
+# record is skipped rather than hiding the name. A crashed pid's leftover
+# record can share the id with a resumed one, so the newest numeric updatedAt
+# wins, and on a tie the last file in byte order (as the binary does).
+# Control, zero-width, and bidi characters are dropped so a name can't move
+# the cursor, recolor the line, or reverse what follows; the zero-width joiner
+# stays, since emoji sequences need it.
+session_name=""
+if shown session && ! hidden session && [ -n "$session_id" ] && [ -n "${CLAUDE_CONFIG_DIR:-$HOME}" ]; then
+  session_name=$(grep -l -F -- "$session_id" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/sessions/*.json 2>/dev/null |
+    LC_ALL=C sort | while IFS= read -r f; do { tr -d '\n' < "$f"; } 2>/dev/null; echo; done |
+    jq -Rrn --arg id "$session_id" '[inputs | fromjson? | objects | select(.sessionId == $id)] | max_by(.updatedAt | numbers // null) | .name | strings | gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | select(test("\\S"))' 2>/dev/null)
+  session_name=$(middle_truncate "$session_name")
+fi
+
+# ─── Line 1: name, branch, diff, model, context, tpm ───
 
 # emit FORMAT [ARG...]: print one segment, separated from the previous one
 line1_empty=1
@@ -600,6 +625,9 @@ emit() {
   printf "$@"
 }
 
+if [ -n "$session_name" ]; then
+  emit "${dim}⌂ %s${reset}" "$session_name"
+fi
 if ! hidden branch && [ -n "$branch" ]; then
   if [ -n "$worktree_name" ]; then
     # Worktree name (always mauve here) leads; branch trails dimmed

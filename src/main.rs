@@ -1,7 +1,7 @@
 //! A fast, beautiful, minimal Claude Code statusline.
 //!
 //! Reads Claude Code's statusline payload on stdin and prints up to two lines:
-//!   ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
+//!   ⌂ name  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
 //!   5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 //! Rate limits show on first use, when on pace, or at 75%+; the cache
 //! countdown in its last 15 minutes and once cold; the binary's version for 15
@@ -83,17 +83,19 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Names from CLAUDE_STATUSLINE_HIDE, a comma-separated list (branch, diff,
-/// model, context, tpm, limits, cache, update). Spaces are tolerated and unknown
-/// names ignored. A hidden indicator also skips the work behind it.
-struct Hidden(String);
+/// Indicator names from an environment variable: CLAUDE_STATUSLINE_HIDE
+/// (branch, diff, model, context, tpm, limits, cache) or the opt-in
+/// CLAUDE_STATUSLINE_SHOW (session). A comma-separated list; spaces are
+/// tolerated and unknown names ignored. A hidden indicator also skips the work
+/// behind it.
+struct Names(String);
 
-impl Hidden {
-    fn from_env() -> Self {
-        Hidden(
+impl Names {
+    fn from_env(var: &str) -> Self {
+        Names(
             // As statusline.sh reads it: spaces dropped, then trailing
             // newlines (its $(…)), lossy for bytes that aren't UTF-8
-            env::var_os("CLAUDE_STATUSLINE_HIDE")
+            env::var_os(var)
                 .unwrap_or_default()
                 .to_string_lossy()
                 .replace(' ', "")
@@ -108,7 +110,8 @@ impl Hidden {
 }
 
 fn statusline(p: &Payload, now: SystemTime) -> String {
-    let hide = Hidden::from_env();
+    let hide = Names::from_env("CLAUDE_STATUSLINE_HIDE");
+    let show = Names::from_env("CLAUDE_STATUSLINE_SHOW");
     let now_s = now
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64);
@@ -138,8 +141,14 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
         env::var("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE").ok().as_deref(),
     );
 
-    // ─── Line 1: branch, diff, model, context, tpm ───
+    // ─── Line 1: name, branch, diff, model, context, tpm ───
     let mut line1 = Vec::new();
+    if show.has("session")
+        && !hide.has("session")
+        && let Some(name) = session::name(&p.session_id)
+    {
+        line1.push(render::session_name(&name));
+    }
     if let Some(b) = &branch {
         if !hide.has("branch") {
             line1.push(render::branch(b));

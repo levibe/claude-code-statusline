@@ -1,6 +1,6 @@
 //! Segment formatting and colors.
 //!
-//! Line 1: ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
+//! Line 1: ⌂ name  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
 //! Line 2: 5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 
 use crate::git::{Branch, Diff};
@@ -18,6 +18,24 @@ pub const SEP: &str = "  ";
 
 /// Show the prompt cache countdown at or below this many seconds left.
 const CACHE_SHOW_S: i64 = 900;
+
+/// Past 19 characters, keep 9 per side around an ellipsis, so a full ticket
+/// id (PRO-14555) survives the cut and so does a collision suffix.
+pub fn middle_truncate(s: &str) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    if chars.len() < 20 {
+        return s.to_owned();
+    }
+    let head: String = chars[..9].iter().collect();
+    let tail: String = chars[chars.len() - 9..].iter().collect();
+    format!("{head}…{tail}")
+}
+
+/// The session's name, dim, so it labels the terminal without competing with
+/// the branch.
+pub fn session_name(name: &str) -> String {
+    format!("{DIM}⌂ {}{RESET}", middle_truncate(name))
+}
 
 pub fn branch(b: &Branch) -> String {
     let (glyph, color) = if b.worktree {
@@ -182,6 +200,20 @@ pub fn cache(warm: bool, expires_at: i64, now: i64) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn truncation() {
+        assert_eq!(middle_truncate("short"), "short");
+        assert_eq!(
+            middle_truncate("1234567890123456789"),
+            "1234567890123456789"
+        );
+        assert_eq!(
+            middle_truncate("PRO-14555-some-long-name"),
+            "PRO-14555…long-name"
+        );
+        assert_eq!(middle_truncate("ééééééééééééééééééééé").chars().count(), 19);
+    }
 
     #[test]
     fn countdowns() {
