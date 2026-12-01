@@ -7,11 +7,11 @@ use crate::git::{Branch, Diff};
 
 const RESET: &str = "\x1b[0m";
 const DIM: &str = "\x1b[38;5;247m";
-const RED: &str = "\x1b[91m";
+const RED: &str = "\x1b[38;5;203m";
 const ORANGE: &str = "\x1b[38;5;208m";
-const YELLOW: &str = "\x1b[93m";
-const GREEN: &str = "\x1b[92m";
-const WHITE: &str = "\x1b[97m";
+const YELLOW: &str = "\x1b[38;5;220m";
+const GREEN: &str = "\x1b[38;5;114m";
+const WHITE: &str = "\x1b[38;5;255m";
 const LIGHT: &str = "\x1b[38;5;252m";
 const COUNTDOWN: &str = "\x1b[2;38;5;249m";
 pub const SEP: &str = "  ";
@@ -23,7 +23,7 @@ pub fn branch(b: &Branch) -> String {
     let (glyph, color) = if b.worktree {
         ("⧉", "\x1b[38;5;182m") // a parallel copy of the repo, in light mauve
     } else {
-        ("⌥", "\x1b[36m") // main checkout, cyan
+        ("⌥", "\x1b[38;5;116m") // main checkout, cyan
     };
     match &b.pair {
         // Worktree folder leads; the branch trails dimmed
@@ -96,7 +96,7 @@ pub fn context(used: i64) -> String {
 /// The version the binary just updated itself to, in the soft green of
 /// Claude Code's own "Update installed".
 pub fn updated(version: &str) -> String {
-    format!("\x1b[38;5;114m✔ statusline {version}{RESET}")
+    format!("{GREEN}✔ statusline {version}{RESET}")
 }
 
 pub fn tpm(tpm: i64) -> Option<String> {
@@ -114,7 +114,7 @@ pub fn tpm(tpm: i64) -> Option<String> {
         1_000_000.. => "\x1b[38;5;198m", // hot pink: ludicrous, likely a measurement glitch
         20_000.. => "\x1b[38;5;57m",     // deep violet
         10_000.. => RED,
-        5000.. => "\x1b[38;5;209m", // orange
+        5000.. => ORANGE,
         1000.. => YELLOW,
         _ => "",
     };

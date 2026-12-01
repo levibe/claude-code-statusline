@@ -139,7 +139,7 @@ load 'helpers'
   reset=$((now + 3600))
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 49 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[38;5;247m'"5h "$'\033[97m'"49%"* ]] || false
+  [[ "$output" == *$'\033[38;5;247m'"5h "$'\033[38;5;255m'"49%"* ]] || false
 }
 
 @test "usage color: yellow at 50%" {
@@ -147,7 +147,7 @@ load 'helpers'
   reset=$((now + 3600))
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 50 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[93m'"5h "$'\033[93m'"50%"* ]] || false
+  [[ "$output" == *$'\033[38;5;220m'"5h "$'\033[38;5;220m'"50%"* ]] || false
 }
 
 @test "usage color: orange at 75%" {
@@ -163,7 +163,7 @@ load 'helpers'
   reset=$((now + 3600))
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 90 "$reset" "" ""
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[91m'"5h "$'\033[91m'"90%"* ]] || false
+  [[ "$output" == *$'\033[38;5;203m'"5h "$'\033[38;5;203m'"90%"* ]] || false
 }
 
 # ─── Pace visibility ───
