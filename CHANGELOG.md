@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.2
+
+### Changed
+
+- Describe the statusline as fast, beautiful, and minimal in the README and crate metadata, with the binary's speed against the script's
+- Separate what running the statusline needs from what working on it needs in the README
+
 ## 1.9.1
 
 ### Added
