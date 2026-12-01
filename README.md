@@ -126,11 +126,15 @@ Unknown names are ignored. A hidden indicator also skips the work behind it, so 
 
 ## Requirements
 
+To run it:
+
 - `git`: branch and diff information
 - [`jq`](https://jqlang.github.io/jq/): JSON parsing, for the shell script only
 - Claude Code 2.1.251 or later for the prompt cache countdown
 
-`brew install git` or `apt install git`, plus `jq` for the script
+`brew install git` or `apt install git`, plus `jq` for the script.
+
+To work on it, you also need the tools in [Development](#development).
 
 
 ## Notes
@@ -152,10 +156,15 @@ Unknown names are ignored. A hidden indicator also skips the work behind it, so 
 
 ## Development
 
+Working on it needs more than running it:
+
+- [bats-core](https://bats-core.readthedocs.io/en/stable/installation.html) and `jq` for the test suite. The tests build their payloads with `jq`, so it's needed even when testing the binary
+- Rust 1.89 or later to build the binary
+
 Run the test suite against the shell script, and against the binary:
 
 ```bash
-brew install bats-core jq  # https://bats-core.readthedocs.io/en/stable/installation.html; the suite needs jq for either build
+brew install bats-core jq
 bats test/
 cargo build --release && STATUSLINE_BIN=target/release/claude-code-statusline bats test/
 cargo test
