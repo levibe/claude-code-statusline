@@ -182,10 +182,9 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
     {
         line2.extend(render::cache(p.cache_warm, expires, now_s));
     }
-    // Binary only: statusline.sh doesn't update itself
-    if !hide.has("update")
-        && let Some(version) = update::recent_update()
-    {
+    // Binary only: statusline.sh doesn't update itself. A system notice, not
+    // an indicator, so CLAUDE_STATUSLINE_HIDE doesn't apply
+    if let Some(version) = update::recent_update() {
         line2.push(render::updated(version));
     }
 

@@ -29,7 +29,6 @@ A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, c
 | **Throughput** | Tokens per minute | Grey <1k, yellow 1k, orange 5k, red 10k, violet 20k |
 | **Rate limits** | 5-hour and 7-day usage with a countdown to reset. Hidden while on a comfortable pace | Shown on first use, when on pace to hit the limit, and at 75% and above. Grey <50%, yellow 50%, orange 75%, red 90% |
 | **Prompt cache** | Countdown to the cached prefix going cold, then `cache cold` until the next response warms it. Hidden while warm with time to spare | Shown in the last 15 minutes and once cold. Yellow from 15m, orange under 10m, red under 5m, blue when cold |
-| **Update** | The binary's new version, after it updates or is installed | Shown in green for 10 minutes |
 
 <img width="685" alt="Every indicator at once" src="screenshots/everything.png" />
 
@@ -121,7 +120,6 @@ Or add it to the `env` block in the same file, which the statusline inherits:
 | `tpm` | Throughput (tokens per minute) |
 | `limits` | 5-hour and 7-day rate limits |
 | `cache` | Prompt cache countdown and cold state |
-| `update` | The note after the binary updates or is installed |
 
 Unknown names are ignored. A hidden indicator also skips the work behind it, so hiding `diff` avoids the git diff scan and hiding `tpm` avoids reading the session transcript.
 

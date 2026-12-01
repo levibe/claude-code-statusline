@@ -14,6 +14,15 @@ unset CLAUDE_STATUSLINE_HIDE CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
 if [ -n "${STATUSLINE_BIN:-}" ]; then
   STATUSLINE_BIN="$(cd "$(dirname "$STATUSLINE_BIN")" && pwd)/$(basename "$STATUSLINE_BIN")"
   export STATUSLINE_BIN
+  # The shim runs an old-dated copy: a freshly built binary shows its update
+  # note, which the script has no equivalent of. test/update.bats covers it
+  STATUSLINE_BIN_AGED="$BATS_RUN_TMPDIR/claude-code-statusline-aged"
+  if [ ! -x "$STATUSLINE_BIN_AGED" ]; then
+    cp "$STATUSLINE_BIN" "$STATUSLINE_BIN_AGED.$$"
+    touch -t 200001010000 "$STATUSLINE_BIN_AGED.$$"
+    mv "$STATUSLINE_BIN_AGED.$$" "$STATUSLINE_BIN_AGED"
+  fi
+  export STATUSLINE_BIN_AGED
   SCRIPT="$BATS_TEST_DIRNAME/rust-shim.sh"
 fi
 
