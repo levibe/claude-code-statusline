@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Show `✔ statusline <version>` for 10 minutes after the binary updates or is installed; `CLAUDE_STATUSLINE_HIDE=update` hides it
+
 ## 1.9.2
 
 ### Changed
