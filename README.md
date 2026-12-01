@@ -40,7 +40,7 @@ Indicators without data are hidden rather than shown empty, and any indicator ca
 
 ## Install
 
-It comes two ways, with the same output and settings:
+It comes two ways, with the same output and settings (except that the binary truncates wide CJK and emoji names by their real width):
 
 - **Binary** (recommended): fast, needs no `jq`, and keeps itself up to date. With a 10 MB transcript, it redraws in about 30 ms, against 200 ms for the script. For macOS and Linux, on ARM or Intel/AMD.
 - **Shell script**: one POSIX script you can read and change. Needs `jq`. Use it on other systems, or if you'd rather not run a binary.
