@@ -22,28 +22,28 @@ A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, c
 
 | Indicator | Description | Thresholds |
 |---|---|---|
-| **Session name** | Claude Code's name for the session (`extension-69`, or your `/rename`), the one other sessions message it by. Read from Claude Code's session files, which aren't a documented interface, so a Claude Code update can hide it. Off unless turned on, see [Configuration](#configuration) |  |
+| **Session name** | Claude Code session name ([opt-in](#configuration)) |  |
 | **Branch** | Current git branch |  |
 | **Diff** | Uncommitted additions and deletions |  |
 | **Model** | Active Claude model |  |
-| **Context** | Usage bar and percentage, scaled so 100% matches the actual autocompact point | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
+| **Context** | Usage bar and percentage, where 100% is autocompact | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
 | **Throughput** | Tokens per minute | Grey <1k, yellow 1k, orange 5k, red 10k, violet 20k |
-| **Rate limits** | 5-hour and 7-day usage with a countdown to reset. Hidden while on a comfortable pace | Shown on first use, when on pace to hit the limit, and at 75% and above. Grey <50%, yellow 50%, orange 75%, red 90% |
-| **Prompt cache** | Countdown to the cached prefix going cold, then `cache cold` until the next response warms it. Hidden while warm with time to spare | Shown in the last 15 minutes and once cold. Yellow from 15m, orange under 10m, red under 5m, blue when cold |
+| **Rate limits** | 5-hour and 7-day usage, with time to reset | Shown on first use, when on pace to hit the limit, and at 75% and above. Grey <50%, yellow 50%, orange 75%, red 90% |
+| **Prompt cache** | Time until the prompt cache goes cold, then `cache cold` | Shown in the last 15 minutes and once cold. Yellow from 15m, orange under 10m, red under 5m, blue when cold |
 
 <img width="685" alt="Every indicator at once" src="screenshots/everything.png" />
 
 *Every indicator at once: context near compaction, throughput in the top tier, both rate limit windows on pace, and the prompt cache about to go cold.*
 
-Indicators without data are hidden rather than shown empty, and any indicator can be turned off for good. See [Configuration](#configuration).
+Indicators without data are hidden rather than shown empty, and any indicator can be turned off. See [Configuration](#configuration).
 
 
 ## Install
 
-It comes two ways, with the same output and settings:
+Choose the binary or the shell script. Both look the same and use the same settings:
 
 - **Binary** (recommended): fast, needs no `jq`, and keeps itself up to date. With a 10 MB transcript, it redraws in about 30 ms, against 200 ms for the script. For macOS and Linux, on ARM or Intel/AMD.
-- **Shell script**: one POSIX script you can read and change. Needs `jq`. Use it on other systems, or if you'd rather not run a binary.
+- **Shell script**: one POSIX script you can read and change. Needs `jq`. Use it on systems the binary doesn't support, or if you'd rather not run a binary.
 
 **1. Download one.**
 
@@ -124,11 +124,11 @@ Or add it to the `env` block in the same file, which the statusline inherits:
 
 Unknown names are ignored. A hidden indicator also skips the work behind it, so hiding `diff` avoids the git diff scan and hiding `tpm` avoids reading the session transcript.
 
-Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUSLINE_SHOW`, a comma-separated list parsed the same way, set where you would set `CLAUDE_STATUSLINE_HIDE` (which still wins):
+Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUSLINE_SHOW`, a comma-separated list parsed the same way, set where you would set `CLAUDE_STATUSLINE_HIDE` (a name in both stays hidden):
 
 | Name | Shows |
 |---|---|
-| `session` | Session name, at the start of line 1 |
+| `session` | Session name, first on line 1. Read from Claude Code's undocumented session files |
 
 
 ## Requirements
@@ -144,16 +144,17 @@ To run it:
 To work on it, you also need the tools in [Development](#development).
 
 
-## Notes
+## How it works
 
+- Scales context usage so 100% is where Claude Code autocompacts, not the raw window: it reserves about 33k tokens, so an unscaled 70% compacts at what looks like 83%
 - Tracks text diffs, untracked files, and binary file changes (binary files count as +1 added or -1 removed)
-- Caps line counting at 10k to avoid slowdowns on large diffs
+- Counts untracked lines up to 10k, then marks the count with ⚠, so huge untracked files don't slow it down
 - Throughput counts tokens added to the conversation plus model output over the last 5 minutes of the transcript, subagents included; re-reading or re-caching existing context is not new work and does not count
 - Shows short SHA on detached HEAD; falls back to symbolic ref in empty repos
-- Marks a linked git worktree with a distinct icon and color, separating it from the main checkout. When the worktree's folder name differs from its branch, both are shown, each middle-truncated past 19 characters. Flattened slashes, Claude Code's own `worktree-<name>` branch prefix, and a repo-name folder prefix don't count as a difference
+- Marks a linked git worktree with a distinct icon and color, separating it from the main checkout. When the worktree's folder name differs from its branch, both are shown, each shortened in the middle past 19 characters. Flattened slashes, Claude Code's own `worktree-<name>` branch prefix, and a repo-name folder prefix don't count as a difference
 - Computes prompt cache warmth from `expires_at` against the clock rather than trusting the `warm` flag, which can lag when Claude Code re-runs the statusline at the moment of expiry
-- Fixes model name bleeding across sessions ([Claude Code bug](https://github.com/anthropics/claude-code/issues/19570))
-- Validates model names to filter garbled input from Claude Code
+- Keeps each session's model name from showing in another session (works around a [Claude Code bug](https://github.com/anthropics/claude-code/issues/19570))
+- Ignores garbled model names from Claude Code (like `Op.6`)
 
 
 ## Changelog
