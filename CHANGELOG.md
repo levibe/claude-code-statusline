@@ -6,11 +6,17 @@
 
 - Show the session name (`⌂ extension-69`, or the `/rename` name) at the start of line 1, opt-in with `CLAUDE_STATUSLINE_SHOW=session`
 
+## 1.10.1
+
+### Changed
+
+- Show the update note for 15 minutes instead of 10; it's a system notice, so `CLAUDE_STATUSLINE_HIDE` doesn't hide it
+
 ## 1.10.0
 
 ### Added
 
-- Show `✔ statusline <version>` for 10 minutes after the binary updates or is installed; `CLAUDE_STATUSLINE_HIDE=update` hides it
+- Show `✔ statusline <version>` for 10 minutes after the binary updates or is installed
 
 ### Changed
 
