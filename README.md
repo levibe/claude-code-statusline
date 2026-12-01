@@ -58,7 +58,7 @@ Or the script:
 curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/claude-code-statusline/releases/latest/download/statusline.sh && chmod +x ~/.claude/statusline.sh
 ```
 
-**2. Turn it on** by adding this to `~/.claude/settings.json` (create the file if it's missing). For the script, make the command `~/.claude/statusline.sh`; for a binary somewhere else, use the path the installer printed.
+**2. Turn it on** in `~/.claude/settings.json`: add the `statusLine` entry below inside the file's outer `{ }`, or create the file with exactly this if you don't have one. For the script, make the command `~/.claude/statusline.sh`; for a binary somewhere else, use the path the installer printed.
 
 ```json
 {
@@ -72,7 +72,7 @@ curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/cl
 
 Claude Code picks up the change on its own; restart it if the statusline doesn't appear. `refreshInterval` redraws the statusline every 30 seconds while you're idle, so the prompt cache countdown keeps ticking.
 
-To check it works, run the command with a sample payload. This should print `✦ Opus 4.6  ░░░░░ 0%`:
+To check it works, run your command with a sample payload (swap in your command if it's not the default). This should print `✦ Opus 4.6  ░░░░░ 0%`:
 
 ```bash
 echo '{"model":{"display_name":"Opus 4.6"}}' | ~/.claude/statusline
@@ -91,7 +91,7 @@ The binary updates itself. Once a day it checks for a new release in the backgro
 The script doesn't update itself: run its download command again to get the latest release. To follow `main` instead, clone the repo and link the script into place, then `git pull` to update:
 
 ```bash
-git clone https://github.com/levibe/claude-code-statusline && ln -s "$PWD/claude-code-statusline/statusline.sh" ~/.claude/statusline.sh
+git clone https://github.com/levibe/claude-code-statusline && ln -sf "$PWD/claude-code-statusline/statusline.sh" ~/.claude/statusline.sh
 ```
 
 
