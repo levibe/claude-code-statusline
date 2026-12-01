@@ -384,7 +384,7 @@ worktree_name=""          # worktree folder name, only when it differs from the 
 worktree_display=""       # worktree name as rendered beside the branch (may be truncated)
 branch_display=""         # branch as rendered beside the worktree name (may be truncated)
 branch_glyph="⌥"          # main checkout
-branch_color="\033[38;5;116m"   # cyan
+branch_color="\033[38;5;116m" # cyan
 if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
   branch=$(git --no-optional-locks -C "$cwd" rev-parse --abbrev-ref HEAD 2>/dev/null)
   # Detached HEAD: show short SHA instead of literal "HEAD"
