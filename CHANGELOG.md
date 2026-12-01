@@ -1,10 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The update note always shows after an update or install; `CLAUDE_STATUSLINE_HIDE` doesn't apply to it
+
 ## 1.10.0
 
 ### Added
 
-- Show `✔ statusline <version>` for 10 minutes after the binary updates or is installed; `CLAUDE_STATUSLINE_HIDE=update` hides it
+- Show `✔ statusline <version>` for 10 minutes after the binary updates or is installed
 
 ### Changed
 

@@ -15,7 +15,7 @@ setup() {
   version=$("$bin" --version | cut -d ' ' -f 2)
 }
 
-# The copy, run directly (not through the shim, which hides the note)
+# The fresh copy, run directly (the shim runs an old-dated one, so no note)
 run_bin() {
   make_json "$@" | env CLAUDE_STATUSLINE_NO_UPDATE=1 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=100 "$bin"
 }
@@ -39,8 +39,8 @@ run_bin() {
   [[ "$(plain)" == *"✦ Opus 4.6"* ]] || false
 }
 
-@test "update: CLAUDE_STATUSLINE_HIDE=update hides it" {
-  CLAUDE_STATUSLINE_HIDE=update run run_bin "Opus 4.6"
-  [[ "$(plain)" != *"statusline"* ]] || false
-  [[ "$(plain)" == *"✦ Opus 4.6"* ]] || false
+@test "update: CLAUDE_STATUSLINE_HIDE doesn't apply to it" {
+  CLAUDE_STATUSLINE_HIDE=branch,diff,model,context,tpm,limits,cache,update run run_bin "Opus 4.6"
+  [ "$status" -eq 0 ]
+  [[ "$(plain)" == *"✔ statusline $version"* ]] || false
 }
