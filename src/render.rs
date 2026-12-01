@@ -17,7 +17,7 @@ const COUNTDOWN: &str = "\x1b[2;38;5;249m";
 pub const SEP: &str = "  ";
 
 /// Show the prompt cache countdown at or below this many seconds left.
-const CACHE_SHOW_S: i64 = 600;
+const CACHE_SHOW_S: i64 = 900;
 
 pub fn branch(b: &Branch) -> String {
     let (glyph, color) = if b.worktree {

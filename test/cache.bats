@@ -33,9 +33,9 @@ run_cache() {
   [[ "$(plain)" == *"Opus 4.6"* ]] || false
 }
 
-@test "cache: hidden while warm with more than 10m left" {
+@test "cache: hidden while warm with more than 15m left" {
   now=$(date +%s)
-  run run_cache true $((now + 620))
+  run run_cache true $((now + 920))
   [ "$status" -eq 0 ]
   [[ "$(plain)" != *"cache"* ]] || false
   [[ "$(plain)" != *$'\n'* ]] || false
@@ -58,10 +58,10 @@ run_cache() {
 
 # ─── Countdown tiers ───
 
-@test "cache: yellow at the 10m threshold" {
+@test "cache: yellow at the 15m threshold" {
   now=$(date +%s)
-  # 600s reads 10m, or 9m if a second ticks before the script runs; either is yellow
-  run run_cache true $((now + 600))
+  # 900s reads 15m, or 14m if a second ticks before the script runs; either is yellow
+  run run_cache true $((now + 900))
   [ "$status" -eq 0 ]
   [[ "$output" == *$'\033[93m'"cache "* ]] || false
 }
@@ -71,6 +71,13 @@ run_cache() {
   run run_cache true $((now + 570))
   [ "$status" -eq 0 ]
   [[ "$output" == *$'\033[93m'"cache 9m"* ]] || false
+}
+
+@test "cache: shown in yellow between 10m and 15m" {
+  now=$(date +%s)
+  run run_cache true $((now + 750))
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\033[93m'"cache 12m"* ]] || false
 }
 
 @test "cache: orange under 5m" {

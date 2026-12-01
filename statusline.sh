@@ -1,6 +1,6 @@
 #!/bin/sh
 # Line 1: ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
-# Line 2: 5h N% XhYm  7d N% XdYh  cache Nm   (rate limits shown when on pace / ≥75%; cache when ≤10m left or cold)
+# Line 2: 5h N% XhYm  7d N% XdYh  cache Nm   (rate limits shown when on pace / ≥75%; cache when ≤15m left or cold)
 
 TPM_WINDOW_MS=300000     # 5 minutes
 TPM_WINDOW_MIN_MS=60000  # floor: never divide a single early response by a few seconds
@@ -8,7 +8,7 @@ TPM_TAIL_BYTES=16777216  # bytes read from the end of each transcript file
 MODEL_STATE_PREFIX="claude-code-statusline-model"
 USAGE_STATE_PREFIX="claude-code-statusline-usage"
 USAGE_FIRST_WINDOW_S=5   # seconds to show rate limits on first invocation
-CACHE_SHOW_S=600         # show the prompt cache countdown at or below this many seconds left
+CACHE_SHOW_S=900         # show the prompt cache countdown at or below this many seconds left
 
 # Helpers for rate limit display
 fmt_countdown() {
@@ -580,7 +580,7 @@ if ! hidden cache && [ -n "$cache_expires" ]; then
     elif [ "$cache_left" -lt 300 ]; then
       cache_color="\033[38;5;208m"                 # orange: under 5m
     else
-      cache_color="\033[93m"                       # yellow: 5m to 10m
+      cache_color="\033[93m"                       # yellow: 5m to 15m
     fi
     if [ "$cache_left" -lt 60 ]; then
       cache_countdown="<1m"    # a refresh tick can't support second precision

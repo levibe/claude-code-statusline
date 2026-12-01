@@ -4,7 +4,7 @@
 //!   ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
 //!   5h N% XhYm  7d N% XdYh  cache Nm
 //! Rate limits show on first use, when on pace, or at 75%+; the cache
-//! countdown in its last 10 minutes and once cold. Indicators without data are hidden.
+//! countdown in its last 15 minutes and once cold. Indicators without data are hidden.
 
 mod git;
 mod input;
