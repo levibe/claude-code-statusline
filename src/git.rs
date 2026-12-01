@@ -13,6 +13,8 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
 
+use crate::render::middle_truncate;
+
 /// Untracked text lines are counted up to this many, then shown with a ⚠.
 const UNTRACKED_LINE_CAP: u64 = 10_000;
 /// Bytes inspected for a NUL when deciding whether a file is binary (git's
@@ -142,18 +144,6 @@ fn folder_matches_branch(folder: &str, branch: &str, common_dir: &str) -> bool {
         || folder == format!("{repo}-{flat}")
 }
 
-/// Past 19 characters, keep 9 per side around an ellipsis, so a full ticket
-/// id (PRO-14555) survives the cut and so does a collision suffix.
-fn middle_truncate(s: &str) -> String {
-    let chars: Vec<char> = s.chars().collect();
-    if chars.len() < 20 {
-        return s.to_owned();
-    }
-    let head: String = chars[..9].iter().collect();
-    let tail: String = chars[chars.len() - 9..].iter().collect();
-    format!("{head}…{tail}")
-}
-
 pub struct Diff {
     pub added: u64,
     pub removed: u64,
@@ -262,20 +252,6 @@ mod tests {
         );
         assert_eq!(parse_shortstat(" 1 file changed, 1 deletion(-)"), (0, 1));
         assert_eq!(parse_shortstat(""), (0, 0));
-    }
-
-    #[test]
-    fn truncation() {
-        assert_eq!(middle_truncate("short"), "short");
-        assert_eq!(
-            middle_truncate("1234567890123456789"),
-            "1234567890123456789"
-        );
-        assert_eq!(
-            middle_truncate("PRO-14555-some-long-name"),
-            "PRO-14555…long-name"
-        );
-        assert_eq!(middle_truncate("ééééééééééééééééééééé").chars().count(), 19);
     }
 
     #[test]

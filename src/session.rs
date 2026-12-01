@@ -3,11 +3,15 @@
 //! rate limit first-use window.
 
 use std::collections::hash_map::RandomState;
+use std::env;
+use std::ffi::OsStr;
 use std::fs;
 use std::hash::{BuildHasher, Hasher};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
+
+use serde_json::Value;
 
 use crate::input::parse_digits;
 
@@ -145,4 +149,56 @@ impl UsageState {
             write_state(path, &format!("{now}\n"));
         }
     }
+}
+
+/// The session's name from Claude Code's session registry, one
+/// `<pid>.json` per process in `${CLAUDE_CONFIG_DIR:-~/.claude}/sessions`.
+/// The statusline payload only carries a name the user set or the AI
+/// generated, not the default one peer messaging uses, and /rename changes
+/// it, so it's read on every run. A crashed pid's leftover record can share
+/// the id with a resumed one, so the newest updatedAt wins. Control
+/// characters are dropped so a name can't move the cursor or recolor the line.
+pub fn name(safe_id: &str) -> Option<String> {
+    if safe_id.is_empty() {
+        return None;
+    }
+    let config = env::var_os("CLAUDE_CONFIG_DIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("HOME").map(|h| Path::new(&h).join(".claude")))?;
+    let mut newest: Option<(f64, Value)> = None;
+    for entry in fs::read_dir(config.join("sessions")).ok()?.flatten() {
+        let path = entry.path();
+        if path.extension() != Some(OsStr::new("json")) {
+            continue;
+        }
+        // Only records that mention the id are parsed
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        if !text.contains(safe_id) {
+            continue;
+        }
+        let Ok(record) = serde_json::from_str::<Value>(&text) else {
+            continue;
+        };
+        if record.get("sessionId").and_then(Value::as_str) != Some(safe_id) {
+            continue;
+        }
+        let updated = record
+            .get("updatedAt")
+            .and_then(Value::as_f64)
+            .unwrap_or(f64::NEG_INFINITY);
+        if newest.as_ref().is_none_or(|(t, _)| updated > *t) {
+            newest = Some((updated, record));
+        }
+    }
+    let name: String = newest?
+        .1
+        .get("name")?
+        .as_str()?
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
+    (!name.is_empty()).then_some(name)
 }
