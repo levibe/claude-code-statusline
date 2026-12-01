@@ -597,17 +597,18 @@ mod tests {
     fn a_binary_is_new_for_fifteen_minutes_after_its_file_is_written() {
         let (dir, exe) = fixture("new");
         assert!(is_new(&exe));
-        let age = |minutes: u64| {
+        // Seconds either side of the cutoff; the test runs in well under 5s
+        let age = |secs: u64| {
             File::options()
                 .write(true)
                 .open(&exe)
                 .unwrap()
-                .set_modified(std::time::SystemTime::now() - Duration::from_secs(minutes * 60))
+                .set_modified(std::time::SystemTime::now() - Duration::from_secs(secs))
                 .unwrap();
         };
-        age(14);
+        age(15 * 60 - 5);
         assert!(is_new(&exe));
-        age(16);
+        age(15 * 60 + 5);
         assert!(!is_new(&exe));
         assert!(!is_new(&dir.join("missing")));
         fs::remove_dir_all(dir).unwrap();

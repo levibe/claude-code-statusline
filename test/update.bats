@@ -38,7 +38,7 @@ run_bin() {
   [[ "$(plain)" == *"✔ statusline $version"* ]] || false
 }
 
-@test "update: hidden once the binary is 15 minutes old" {
+@test "update: hidden at 16 minutes old" {
   touch -t "$(date -v-16M +%Y%m%d%H%M 2>/dev/null || date -d '16 minutes ago' +%Y%m%d%H%M)" "$bin"
   run run_bin "Opus 4.6"
   [ "$status" -eq 0 ]
