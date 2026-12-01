@@ -40,7 +40,7 @@ const RETRY_INTERVAL: Duration = Duration::from_secs(60 * 60);
 const CHECKED: &[u8] = b"ok";
 const VERSION_CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long the statusline mentions a newly installed binary.
-const UPDATED_NOTE_FOR: Duration = Duration::from_secs(10 * 60);
+const UPDATED_NOTE_FOR: Duration = Duration::from_secs(15 * 60);
 const MAX_BINARY_BYTES: u64 = 64 * 1024 * 1024;
 
 pub enum Outcome {
@@ -594,15 +594,20 @@ mod tests {
     }
 
     #[test]
-    fn a_binary_is_new_for_ten_minutes_after_its_file_is_written() {
+    fn a_binary_is_new_for_fifteen_minutes_after_its_file_is_written() {
         let (dir, exe) = fixture("new");
         assert!(is_new(&exe));
-        File::options()
-            .write(true)
-            .open(&exe)
-            .unwrap()
-            .set_modified(std::time::SystemTime::now() - Duration::from_secs(11 * 60))
-            .unwrap();
+        let age = |minutes: u64| {
+            File::options()
+                .write(true)
+                .open(&exe)
+                .unwrap()
+                .set_modified(std::time::SystemTime::now() - Duration::from_secs(minutes * 60))
+                .unwrap();
+        };
+        age(14);
+        assert!(is_new(&exe));
+        age(16);
         assert!(!is_new(&exe));
         assert!(!is_new(&dir.join("missing")));
         fs::remove_dir_all(dir).unwrap();

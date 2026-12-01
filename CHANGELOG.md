@@ -4,7 +4,8 @@
 
 ### Changed
 
-- The update note always shows after an update or install; `CLAUDE_STATUSLINE_HIDE` doesn't apply to it
+- Show the update note for 15 minutes instead of 10
+- The update note always shows; `CLAUDE_STATUSLINE_HIDE` doesn't apply to it
 
 ## 1.10.0
 
