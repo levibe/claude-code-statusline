@@ -170,3 +170,13 @@ load 'helpers'
   CLAUDE_STATUSLINE_SHOW=session run run_sl
   [ "$(plain)" = "⌂ extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
 }
+
+@test "name: a wide name is cut by columns in the binary, characters in the script" {
+  make_registry "$TEST_SID" 日本語のブランチ名です
+  CLAUDE_STATUSLINE_SHOW=session run run_sl
+  if [ -n "${STATUSLINE_BIN:-}" ]; then
+    [ "$(plain)" = "⌂ 日本語の…チ名です  ✦ Opus 4.6  █░░░░ 25%" ]
+  else
+    [ "$(plain)" = "⌂ 日本語のブランチ名です  ✦ Opus 4.6  █░░░░ 25%" ]
+  fi
+}

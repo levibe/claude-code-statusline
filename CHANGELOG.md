@@ -8,7 +8,7 @@
 
 ### Fixed
 
-- The binary truncates names by terminal width, so CJK text and emoji no longer overrun and a cut never splits a character; `statusline.sh` still counts characters
+- The binary truncates names by terminal width, so CJK text and emoji take their real width and a cut never splits an accent or emoji sequence; `statusline.sh` still counts characters
 
 ## 1.10.1
 

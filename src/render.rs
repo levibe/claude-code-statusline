@@ -24,9 +24,10 @@ const CACHE_SHOW_S: i64 = 900;
 
 /// Past 19 terminal columns, keep up to 9 columns per side around an
 /// ellipsis, so a full ticket id (PRO-14555) survives the cut and so does a
-/// collision suffix. Columns, not characters: CJK and most emoji take two. The
-/// cut falls between grapheme clusters, so an accent stays on its letter and
-/// an emoji sequence stays whole.
+/// collision suffix. Columns, not characters: CJK and most emoji take two, as
+/// unicode-width counts them (terminals disagree on a few emoji). The cut falls
+/// between grapheme clusters, so an accent stays on its letter and an emoji
+/// sequence stays whole.
 pub fn middle_truncate(s: &str) -> String {
     const MAX: usize = 19;
     const SIDE: usize = 9;
@@ -34,24 +35,18 @@ pub fn middle_truncate(s: &str) -> String {
         return s.to_owned();
     }
     let graphemes: Vec<&str> = s.graphemes(true).collect();
-    let mut head = 0;
-    let mut used = 0;
-    for g in &graphemes {
-        used += g.width();
-        if used > SIDE {
-            break;
-        }
-        head += 1;
-    }
-    let mut tail = graphemes.len();
-    used = 0;
-    for g in graphemes[head..].iter().rev() {
-        used += g.width();
-        if used > SIDE {
-            break;
-        }
-        tail -= 1;
-    }
+    // Each side is measured as a whole, since some pairs (Arabic lam-alef)
+    // are narrower together than apart
+    let fits = |side: &[&str]| side.concat().width() <= SIDE;
+    let head = (0..=graphemes.len())
+        .take_while(|&i| fits(&graphemes[..i]))
+        .last()
+        .unwrap_or(0);
+    let tail = (head..=graphemes.len())
+        .rev()
+        .take_while(|&i| fits(&graphemes[i..]))
+        .last()
+        .unwrap_or(graphemes.len());
     format!(
         "{}…{}",
         graphemes[..head].concat(),
@@ -246,7 +241,10 @@ mod tests {
     #[test]
     fn truncation_counts_columns() {
         // 11 CJK characters are 22 columns: 4 per side (8 columns) fit
-        assert_eq!(middle_truncate("日本語のブランチ名です"), "日本語の…チ名です");
+        assert_eq!(
+            middle_truncate("日本語のブランチ名です"),
+            "日本語の…チ名です"
+        );
         assert_eq!(middle_truncate("日本語のブランチ名"), "日本語のブランチ名");
         // Mixed: ASCII head, wide tail
         assert_eq!(middle_truncate("feature-日本語の説明"), "feature-…語の説明");
@@ -262,8 +260,17 @@ mod tests {
             format!("{}…{}", "e\u{301}".repeat(9), "e\u{301}".repeat(9))
         );
         // A ZWJ emoji sequence stays whole on either side of the cut
-        let out = middle_truncate("ab👩\u{200D}💻cdefghijklmnopqrstuvwxyz");
-        assert!(out.starts_with("ab👩\u{200D}💻"), "{out}");
+        // Lam-alef pairs are one column each; measuring per grapheme would
+        // count two and keep half as many
+        let pairs = "\u{644}\u{627}";
+        assert_eq!(
+            middle_truncate(&pairs.repeat(25)),
+            format!("{}…{}", pairs.repeat(9), pairs.repeat(9))
+        );
+        assert_eq!(
+            middle_truncate("ab👩\u{200D}💻cdefghijklmnopqrstuvwxyz"),
+            "ab👩\u{200D}💻cdefg…rstuvwxyz"
+        );
     }
 
     #[test]
