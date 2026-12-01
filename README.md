@@ -126,7 +126,7 @@ Or add it to the `env` block in the same file, which the statusline inherits:
 
 Unknown names are ignored. A hidden indicator also skips the work behind it, so hiding `diff` avoids the git diff scan and hiding `tpm` avoids reading the session transcript.
 
-Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUSLINE_SHOW`, a comma-separated list parsed the same way, set where you would set `CLAUDE_STATUSLINE_HIDE`:
+Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUSLINE_SHOW`, a comma-separated list parsed the same way, set where you would set `CLAUDE_STATUSLINE_HIDE` (which still wins):
 
 | Name | Shows |
 |---|---|

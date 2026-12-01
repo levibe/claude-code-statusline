@@ -142,8 +142,20 @@ load 'helpers'
 
 @test "name: zero-width and bidi characters are dropped" {
   mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
-  printf '{"sessionId":"%s","name":"a\\u202eb\\u200bc\\u2066d","updatedAt":1}' "$TEST_SID" \
+  printf '{"sessionId":"%s","name":"a\\u202eb\\u200bc\\u2066d\\u061ce\\u2060f\\ufeffg","updatedAt":1}' "$TEST_SID" \
     > "$CLAUDE_CONFIG_DIR/sessions/1.json"
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ abcd  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "⌂ abcdefg  ✦ Opus 4.6  █░░░░ 25%" ]
+}
+
+@test "name: a name that's only whitespace shows nothing" {
+  make_registry "$TEST_SID" "   "
+  CLAUDE_STATUSLINE_SHOW=session run run_sl
+  [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%" ]
+}
+
+@test "name: CLAUDE_STATUSLINE_HIDE wins over SHOW" {
+  make_registry "$TEST_SID" extension-69
+  CLAUDE_STATUSLINE_SHOW=session CLAUDE_STATUSLINE_HIDE=session run run_sl
+  [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%" ]
 }
