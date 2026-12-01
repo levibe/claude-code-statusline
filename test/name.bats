@@ -110,3 +110,40 @@ load 'helpers'
   CLAUDE_STATUSLINE_SHOW=session run run_sl
   [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%" ]
 }
+
+@test "name: a half-written record for the same session is skipped" {
+  make_registry "$TEST_SID" extension-69 1 100
+  printf '{"sessionId":"%s","name":' "$TEST_SID" > "$CLAUDE_CONFIG_DIR/sessions/2.json"
+  CLAUDE_STATUSLINE_SHOW=session run run_sl
+  [ "$(plain)" = "⌂ extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
+}
+
+@test "name: a pretty-printed record still resolves" {
+  mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
+  printf '{\n  "sessionId": "%s",\n  "name": "pretty",\n  "updatedAt": 1\n}\n' "$TEST_SID" \
+    > "$CLAUDE_CONFIG_DIR/sessions/1.json"
+  CLAUDE_STATUSLINE_SHOW=session run run_sl
+  [ "$(plain)" = "⌂ pretty  ✦ Opus 4.6  █░░░░ 25%" ]
+}
+
+@test "name: on an updatedAt tie the last file by name wins" {
+  make_registry "$TEST_SID" stale 1 100
+  make_registry "$TEST_SID" resumed 2 100
+  CLAUDE_STATUSLINE_SHOW=session run run_sl
+  [ "$(plain)" = "⌂ resumed  ✦ Opus 4.6  █░░░░ 25%" ]
+}
+
+@test "name: an updatedAt that isn't a number ranks lowest" {
+  make_registry "$TEST_SID" numeric 1 5
+  printf '{"sessionId":"%s","name":"text","updatedAt":"6"}' "$TEST_SID" > "$CLAUDE_CONFIG_DIR/sessions/2.json"
+  CLAUDE_STATUSLINE_SHOW=session run run_sl
+  [ "$(plain)" = "⌂ numeric  ✦ Opus 4.6  █░░░░ 25%" ]
+}
+
+@test "name: zero-width and bidi characters are dropped" {
+  mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
+  printf '{"sessionId":"%s","name":"a\\u202eb\\u200bc\\u2066d","updatedAt":1}' "$TEST_SID" \
+    > "$CLAUDE_CONFIG_DIR/sessions/1.json"
+  CLAUDE_STATUSLINE_SHOW=session run run_sl
+  [ "$(plain)" = "⌂ abcd  ✦ Opus 4.6  █░░░░ 25%" ]
+}

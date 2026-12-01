@@ -155,7 +155,7 @@ esac
 safe_id=$(printf '%s' "$session_id" | tr -dc 'a-zA-Z0-9_-')
 
 # Indicators to hide, from CLAUDE_STATUSLINE_HIDE: a comma-separated list of
-# names (branch, diff, model, context, tpm, limits, cache). Spaces are
+# names (branch, diff, model, context, tpm, limits, cache, update). Spaces are
 # tolerated and unknown names are ignored. A hidden indicator also skips the
 # work behind it. Opt-in indicators (session) are listed the same way in
 # CLAUDE_STATUSLINE_SHOW.
@@ -600,15 +600,18 @@ fi
 # Session name, e.g. "extension-69". Claude Code's statusline JSON only carries
 # a name the user set or the AI generated, not the default one that peer
 # messaging uses, so read it from the session registry. It can change on
-# /rename, so look it up on every run. Each registry file is one line; grep
-# keeps those that mention the id, so a malformed record elsewhere can't break
-# jq, and jq matches sessionId exactly. A crashed pid's leftover record can
-# share the id with a resumed one, so the newest updatedAt wins. Control
-# characters are dropped so a name can't move the cursor or recolor the line.
+# /rename, so look it up on every run. grep picks the files that mention the
+# id; each is joined onto one line and parsed leniently, so a half-written
+# record is skipped rather than hiding the name. A crashed pid's leftover
+# record can share the id with a resumed one, so the newest numeric updatedAt
+# wins, and on a tie the last file in name order (as the binary does).
+# Control, zero-width, and bidi characters are dropped so a name can't move
+# the cursor, recolor the line, or reverse what follows.
 session_name=""
 if shown session && [ -n "$safe_id" ]; then
-  session_name=$(grep -h -F -- "$safe_id" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/sessions/*.json 2>/dev/null |
-    jq -rn --arg id "$safe_id" '[inputs | objects | select(.sessionId == $id)] | max_by(.updatedAt) | .name | strings | gsub("[[:cntrl:]]"; "")' 2>/dev/null)
+  session_name=$(grep -l -F -- "$safe_id" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/sessions/*.json 2>/dev/null |
+    while IFS= read -r f; do tr -d '\n' < "$f"; echo; done |
+    jq -Rrn --arg id "$safe_id" '[inputs | fromjson? | objects | select(.sessionId == $id)] | max_by(.updatedAt | numbers // null) | .name | strings | gsub("[[:cntrl:]\u200b-\u200f\u202a-\u202e\u2066-\u2069]"; "")' 2>/dev/null)
   session_name=$(middle_truncate "$session_name")
 fi
 
