@@ -100,20 +100,20 @@ load 'helpers'
 @test "rescale color: 90%+ displayed uses red" {
   # 76 raw on 200k → rescaled 91 → red tier (≥90)
   run run_sl_rescaled "Opus 4.6" 76 "" "" "" "" "" "" "" "" "" "" 200000
-  [[ "$output" == *$'\033[91m'* ]] || false
+  [[ "$output" == *$'\033[38;5;203m'* ]] || false
 }
 
 @test "rescale color: at threshold (capped 100%) uses red" {
   # 90 raw on 200k → rescaled 107 → capped 100 → red (≥90)
   run run_sl_rescaled "Opus 4.6" 90 "" "" "" "" "" "" "" "" "" "" 200000
-  [[ "$output" == *$'\033[91m'"█████"* ]] || false
+  [[ "$output" == *$'\033[38;5;203m'"█████"* ]] || false
 }
 
 @test "rescale color: 75-89% displayed uses orange" {
   # 70 raw on 200k → rescaled 83 → orange tier (75-89)
   run run_sl_rescaled "Opus 4.6" 70 "" "" "" "" "" "" "" "" "" "" 200000
   [[ "$output" == *$'\033[38;5;208m'* ]] || false
-  [[ "$output" != *$'\033[91m'"█"* ]] || false
+  [[ "$output" != *$'\033[38;5;203m'"█"* ]] || false
 }
 
 @test "rescale: an override with a leading zero is decimal, not octal" {

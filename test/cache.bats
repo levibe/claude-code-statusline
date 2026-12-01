@@ -64,14 +64,14 @@ run_cache() {
   # 900s reads 15m, or 14m if a second ticks before the script runs; either is yellow
   run run_cache true $((now + 900))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[93m'"cache "* ]] || false
+  [[ "$output" == *$'\033[38;5;220m'"cache "* ]] || false
 }
 
 @test "cache: yellow at 10m" {
   now=$(date +%s)
   run run_cache true $((now + 630))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[93m'"cache 10m"* ]] || false
+  [[ "$output" == *$'\033[38;5;220m'"cache 10m"* ]] || false
 }
 
 @test "cache: orange under 10m" {
@@ -85,7 +85,7 @@ run_cache() {
   now=$(date +%s)
   run run_cache true $((now + 750))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[93m'"cache 12m"* ]] || false
+  [[ "$output" == *$'\033[38;5;220m'"cache 12m"* ]] || false
 }
 
 @test "cache: orange at 5m" {
@@ -99,14 +99,14 @@ run_cache() {
   now=$(date +%s)
   run run_cache true $((now + 270))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[91m'"cache 4m"* ]] || false
+  [[ "$output" == *$'\033[38;5;203m'"cache 4m"* ]] || false
 }
 
 @test "cache: under a minute floors to <1m instead of seconds" {
   now=$(date +%s)
   run run_cache true $((now + 30))
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\033[91m'"cache <1m"* ]] || false
+  [[ "$output" == *$'\033[38;5;203m'"cache <1m"* ]] || false
   [[ "$(plain)" != *"30s"* ]] || false
 }
 

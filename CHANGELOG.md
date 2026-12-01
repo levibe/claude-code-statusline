@@ -6,6 +6,11 @@
 
 - Show `✔ statusline <version>` for 10 minutes after the binary updates or is installed; `CLAUDE_STATUSLINE_HIDE=update` hides it
 
+### Changed
+
+- Show the prompt cache countdown from 15 minutes left, turning orange under 10 minutes and red under 5
+- Use fixed 256-color codes for every color, so the statusline looks the same in any terminal theme; tuned for dark backgrounds
+
 ## 1.9.2
 
 ### Changed

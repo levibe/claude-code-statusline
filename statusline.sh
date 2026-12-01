@@ -24,16 +24,16 @@ fmt_countdown() {
 }
 
 usage_color() {
-  if [ "$1" -ge 90 ] 2>/dev/null; then printf '%s' '\033[91m'
+  if [ "$1" -ge 90 ] 2>/dev/null; then printf '%s' '\033[38;5;203m'
   elif [ "$1" -ge 75 ] 2>/dev/null; then printf '%s' '\033[38;5;208m'
-  elif [ "$1" -ge 50 ] 2>/dev/null; then printf '%s' '\033[93m'
+  elif [ "$1" -ge 50 ] 2>/dev/null; then printf '%s' '\033[38;5;220m'
   else printf '%s' '\033[38;5;247m'
   fi
 }
 
 usage_value_color() {
   if [ "$1" -ge 50 ] 2>/dev/null; then usage_color "$1"
-  else printf '%s' '\033[97m'
+  else printf '%s' '\033[38;5;255m'
   fi
 }
 
@@ -361,15 +361,15 @@ done
 
 # Context color gradient, relative to the rescaled `used` value (100% = autocompact point).
 if [ "$used" -ge 90 ]; then
-  ctx_color="\033[91m"          # red: compaction imminent or past
+  ctx_color="\033[38;5;203m" # red: compaction imminent or past
 elif [ "$used" -ge 75 ]; then
-  ctx_color="\033[38;5;208m"    # orange
+  ctx_color="\033[38;5;208m" # orange
 elif [ "$used" -ge 50 ]; then
-  ctx_color="\033[93m"          # yellow
+  ctx_color="\033[38;5;220m" # yellow
 elif [ "$used" -ge 35 ]; then
-  ctx_color="\033[38;5;148m"    # yellow-green
+  ctx_color="\033[38;5;148m" # yellow-green
 else
-  ctx_color="\033[38;5;247m"    # dim
+  ctx_color="\033[38;5;247m" # dim
 fi
 
 dim="\033[38;5;247m"
@@ -384,7 +384,7 @@ worktree_name=""          # worktree folder name, only when it differs from the 
 worktree_display=""       # worktree name as rendered beside the branch (may be truncated)
 branch_display=""         # branch as rendered beside the worktree name (may be truncated)
 branch_glyph="⌥"          # main checkout
-branch_color="\033[36m"   # cyan
+branch_color="\033[38;5;116m" # cyan
 if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
   branch=$(git --no-optional-locks -C "$cwd" rev-parse --abbrev-ref HEAD 2>/dev/null)
   # Detached HEAD: show short SHA instead of literal "HEAD"
@@ -492,13 +492,13 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
       if [ "$added" -gt 0 ] || [ "$removed" -gt 0 ]; then
         diff_stat=""
         if [ "$untracked_capped" -eq 1 ]; then
-          diff_stat="${diff_stat}\033[93m⚠ +${added}${reset}"
+          diff_stat="${diff_stat}\033[38;5;220m⚠ +${added}${reset}"
         elif [ "$added" -gt 0 ]; then
-          diff_stat="${diff_stat}\033[92m+${added}${reset}"
+          diff_stat="${diff_stat}\033[38;5;114m+${added}${reset}"
         fi
         if [ "$removed" -gt 0 ]; then
           [ "$added" -gt 0 ] && diff_stat="${diff_stat} "
-          diff_stat="${diff_stat}\033[91m-${removed}${reset}"
+          diff_stat="${diff_stat}\033[38;5;203m-${removed}${reset}"
         fi
       fi
     fi
@@ -576,11 +576,11 @@ if ! hidden cache && [ -n "$cache_expires" ]; then
     cache_seg="\033[38;5;63mcache cold"          # blue
   elif [ "$cache_left" -le "$CACHE_SHOW_S" ]; then
     if [ "$cache_left" -lt 300 ]; then
-      cache_color="\033[91m"                       # red: under 5m
+      cache_color="\033[38;5;203m"  # red: under 5m
     elif [ "$cache_left" -lt 600 ]; then
-      cache_color="\033[38;5;208m"                 # orange: under 10m
+      cache_color="\033[38;5;208m"  # orange: under 10m
     else
-      cache_color="\033[93m"                       # yellow: 10m to 15m
+      cache_color="\033[38;5;220m"  # yellow: 10m to 15m
     fi
     if [ "$cache_left" -lt 60 ]; then
       cache_countdown="<1m"    # a refresh tick can't support second precision
@@ -637,11 +637,11 @@ if [ "$tpm" -gt 0 ]; then
   elif [ "$tpm" -ge 20000 ]; then
     bolt="\033[38;5;57mϟ${dim}"   # deep violet
   elif [ "$tpm" -ge 10000 ]; then
-    bolt="\033[91mϟ${dim}"        # red
+    bolt="\033[38;5;203mϟ${dim}"  # red
   elif [ "$tpm" -ge 5000 ]; then
-    bolt="\033[38;5;209mϟ${dim}"  # orange
+    bolt="\033[38;5;208mϟ${dim}"  # orange
   elif [ "$tpm" -ge 1000 ]; then
-    bolt="\033[93mϟ${dim}"        # yellow
+    bolt="\033[38;5;220mϟ${dim}"  # yellow
   else
     bolt="ϟ"
   fi

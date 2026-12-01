@@ -80,8 +80,8 @@ load 'helpers'
 
 @test "color: yellow at 50%" {
   run run_sl "Opus 4.6" 50
-  # \033[93m = yellow
-  [[ "$output" == *$'\033[93m'"██"* ]] || false
+  # \033[38;5;220m = yellow
+  [[ "$output" == *$'\033[38;5;220m'"██"* ]] || false
 }
 
 @test "color: orange at 75%" {
@@ -92,6 +92,6 @@ load 'helpers'
 
 @test "color: red at 90%" {
   run run_sl "Opus 4.6" 90
-  # \033[91m = red
-  [[ "$output" == *$'\033[91m'"████"* ]] || false
+  # \033[38;5;203m = red
+  [[ "$output" == *$'\033[38;5;203m'"████"* ]] || false
 }

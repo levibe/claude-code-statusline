@@ -75,10 +75,10 @@ curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/cl
 
 Claude Code picks up the change on its own; restart it if the statusline doesn't appear. `refreshInterval` redraws the statusline every 30 seconds while you're idle, so the prompt cache countdown keeps ticking.
 
-To check it works, run your command with a sample payload (swap in your command if it's not the default). This should print `✦ Opus 4.6  ░░░░░ 0%`:
+To check it works, run your command with a sample payload (swap in your command if it's not the default). This should print `✦ Fable 5.2  ░░░░░ 0%`:
 
 ```bash
-echo '{"model":{"display_name":"Opus 4.6"}}' | ~/.claude/statusline
+echo '{"model":{"display_name":"Fable 5.2"}}' | ~/.claude/statusline
 ```
 
 

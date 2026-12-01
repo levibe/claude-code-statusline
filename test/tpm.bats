@@ -226,28 +226,28 @@ load 'helpers'
   add_message 10 0 0 1000 500
   run run_tpm
   # Should NOT have any color code immediately before the bolt
-  [[ "$output" != *$'\033[93m'"ϟ"* ]] || false
-  [[ "$output" != *$'\033[38;5;209m'"ϟ"* ]] || false
-  [[ "$output" != *$'\033[91m'"ϟ"* ]] || false
+  [[ "$output" != *$'\033[38;5;220m'"ϟ"* ]] || false
+  [[ "$output" != *$'\033[38;5;208m'"ϟ"* ]] || false
+  [[ "$output" != *$'\033[38;5;203m'"ϟ"* ]] || false
   [[ "$output" != *$'\033[38;5;57m'"ϟ"* ]] || false
 }
 
 @test "bolt: yellow at 1000 tpm" {
   add_message 10 0 0 1000 1000
   run run_tpm
-  [[ "$output" == *$'\033[93m'"ϟ"* ]] || false
+  [[ "$output" == *$'\033[38;5;220m'"ϟ"* ]] || false
 }
 
 @test "bolt: orange at 5000 tpm" {
   add_message 10 0 0 1000 5000
   run run_tpm
-  [[ "$output" == *$'\033[38;5;209m'"ϟ"* ]] || false
+  [[ "$output" == *$'\033[38;5;208m'"ϟ"* ]] || false
 }
 
 @test "bolt: red at 10000 tpm" {
   add_message 10 0 0 1000 10000
   run run_tpm
-  [[ "$output" == *$'\033[91m'"ϟ"* ]] || false
+  [[ "$output" == *$'\033[38;5;203m'"ϟ"* ]] || false
 }
 
 @test "bolt: violet at 20000 tpm" {
