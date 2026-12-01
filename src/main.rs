@@ -1,4 +1,4 @@
-//! A minimal, configurable Claude Code statusline.
+//! A fast, beautiful, minimal Claude Code statusline.
 //!
 //! Reads Claude Code's statusline payload on stdin and prints up to two lines:
 //!   ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm

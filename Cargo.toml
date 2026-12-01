@@ -5,7 +5,7 @@ name = "claude-code-statusline"
 version = "1.9.1"
 edition = "2024"
 rust-version = "1.89"
-description = "A minimal, configurable Claude Code statusline"
+description = "Fast, beautiful, minimal Claude Code statusline"
 license = "MIT"
 repository = "https://github.com/levibe/claude-code-statusline"
 
