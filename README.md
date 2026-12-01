@@ -2,10 +2,11 @@
 
 [![Release](https://img.shields.io/github/v/release/levibe/claude-code-statusline)](https://github.com/levibe/claude-code-statusline/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Rust binary](https://img.shields.io/badge/Binary-Rust-orange.svg)](src)
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
 ![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)
 
-A minimal, configurable Claude Code statusline showing branch, diff, model, context, throughput, rate limit usage, and prompt cache state.
+A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, context, throughput, rate limit usage, and prompt cache state, each of which you can turn off.
 
 <img width="685" alt="A calm session: branch, diff, model, context, throughput" src="screenshots/default.png" />
 
@@ -13,6 +14,7 @@ A minimal, configurable Claude Code statusline showing branch, diff, model, cont
 
 - **Essential**: relevant indicators shown without extra labels, dividers, or empty states
 - **Quiet**: supporting the main action, not competing with it
+- **Fast**: the native binary redraws in milliseconds, even deep into a long session
 - **Terminal-first**: plain text symbols, no emojis
 
 
@@ -40,7 +42,7 @@ Indicators without data are hidden rather than shown empty, and any indicator ca
 
 It comes two ways, with the same output and settings:
 
-- **Binary** (recommended): fast, needs no `jq`, and keeps itself up to date. For macOS and Linux, on ARM or Intel/AMD.
+- **Binary** (recommended): fast, needs no `jq`, and keeps itself up to date. With a 10 MB transcript, it redraws in about 30 ms, against 200 ms for the script. For macOS and Linux, on ARM or Intel/AMD.
 - **Shell script**: one POSIX script you can read and change. Needs `jq`. Use it on other systems, or if you'd rather not run a binary.
 
 **1. Download one.**
@@ -126,11 +128,15 @@ Unknown names are ignored. A hidden indicator also skips the work behind it, so 
 
 ## Requirements
 
+To run it:
+
 - `git`: branch and diff information
 - [`jq`](https://jqlang.github.io/jq/): JSON parsing, for the shell script only
 - Claude Code 2.1.251 or later for the prompt cache countdown
 
-`brew install jq git` or `apt install jq git`
+`brew install git` or `apt install git`, plus `jq` for the script.
+
+To work on it, you also need the tools in [Development](#development).
 
 
 ## Notes
@@ -152,10 +158,14 @@ Unknown names are ignored. A hidden indicator also skips the work behind it, so 
 
 ## Development
 
+To work on it:
+
+- [bats-core](https://bats-core.readthedocs.io/en/stable/installation.html) and `jq` for the test suite: `brew install bats-core jq` or `apt install bats jq`. The tests build their payloads with `jq`, so it's needed even when testing the binary
+- Rust 1.89 or later to build the binary
+
 Run the test suite against the shell script, and against the binary:
 
 ```bash
-brew install bats-core  # https://bats-core.readthedocs.io/en/stable/installation.html
 bats test/
 cargo build --release && STATUSLINE_BIN=target/release/claude-code-statusline bats test/
 cargo test
