@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.11.0
 
 ### Added
 
@@ -8,7 +8,7 @@
 
 ### Fixed
 
-- The binary truncates names by terminal width, so CJK text and emoji take their real width and a cut never splits an accent or emoji sequence; `statusline.sh` still counts characters
+- Truncate names by terminal width in the binary, keeping CJK text, emoji, and accented letters whole; `statusline.sh` still counts characters
 
 ## 1.10.1
 
