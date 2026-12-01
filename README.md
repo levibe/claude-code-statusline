@@ -22,7 +22,7 @@ A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, c
 
 | Indicator | Description | Thresholds |
 |---|---|---|
-| **Session name** | Opt-in, see [Configuration](#configuration). Claude Code's name for the session (`extension-69`, or what you set with `/rename`), to tell parallel terminals apart. Read from the session registry in `${CLAUDE_CONFIG_DIR:-~/.claude}/sessions`, so a rename shows up on the next statusline refresh. Middle-truncated past 19 characters |  |
+| **Session name** | Claude Code's name for the session (`extension-69`, or your `/rename`), the one other sessions message it by. Off unless turned on, see [Configuration](#configuration) |  |
 | **Branch** | Current git branch |  |
 | **Diff** | Uncommitted additions and deletions |  |
 | **Model** | Active Claude model |  |
