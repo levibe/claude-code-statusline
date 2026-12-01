@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Show the session cost (`$1.24`) at the end of line 1, opt-in with `CLAUDE_STATUSLINE_SHOW=cost`
+
 ## 1.11.0
 
 ### Added
