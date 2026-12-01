@@ -22,7 +22,7 @@ A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, c
 
 | Indicator | Description | Thresholds |
 |---|---|---|
-| **Session name** | Claude Code's name for the session (`extension-69`, or your `/rename`). Off by default, see [Configuration](#configuration) |  |
+| **Session name** | Claude Code session name ([opt-in](#configuration)) |  |
 | **Branch** | Current git branch |  |
 | **Diff** | Uncommitted additions and deletions |  |
 | **Model** | Active Claude model |  |
