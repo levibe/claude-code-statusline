@@ -163,3 +163,10 @@ load 'helpers'
   CLAUDE_STATUSLINE_SHOW=session run run_sl
   [ "$(plain)" = "$(printf '⌂ dev-\342\200\215x  ✦ Opus 4.6  █░░░░ 25%%')" ]
 }
+
+@test "name: a hidden .json file is ignored, as the script's glob skips it" {
+  make_registry "$TEST_SID" extension-69 1 100
+  printf '{"sessionId":"%s","name":"hidden","updatedAt":200}' "$TEST_SID" > "$CLAUDE_CONFIG_DIR/sessions/.2.json"
+  CLAUDE_STATUSLINE_SHOW=session run run_sl
+  [ "$(plain)" = "⌂ extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
+}

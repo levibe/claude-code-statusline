@@ -180,7 +180,11 @@ pub fn name(session_id: &str) -> Option<String> {
     paths.sort();
     let mut newest: Option<(f64, Value)> = None;
     for path in paths {
-        if path.extension() != Some(OsStr::new("json")) {
+        // *.json as the script's glob matches it: no dotfiles
+        let hidden = path
+            .file_name()
+            .is_some_and(|n| n.as_encoded_bytes().starts_with(b"."));
+        if hidden || path.extension() != Some(OsStr::new("json")) {
             continue;
         }
         // Only records that mention the id are parsed. Lossy, as jq reads a
