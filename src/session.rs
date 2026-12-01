@@ -156,8 +156,10 @@ impl UsageState {
 /// The statusline payload only carries a name the user set or the AI
 /// generated, not the default one peer messaging uses, and /rename changes
 /// it, so it's read on every run. A crashed pid's leftover record can share
-/// the id with a resumed one, so the newest updatedAt wins. Control
-/// characters are dropped so a name can't move the cursor or recolor the line.
+/// the id with a resumed one, so the newest numeric updatedAt wins, and on a
+/// tie the last file in name order (as statusline.sh's glob and jq do).
+/// Control, zero-width, and bidi characters are dropped so a name can't move
+/// the cursor, recolor the line, or reverse what follows.
 pub fn name(safe_id: &str) -> Option<String> {
     if safe_id.is_empty() {
         return None;
@@ -166,9 +168,14 @@ pub fn name(safe_id: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .or_else(|| env::var_os("HOME").map(|h| Path::new(&h).join(".claude")))?;
+    let mut paths: Vec<PathBuf> = fs::read_dir(config.join("sessions"))
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    paths.sort();
     let mut newest: Option<(f64, Value)> = None;
-    for entry in fs::read_dir(config.join("sessions")).ok()?.flatten() {
-        let path = entry.path();
+    for path in paths {
         if path.extension() != Some(OsStr::new("json")) {
             continue;
         }
@@ -189,7 +196,7 @@ pub fn name(safe_id: &str) -> Option<String> {
             .get("updatedAt")
             .and_then(Value::as_f64)
             .unwrap_or(f64::NEG_INFINITY);
-        if newest.as_ref().is_none_or(|(t, _)| updated > *t) {
+        if newest.as_ref().is_none_or(|(t, _)| updated >= *t) {
             newest = Some((updated, record));
         }
     }
@@ -198,7 +205,12 @@ pub fn name(safe_id: &str) -> Option<String> {
         .get("name")?
         .as_str()?
         .chars()
-        .filter(|c| !c.is_control())
+        .filter(|&c| !c.is_control() && !is_invisible_format(c))
         .collect();
     (!name.is_empty()).then_some(name)
+}
+
+/// Zero-width and bidi formatting characters, which `is_control` lets through.
+fn is_invisible_format(c: char) -> bool {
+    matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
