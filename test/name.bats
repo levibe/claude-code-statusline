@@ -157,3 +157,9 @@ load 'helpers'
   CLAUDE_STATUSLINE_SHOW=session CLAUDE_STATUSLINE_HIDE=session run run_sl
   [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%" ]
 }
+
+@test "name: the zero-width joiner in an emoji sequence is kept" {
+  make_registry "$TEST_SID" "$(printf 'dev-\342\200\215x')"
+  CLAUDE_STATUSLINE_SHOW=session run run_sl
+  [ "$(plain)" = "$(printf '⌂ dev-\342\200\215x  ✦ Opus 4.6  █░░░░ 25%%')" ]
+}

@@ -606,12 +606,13 @@ fi
 # record can share the id with a resumed one, so the newest numeric updatedAt
 # wins, and on a tie the last file in byte order (as the binary does).
 # Control, zero-width, and bidi characters are dropped so a name can't move
-# the cursor, recolor the line, or reverse what follows.
+# the cursor, recolor the line, or reverse what follows; the zero-width joiner
+# stays, since emoji sequences need it.
 session_name=""
-if shown session && ! hidden session && [ -n "$safe_id" ]; then
-  session_name=$(grep -l -F -- "$safe_id" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/sessions/*.json 2>/dev/null |
+if shown session && ! hidden session && [ -n "$session_id" ] && [ -n "${CLAUDE_CONFIG_DIR:-$HOME}" ]; then
+  session_name=$(grep -l -F -- "$session_id" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/sessions/*.json 2>/dev/null |
     LC_ALL=C sort | while IFS= read -r f; do { tr -d '\n' < "$f"; } 2>/dev/null; echo; done |
-    jq -Rrn --arg id "$safe_id" '[inputs | fromjson? | objects | select(.sessionId == $id)] | max_by(.updatedAt | numbers // null) | .name | strings | gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | select(test("\\S"))' 2>/dev/null)
+    jq -Rrn --arg id "$session_id" '[inputs | fromjson? | objects | select(.sessionId == $id)] | max_by(.updatedAt | numbers // null) | .name | strings | gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | select(test("\\S"))' 2>/dev/null)
   session_name=$(middle_truncate "$session_name")
 fi
 

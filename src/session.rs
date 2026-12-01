@@ -160,8 +160,8 @@ impl UsageState {
 /// tie the last file in byte order (as statusline.sh sorts them).
 /// Control, zero-width, and bidi characters are dropped so a name can't move
 /// the cursor, recolor the line, or reverse what follows.
-pub fn name(safe_id: &str) -> Option<String> {
-    if safe_id.is_empty() {
+pub fn name(session_id: &str) -> Option<String> {
+    if session_id.is_empty() {
         return None;
     }
     let config = env::var_os("CLAUDE_CONFIG_DIR")
@@ -189,13 +189,13 @@ pub fn name(safe_id: &str) -> Option<String> {
             continue;
         };
         let text = String::from_utf8_lossy(&bytes);
-        if !text.contains(safe_id) {
+        if !text.contains(session_id) {
             continue;
         }
         let Ok(record) = serde_json::from_str::<Value>(&text) else {
             continue;
         };
-        if record.get("sessionId").and_then(Value::as_str) != Some(safe_id) {
+        if record.get("sessionId").and_then(Value::as_str) != Some(session_id) {
             continue;
         }
         let updated = record
@@ -217,7 +217,7 @@ pub fn name(safe_id: &str) -> Option<String> {
 }
 
 /// Zero-width, bidi, and line-separator characters, which `is_control` lets
-/// through.
+/// through. The zero-width joiner (U+200D) stays: emoji sequences need it.
 /// statusline.sh drops the same set.
 fn is_invisible_format(c: char) -> bool {
     matches!(
@@ -225,7 +225,10 @@ fn is_invisible_format(c: char) -> bool {
         '\u{00AD}'
             | '\u{061C}'
             | '\u{180E}'
-            | '\u{200B}'..='\u{200F}'
+            | '\u{200B}'
+            | '\u{200C}'
+            | '\u{200E}'
+            | '\u{200F}'
             | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{2064}'
             | '\u{2066}'..='\u{2069}'

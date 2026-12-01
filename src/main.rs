@@ -145,7 +145,7 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
     let mut line1 = Vec::new();
     if show.has("session")
         && !hide.has("session")
-        && let Some(name) = session::name(&sid)
+        && let Some(name) = session::name(&p.session_id)
     {
         line1.push(render::session_name(&name));
     }
