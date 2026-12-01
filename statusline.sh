@@ -1,5 +1,5 @@
 #!/bin/sh
-# Line 1: (# name, opt-in)  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
+# Line 1: ⌂ name (opt-in)  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
 # Line 2: 5h N% XhYm  7d N% XdYh  cache Nm   (rate limits shown when on pace / ≥75%; cache when ≤15m left or cold)
 
 TPM_WINDOW_MS=300000     # 5 minutes
@@ -600,12 +600,15 @@ fi
 # Session name, e.g. "extension-69". Claude Code's statusline JSON only carries
 # a name the user set or the AI generated, not the default one that peer
 # messaging uses, so read it from the session registry. It can change on
-# /rename, so look it up on every run. grep narrows to the records whose
-# sessionId matches before jq parses anything; a crashed pid's leftover record
-# can share the id with a resumed one, so the newest updatedAt wins.
+# /rename, so look it up on every run. Each registry file is one line; grep
+# keeps those that mention the id, so a malformed record elsewhere can't break
+# jq, and jq matches sessionId exactly. A crashed pid's leftover record can
+# share the id with a resumed one, so the newest updatedAt wins. Control
+# characters are dropped so a name can't move the cursor or recolor the line.
 session_name=""
 if shown session && [ -n "$safe_id" ]; then
-  session_name=$(grep -h "\"sessionId\":\"$safe_id\"" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/sessions/*.json 2>/dev/null | jq -rn '[inputs] | max_by(.updatedAt) | .name // empty' 2>/dev/null)
+  session_name=$(grep -h -F -- "$safe_id" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/sessions/*.json 2>/dev/null |
+    jq -rn --arg id "$safe_id" '[inputs | objects | select(.sessionId == $id)] | max_by(.updatedAt) | .name | strings | gsub("[[:cntrl:]]"; "")' 2>/dev/null)
   session_name=$(middle_truncate "$session_name")
 fi
 
@@ -619,7 +622,7 @@ emit() {
 }
 
 if [ -n "$session_name" ]; then
-  emit "${dim}# %s${reset}" "$session_name"
+  emit "${dim}⌂ %s${reset}" "$session_name"
 fi
 if ! hidden branch && [ -n "$branch" ]; then
   if [ -n "$worktree_name" ]; then
