@@ -4,7 +4,7 @@
 //!   ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
 //!   5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 //! Rate limits show on first use, when on pace, or at 75%+; the cache
-//! countdown in its last 15 minutes and once cold; the binary's version for 10
+//! countdown in its last 15 minutes and once cold; the binary's version for 15
 //! minutes after it's installed or updates itself. Indicators without data are hidden.
 
 mod git;
