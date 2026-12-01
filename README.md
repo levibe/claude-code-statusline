@@ -155,7 +155,7 @@ Unknown names are ignored. A hidden indicator also skips the work behind it, so 
 Run the test suite against the shell script, and against the binary:
 
 ```bash
-brew install bats-core  # https://bats-core.readthedocs.io/en/stable/installation.html
+brew install bats-core jq  # https://bats-core.readthedocs.io/en/stable/installation.html; the suite needs jq for either build
 bats test/
 cargo build --release && STATUSLINE_BIN=target/release/claude-code-statusline bats test/
 cargo test
