@@ -3,6 +3,9 @@
 //! Line 1: ⌂ name  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
 //! Line 2: 5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
+
 use crate::git::{Branch, Diff};
 
 const RESET: &str = "\x1b[0m";
@@ -19,16 +22,41 @@ pub const SEP: &str = "  ";
 /// Show the prompt cache countdown at or below this many seconds left.
 const CACHE_SHOW_S: i64 = 900;
 
-/// Past 19 characters, keep 9 per side around an ellipsis, so a full ticket
-/// id (PRO-14555) survives the cut and so does a collision suffix.
+/// Past 19 terminal columns, keep up to 9 columns per side around an
+/// ellipsis, so a full ticket id (PRO-14555) survives the cut and so does a
+/// collision suffix. Columns, not characters: CJK and most emoji take two. The
+/// cut falls between grapheme clusters, so an accent stays on its letter and
+/// an emoji sequence stays whole.
 pub fn middle_truncate(s: &str) -> String {
-    let chars: Vec<char> = s.chars().collect();
-    if chars.len() < 20 {
+    const MAX: usize = 19;
+    const SIDE: usize = 9;
+    if s.width() <= MAX {
         return s.to_owned();
     }
-    let head: String = chars[..9].iter().collect();
-    let tail: String = chars[chars.len() - 9..].iter().collect();
-    format!("{head}…{tail}")
+    let graphemes: Vec<&str> = s.graphemes(true).collect();
+    let mut head = 0;
+    let mut used = 0;
+    for g in &graphemes {
+        used += g.width();
+        if used > SIDE {
+            break;
+        }
+        head += 1;
+    }
+    let mut tail = graphemes.len();
+    used = 0;
+    for g in graphemes[head..].iter().rev() {
+        used += g.width();
+        if used > SIDE {
+            break;
+        }
+        tail -= 1;
+    }
+    format!(
+        "{}…{}",
+        graphemes[..head].concat(),
+        graphemes[tail..].concat()
+    )
 }
 
 /// The session's name, dim, so it labels the terminal without competing with
@@ -213,6 +241,29 @@ mod tests {
             "PRO-14555…long-name"
         );
         assert_eq!(middle_truncate("ééééééééééééééééééééé").chars().count(), 19);
+    }
+
+    #[test]
+    fn truncation_counts_columns() {
+        // 11 CJK characters are 22 columns: 4 per side (8 columns) fit
+        assert_eq!(middle_truncate("日本語のブランチ名です"), "日本語の…チ名です");
+        assert_eq!(middle_truncate("日本語のブランチ名"), "日本語のブランチ名");
+        // Mixed: ASCII head, wide tail
+        assert_eq!(middle_truncate("feature-日本語の説明"), "feature-…語の説明");
+    }
+
+    #[test]
+    fn truncation_keeps_graphemes_whole() {
+        // e + combining acute is one column; the cut never splits the pair
+        let accented = "e\u{301}".repeat(25);
+        let out = middle_truncate(&accented);
+        assert_eq!(
+            out,
+            format!("{}…{}", "e\u{301}".repeat(9), "e\u{301}".repeat(9))
+        );
+        // A ZWJ emoji sequence stays whole on either side of the cut
+        let out = middle_truncate("ab👩\u{200D}💻cdefghijklmnopqrstuvwxyz");
+        assert!(out.starts_with("ab👩\u{200D}💻"), "{out}");
     }
 
     #[test]

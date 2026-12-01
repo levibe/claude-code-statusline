@@ -6,6 +6,10 @@
 
 - Show the session name (`⌂ extension-69`, or the `/rename` name) at the start of line 1, opt-in with `CLAUDE_STATUSLINE_SHOW=session`
 
+### Fixed
+
+- The binary truncates names by terminal width, so CJK text and emoji no longer overrun and a cut never splits a character; `statusline.sh` still counts characters
+
 ## 1.10.1
 
 ### Changed
