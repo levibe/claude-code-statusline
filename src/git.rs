@@ -51,6 +51,9 @@ pub struct Branch {
     /// (worktree folder, branch), both middle-truncated, when the folder name
     /// says something the branch doesn't.
     pub pair: Option<(String, String)>,
+    /// The linked worktree's folder name, whole, so `dir` can skip repeating
+    /// what the branch already identifies.
+    pub folder: Option<String>,
 }
 
 /// The current branch, a short SHA on detached HEAD, or the symbolic ref in a
@@ -97,6 +100,7 @@ fn name(cwd: &str) -> Option<Branch> {
         name,
         worktree: false,
         pair: None,
+        folder: None,
     })
 }
 
@@ -124,6 +128,7 @@ fn with_worktree(mut branch: Branch, paths: Option<&str>) -> Branch {
     if !folder.is_empty() && !folder_matches_branch(folder, &branch.name, common_dir) {
         branch.pair = Some((middle_truncate(folder), middle_truncate(&branch.name)));
     }
+    branch.folder = (!folder.is_empty()).then(|| folder.to_owned());
     branch
 }
 

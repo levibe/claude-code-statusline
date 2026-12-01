@@ -1,7 +1,7 @@
 //! A fast, beautiful, minimal Claude Code statusline.
 //!
 //! Reads Claude Code's statusline payload on stdin and prints up to two lines:
-//!   ⌂ name  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
+//!   ⌂ name  ▸ dir  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
 //!   5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 //! Rate limits show on first use, when on pace, or at 75%+; the cache
 //! countdown in its last 15 minutes and once cold; the binary's version for 15
@@ -85,7 +85,7 @@ fn main() -> ExitCode {
 
 /// Indicator names from an environment variable: CLAUDE_STATUSLINE_HIDE
 /// (branch, diff, model, context, tpm, limits, cache) or the opt-in
-/// CLAUDE_STATUSLINE_SHOW (session). A comma-separated list; spaces are
+/// CLAUDE_STATUSLINE_SHOW (session, dir). A comma-separated list; spaces are
 /// tolerated and unknown names ignored. A hidden indicator also skips the work
 /// behind it.
 struct Names(String);
@@ -141,13 +141,28 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
         env::var("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE").ok().as_deref(),
     );
 
-    // ─── Line 1: name, branch, diff, model, context, tpm ───
+    // ─── Line 1: name, dir, branch, diff, model, context, tpm ───
     let mut line1 = Vec::new();
     if show.has("session")
         && !hide.has("session")
         && let Some(name) = session::name(&p.session_id)
     {
         line1.push(render::session_name(&name));
+    }
+    // The project's folder, unless the branch already shows it as a worktree
+    if show.has("dir")
+        && !hide.has("dir")
+        && let Some(name) = input::folder(
+            if p.project_dir.is_empty() {
+                &p.cwd
+            } else {
+                &p.project_dir
+            },
+            &env::var("HOME").unwrap_or_default(),
+        )
+        && !(!hide.has("branch") && branch.as_ref().and_then(|b| b.folder.as_ref()) == Some(&name))
+    {
+        line1.push(render::dir(&name));
     }
     if let Some(b) = &branch {
         if !hide.has("branch") {
