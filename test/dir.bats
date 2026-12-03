@@ -49,14 +49,23 @@ run_dir() {
   [ "$(plain)" = "⌂ extension-69  $(basename "$TEST_GIT_REPO")/  ⌥ main  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
-@test "dir: shown in a worktree, even where the branch names the same folder" {
+@test "dir: in a worktree, the main checkout's folder, as the branch names the worktree" {
   make_git_repo
   make_worktree review-pass -b fix/tpm
   CLAUDE_STATUSLINE_SHOW=dir run run_dir "$TEST_WORKTREE"
-  [ "$(plain)" = "review-pass/  ⧉ review-pass fix/tpm  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "$(basename "$TEST_GIT_REPO")/  ⧉ review-pass fix/tpm  ✦ Opus 4.6  █░░░░ 25%" ]
+  # From a subfolder too
   make_worktree_at "$TEST_GIT_REPO/.worktrees/fix-tpm2" -b fix/tpm2
-  CLAUDE_STATUSLINE_SHOW=dir run run_dir "$TEST_WORKTREE"
-  [ "$(plain)" = "fix-tpm2/  ⧉ fix/tpm2  ✦ Opus 4.6  █░░░░ 25%" ]
+  mkdir -p "$TEST_WORKTREE/src"
+  CLAUDE_STATUSLINE_SHOW=dir run run_dir "$TEST_WORKTREE/src"
+  [ "$(plain)" = "$(basename "$TEST_GIT_REPO")/  ⧉ fix/tpm2  ✦ Opus 4.6  █░░░░ 25%" ]
+}
+
+@test "dir: in a worktree with the branch hidden, the worktree's folder" {
+  make_git_repo
+  make_worktree review-pass -b fix/tpm
+  CLAUDE_STATUSLINE_SHOW=dir CLAUDE_STATUSLINE_HIDE=branch run run_dir "$TEST_WORKTREE"
+  [ "$(plain)" = "review-pass/  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "dir: the project, not a worktree Claude moved into" {

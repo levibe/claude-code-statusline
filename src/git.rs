@@ -51,6 +51,9 @@ pub struct Branch {
     /// (worktree folder, branch), both middle-truncated, when the folder name
     /// says something the branch doesn't.
     pub pair: Option<(String, String)>,
+    /// In a linked worktree, the main checkout's folder name, which `dir`
+    /// shows in place of the worktree's: that one the branch already names.
+    pub project: Option<String>,
 }
 
 /// The current branch, a short SHA on detached HEAD, or the symbolic ref in a
@@ -97,6 +100,7 @@ fn name(cwd: &str) -> Option<Branch> {
         name,
         worktree: false,
         pair: None,
+        project: None,
     })
 }
 
@@ -124,6 +128,7 @@ fn with_worktree(mut branch: Branch, paths: Option<&str>) -> Branch {
     if !folder.is_empty() && !folder_matches_branch(folder, &branch.name, common_dir) {
         branch.pair = Some((middle_truncate(folder), middle_truncate(&branch.name)));
     }
+    branch.project = Some(repo_name(common_dir).to_owned()).filter(|r| !r.is_empty());
     branch
 }
 
@@ -136,12 +141,17 @@ fn with_worktree(mut branch: Branch, paths: Option<&str>) -> Branch {
 /// two worktrees on the same branch apart.
 fn folder_matches_branch(folder: &str, branch: &str, common_dir: &str) -> bool {
     let flat = branch.replace('/', "-");
-    let repo = common_dir.strip_suffix("/.git").unwrap_or(common_dir);
-    let repo = repo.rsplit('/').next().unwrap_or(repo);
-    let repo = repo.strip_suffix(".git").unwrap_or(repo);
     folder == flat
         || folder == branch.strip_prefix("worktree-").unwrap_or(branch)
-        || folder == format!("{repo}-{flat}")
+        || folder == format!("{}-{flat}", repo_name(common_dir))
+}
+
+/// The main checkout's folder name, from the common dir it owns: `app` for
+/// /work/app/.git, or for a bare /work/app.git.
+fn repo_name(common_dir: &str) -> &str {
+    let repo = common_dir.strip_suffix("/.git").unwrap_or(common_dir);
+    let repo = repo.rsplit('/').next().unwrap_or(repo);
+    repo.strip_suffix(".git").unwrap_or(repo)
 }
 
 pub struct Diff {
@@ -252,6 +262,12 @@ mod tests {
         );
         assert_eq!(parse_shortstat(" 1 file changed, 1 deletion(-)"), (0, 1));
         assert_eq!(parse_shortstat(""), (0, 0));
+    }
+
+    #[test]
+    fn repo_names() {
+        assert_eq!(repo_name("/work/app/.git"), "app");
+        assert_eq!(repo_name("/work/app.git"), "app");
     }
 
     #[test]

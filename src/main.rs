@@ -149,17 +149,21 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
     {
         line1.push(render::session_name(&name));
     }
-    // The project's folder, where Claude Code started
+    // The project's folder: where Claude Code started, or in a linked
+    // worktree the main checkout, since the branch already names the worktree
     if show.has("dir")
         && !hide.has("dir")
-        && let Some(name) = input::folder(
-            if p.project_dir.is_empty() {
-                &p.cwd
-            } else {
-                &p.project_dir
-            },
-            &env::var("HOME").unwrap_or_default(),
-        )
+        && let Some(name) = match branch.as_ref().and_then(|b| b.project.as_deref()) {
+            Some(project) => input::printable(project),
+            None => input::folder(
+                if p.project_dir.is_empty() {
+                    &p.cwd
+                } else {
+                    &p.project_dir
+                },
+                &env::var("HOME").unwrap_or_default(),
+            ),
+        }
     {
         line1.push(render::dir(&name));
     }

@@ -390,6 +390,7 @@ sep="  "
 branch=""
 diff_stat=""
 worktree_name=""          # worktree folder name, only when it differs from the branch
+worktree_project=""       # in a worktree, the main checkout's folder name, for dir
 worktree_display=""       # worktree name as rendered beside the branch (may be truncated)
 branch_display=""         # branch as rendered beside the worktree name (may be truncated)
 branch_glyph="⌥"          # main checkout
@@ -438,6 +439,7 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
         repo_name=${gcd%/.git}
         repo_name=${repo_name##*/}
         repo_name=${repo_name%.git}
+        worktree_project=$repo_name
         case "$worktree_name" in
           "$norm_branch" | "${branch#worktree-}" | "${repo_name}-${norm_branch}")
             worktree_name="" ;;
@@ -619,10 +621,16 @@ if shown session && ! hidden session && [ -n "$session_id" ] && [ -n "${CLAUDE_C
   session_name=$(middle_truncate "$session_name")
 fi
 
-# The project's folder name (extracted with the payload above, with the same
-# characters dropped as the session name)
-if shown dir && ! hidden dir && [ -n "$dir_name" ]; then
-  dir_name=$(middle_truncate "$dir_name")
+# The project's folder name: where Claude Code started (extracted with the
+# payload above), or in a linked worktree the main checkout, since the branch
+# already names the worktree. Either drops the characters the session name does.
+if shown dir && ! hidden dir; then
+  if [ -n "$worktree_project" ]; then
+    dir_name=$(printf '%s' "$worktree_project" | jq -Rrs 'gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | select(test("\\S"))' 2>/dev/null)
+  fi
+  if [ -n "$dir_name" ]; then
+    dir_name=$(middle_truncate "$dir_name")
+  fi
 else
   dir_name=""
 fi
