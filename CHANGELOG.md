@@ -4,7 +4,7 @@
 
 ### Added
 
-- Show the project folder name (`▸ statusline`) after the session name, opt-in with `CLAUDE_STATUSLINE_SHOW=dir`
+- Show the project folder name (`statusline/`) after the session name, opt-in with `CLAUDE_STATUSLINE_SHOW=dir`
 
 ## 1.11.0
 

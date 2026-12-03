@@ -130,7 +130,7 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 | Name | Shows |
 |---|---|
 | `session` | Session name, first on line 1. Read from Claude Code's undocumented session files |
-| `dir` | Folder Claude Code started in (`~` at home), after the session name. Left out in a worktree the branch already shows |
+| `dir` | Folder Claude Code started in (`~/` at home), after the session name. Left out in a worktree the branch already shows |
 
 
 ## Requirements

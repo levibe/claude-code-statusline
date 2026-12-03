@@ -1,7 +1,7 @@
 //! A fast, beautiful, minimal Claude Code statusline.
 //!
 //! Reads Claude Code's statusline payload on stdin and prints up to two lines:
-//!   ⌂ name  ▸ dir  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
+//!   ⌂ name  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
 //!   5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 //! Rate limits show on first use, when on pace, or at 75%+; the cache
 //! countdown in its last 15 minutes and once cold; the binary's version for 15
@@ -160,7 +160,7 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
             },
             &env::var("HOME").unwrap_or_default(),
         )
-        && !(!hide.has("branch") && branch.as_ref().and_then(|b| b.folder.as_ref()) == Some(&name))
+        && (hide.has("branch") || branch.as_ref().and_then(|b| b.folder.as_ref()) != Some(&name))
     {
         line1.push(render::dir(&name));
     }
