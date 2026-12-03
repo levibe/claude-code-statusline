@@ -390,7 +390,6 @@ sep="  "
 branch=""
 diff_stat=""
 worktree_name=""          # worktree folder name, only when it differs from the branch
-worktree_folder=""        # worktree folder name, always, so dir can skip repeating it
 worktree_display=""       # worktree name as rendered beside the branch (may be truncated)
 branch_display=""         # branch as rendered beside the worktree name (may be truncated)
 branch_glyph="⌥"          # main checkout
@@ -426,7 +425,6 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
         # so we don't render "feature feature".
         worktree_name=$(printf '%s\n' "$gitpaths" | sed -n '3p')
         worktree_name=${worktree_name##*/}
-        worktree_folder=$worktree_name
         # Three folder spellings carry no information the branch doesn't, so
         # they collapse too:
         #   - the branch with slashes flattened to dashes (fix/tpm -> fix-tpm)
@@ -622,12 +620,12 @@ if shown session && ! hidden session && [ -n "$session_id" ] && [ -n "${CLAUDE_C
 fi
 
 # The project's folder name (extracted with the payload above, with the same
-# characters dropped as the session name), unless the branch already shows it
-# as a worktree
-if ! shown dir || hidden dir || { ! hidden branch && [ -n "$worktree_folder" ] && [ "$worktree_folder" = "$dir_name" ]; }; then
+# characters dropped as the session name)
+if shown dir && ! hidden dir && [ -n "$dir_name" ]; then
+  dir_name=$(middle_truncate "$dir_name")
+else
   dir_name=""
 fi
-dir_name=$(middle_truncate "$dir_name")
 
 # ─── Line 1: name, dir, branch, diff, model, context, tpm ───
 

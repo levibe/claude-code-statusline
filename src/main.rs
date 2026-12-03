@@ -149,7 +149,7 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
     {
         line1.push(render::session_name(&name));
     }
-    // The project's folder, unless the branch already shows it as a worktree
+    // The project's folder, where Claude Code started
     if show.has("dir")
         && !hide.has("dir")
         && let Some(name) = input::folder(
@@ -160,7 +160,6 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
             },
             &env::var("HOME").unwrap_or_default(),
         )
-        && (hide.has("branch") || branch.as_ref().and_then(|b| b.folder.as_ref()) != Some(&name))
     {
         line1.push(render::dir(&name));
     }

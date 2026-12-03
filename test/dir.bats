@@ -49,30 +49,21 @@ run_dir() {
   [ "$(plain)" = "⌂ extension-69  $(basename "$TEST_GIT_REPO")/  ⌥ main  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
-@test "dir: left out when the branch already shows the worktree's folder" {
+@test "dir: shown in a worktree, even where the branch names the same folder" {
   make_git_repo
   make_worktree review-pass -b fix/tpm
   CLAUDE_STATUSLINE_SHOW=dir run run_dir "$TEST_WORKTREE"
-  [ "$(plain)" = "⧉ review-pass fix/tpm  ✦ Opus 4.6  █░░░░ 25%" ]
-  # Folded into the branch: fix-tpm says nothing fix/tpm doesn't
-  make_worktree fix-tpm -b fix/other-name
+  [ "$(plain)" = "review-pass/  ⧉ review-pass fix/tpm  ✦ Opus 4.6  █░░░░ 25%" ]
   make_worktree_at "$TEST_GIT_REPO/.worktrees/fix-tpm2" -b fix/tpm2
   CLAUDE_STATUSLINE_SHOW=dir run run_dir "$TEST_WORKTREE"
-  [ "$(plain)" = "⧉ fix/tpm2  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "fix-tpm2/  ⧉ fix/tpm2  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
-@test "dir: kept beside a worktree that isn't the project" {
+@test "dir: the project, not a worktree Claude moved into" {
   make_git_repo
   make_worktree review-pass -b fix/tpm
   CLAUDE_STATUSLINE_SHOW=dir run run_dir "$TEST_WORKTREE" "$TEST_GIT_REPO"
   [ "$(plain)" = "$(basename "$TEST_GIT_REPO")/  ⧉ review-pass fix/tpm  ✦ Opus 4.6  █░░░░ 25%" ]
-}
-
-@test "dir: shown in a worktree when the branch is hidden" {
-  make_git_repo
-  make_worktree review-pass -b fix/tpm
-  CLAUDE_STATUSLINE_SHOW=dir CLAUDE_STATUSLINE_HIDE=branch run run_dir "$TEST_WORKTREE"
-  [ "$(plain)" = "review-pass/  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "dir: a long name is middle-truncated" {
