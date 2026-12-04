@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::input::parse_digits;
+use crate::input::{parse_digits, printable};
 
 const MODEL_STATE_PREFIX: &str = "claude-code-statusline-model";
 const USAGE_STATE_PREFIX: &str = "claude-code-statusline-usage";
@@ -210,32 +210,5 @@ pub fn name(session_id: &str) -> Option<String> {
             newest = Some((updated, record));
         }
     }
-    let name: String = newest?
-        .1
-        .get("name")?
-        .as_str()?
-        .chars()
-        .filter(|&c| !c.is_control() && !is_invisible_format(c))
-        .collect();
-    (!name.trim().is_empty()).then_some(name)
-}
-
-/// Zero-width, bidi, and line-separator characters, which `is_control` lets
-/// through. The zero-width joiner (U+200D) stays: emoji sequences need it.
-/// statusline.sh drops the same set.
-fn is_invisible_format(c: char) -> bool {
-    matches!(
-        c,
-        '\u{00AD}'
-            | '\u{061C}'
-            | '\u{180E}'
-            | '\u{200B}'
-            | '\u{200C}'
-            | '\u{200E}'
-            | '\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{2064}'
-            | '\u{2066}'..='\u{2069}'
-            | '\u{FEFF}'
-    )
+    printable(newest?.1.get("name")?.as_str()?)
 }

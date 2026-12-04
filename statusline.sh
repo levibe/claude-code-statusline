@@ -1,5 +1,5 @@
 #!/bin/sh
-# Line 1: ⌂ name (opt-in)  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
+# Line 1: ⌂ name (opt-in)  dir/ (opt-in)  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
 # Line 2: 5h N% XhYm  7d N% XdYh  cache Nm   (rate limits shown when on pace / ≥75%; cache when ≤15m left or cold)
 
 TPM_WINDOW_MS=300000     # 5 minutes
@@ -106,11 +106,13 @@ input=$(cat)
 # back to its default instead of failing the whole extraction (or, for an
 # array, quoting as several words that eval would run as a command). printf,
 # not echo: sh's echo interprets backslash escapes inside the JSON.
-eval "$(printf '%s' "$input" | jq -r '
+eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" '
+  ($home | sub("/+$"; "")) as $home |
   def get(f): try f catch null;
   def str: if type == "string" or type == "number" then tostring else "" end;
   def int: if type == "number" then floor else 0 end;
   "cwd=\(get(.cwd) | str | @sh)",
+  "dir_name=\((get(.workspace.project_dir) | str) as $p | if $p != "" then $p else get(.cwd) | str end | if $home != "" and sub("/+$"; "") == $home then "~" else split("/") | map(select(. != "")) | last // "" end | gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | if test("\\S") then . else "" end | @sh)",
   "session_id=\(get(.session_id) | str | @sh)",
   "transcript_path=\(get(.transcript_path) | str | @sh)",
   "used=\(get(.context_window.used_percentage) | int | @sh)",
@@ -127,6 +129,7 @@ eval "$(printf '%s' "$input" | jq -r '
 
 # Defaults if jq fails or fields are missing
 cwd=${cwd:-}; session_id=${session_id:-}; transcript_path=${transcript_path:-}
+dir_name=${dir_name:-}
 used=${used:-0}; model=${model:-unknown}; ctx_size=${ctx_size:-0}
 duration_ms=${duration_ms:-0}
 rl_5h_pct=${rl_5h_pct:-}; rl_5h_reset=${rl_5h_reset:-}
@@ -157,7 +160,7 @@ safe_id=$(printf '%s' "$session_id" | tr -dc 'a-zA-Z0-9_-')
 # Indicators to hide, from CLAUDE_STATUSLINE_HIDE: a comma-separated list of
 # names (branch, diff, model, context, tpm, limits, cache). Spaces are
 # tolerated and unknown names are ignored. A hidden indicator also skips the
-# work behind it. Opt-in indicators (session) are listed the same way in
+# work behind it. Opt-in indicators (session, dir) are listed the same way in
 # CLAUDE_STATUSLINE_SHOW.
 hide_list=",$(printf '%s' "${CLAUDE_STATUSLINE_HIDE:-}" | tr -d ' '),"
 show_list=",$(printf '%s' "${CLAUDE_STATUSLINE_SHOW:-}" | tr -d ' '),"
@@ -388,6 +391,7 @@ sep="  "
 branch=""
 diff_stat=""
 worktree_name=""          # worktree folder name, only when it differs from the branch
+worktree_project=""       # in a worktree, the main checkout's folder name, for dir
 worktree_display=""       # worktree name as rendered beside the branch (may be truncated)
 branch_display=""         # branch as rendered beside the worktree name (may be truncated)
 branch_glyph="⌥"          # main checkout
@@ -433,9 +437,12 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
         # A collision suffix (fix-tpm-2) deliberately does not: it's the one
         # thing that tells two worktrees on the same branch apart.
         norm_branch=$(printf '%s' "$branch" | tr '/' '-')
-        repo_name=${gcd%/.git}
-        repo_name=${repo_name##*/}
-        repo_name=${repo_name%.git}
+        # Only a bare repo loses .git, so a checkout in app.git/ keeps its name
+        case $gcd in
+          */.git) repo_name=${gcd%/.git}; repo_name=${repo_name##*/} ;;
+          *) repo_name=${gcd##*/}; repo_name=${repo_name%.git} ;;
+        esac
+        worktree_project=$repo_name
         case "$worktree_name" in
           "$norm_branch" | "${branch#worktree-}" | "${repo_name}-${norm_branch}")
             worktree_name="" ;;
@@ -617,7 +624,21 @@ if shown session && ! hidden session && [ -n "$session_id" ] && [ -n "${CLAUDE_C
   session_name=$(middle_truncate "$session_name")
 fi
 
-# ─── Line 1: name, branch, diff, model, context, tpm ───
+# The project's folder name: where Claude Code started (extracted with the
+# payload above), or in a linked worktree the main checkout, since the branch
+# already names the worktree. Either drops the characters the session name does.
+if shown dir && ! hidden dir; then
+  if [ -n "$worktree_project" ]; then
+    dir_name=$(printf '%s' "$worktree_project" | jq -Rrs 'gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | select(test("\\S"))' 2>/dev/null)
+  fi
+  if [ -n "$dir_name" ]; then
+    dir_name=$(middle_truncate "$dir_name")
+  fi
+else
+  dir_name=""
+fi
+
+# ─── Line 1: name, dir, branch, diff, model, context, tpm ───
 
 # emit FORMAT [ARG...]: print one segment, separated from the previous one
 line1_empty=1
@@ -628,6 +649,9 @@ emit() {
 
 if [ -n "$session_name" ]; then
   emit "${dim}⌂ %s${reset}" "$session_name"
+fi
+if [ -n "$dir_name" ]; then
+  emit "${dim}%s/${reset}" "$dir_name"
 fi
 if ! hidden branch && [ -n "$branch" ]; then
   if [ -n "$worktree_name" ]; then
