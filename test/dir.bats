@@ -61,6 +61,20 @@ run_dir() {
   [ "$(plain)" = "$(basename "$TEST_GIT_REPO")/  ⧉ fix/tpm2  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
+@test "dir: in a worktree, a checkout keeps .git in its folder name, a bare repo drops it" {
+  TEST_GIT_REPO="$BATS_TEST_TMPDIR/app.git"
+  git init -q -b main "$TEST_GIT_REPO"
+  git -C "$TEST_GIT_REPO" -c user.name=test -c user.email=test@test commit -q --allow-empty -m init
+  make_worktree_at "$BATS_TEST_TMPDIR/wt-a" -b fix/a
+  CLAUDE_STATUSLINE_SHOW=dir run run_dir "$TEST_WORKTREE"
+  [ "$(plain)" = "app.git/  ⧉ wt-a fix/a  ✦ Opus 4.6  █░░░░ 25%" ]
+  git clone -q --bare "$TEST_GIT_REPO" "$BATS_TEST_TMPDIR/tools.git"
+  TEST_GIT_REPO="$BATS_TEST_TMPDIR/tools.git"
+  make_worktree_at "$BATS_TEST_TMPDIR/wt-b" -b fix/b
+  CLAUDE_STATUSLINE_SHOW=dir run run_dir "$TEST_WORKTREE"
+  [ "$(plain)" = "tools/  ⧉ wt-b fix/b  ✦ Opus 4.6  █░░░░ 25%" ]
+}
+
 @test "dir: in a worktree with the branch hidden, the worktree's folder" {
   make_git_repo
   make_worktree review-pass -b fix/tpm

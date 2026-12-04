@@ -436,9 +436,11 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
         # A collision suffix (fix-tpm-2) deliberately does not: it's the one
         # thing that tells two worktrees on the same branch apart.
         norm_branch=$(printf '%s' "$branch" | tr '/' '-')
-        repo_name=${gcd%/.git}
-        repo_name=${repo_name##*/}
-        repo_name=${repo_name%.git}
+        # Only a bare repo loses .git, so a checkout in app.git/ keeps its name
+        case $gcd in
+          */.git) repo_name=${gcd%/.git}; repo_name=${repo_name##*/} ;;
+          *) repo_name=${gcd##*/}; repo_name=${repo_name%.git} ;;
+        esac
         worktree_project=$repo_name
         case "$worktree_name" in
           "$norm_branch" | "${branch#worktree-}" | "${repo_name}-${norm_branch}")

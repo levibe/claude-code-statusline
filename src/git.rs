@@ -147,11 +147,19 @@ fn folder_matches_branch(folder: &str, branch: &str, common_dir: &str) -> bool {
 }
 
 /// The main checkout's folder name, from the common dir it owns: `app` for
-/// /work/app/.git, or for a bare /work/app.git.
+/// /work/app/.git, or for a bare /work/app.git. Only a bare repo loses `.git`,
+/// so a checkout in /work/app.git keeps its folder's name.
 fn repo_name(common_dir: &str) -> &str {
-    let repo = common_dir.strip_suffix("/.git").unwrap_or(common_dir);
-    let repo = repo.rsplit('/').next().unwrap_or(repo);
-    repo.strip_suffix(".git").unwrap_or(repo)
+    let (repo, bare) = match common_dir.strip_suffix("/.git") {
+        Some(checkout) => (checkout, false),
+        None => (common_dir, true),
+    };
+    let name = repo.rsplit('/').next().unwrap_or(repo);
+    if bare {
+        name.strip_suffix(".git").unwrap_or(name)
+    } else {
+        name
+    }
 }
 
 pub struct Diff {
@@ -268,6 +276,7 @@ mod tests {
     fn repo_names() {
         assert_eq!(repo_name("/work/app/.git"), "app");
         assert_eq!(repo_name("/work/app.git"), "app");
+        assert_eq!(repo_name("/work/app.git/.git"), "app.git");
     }
 
     #[test]
