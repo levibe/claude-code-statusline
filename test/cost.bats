@@ -5,7 +5,7 @@ load 'helpers'
 # Run with cost.total_cost_usd set to $1 (any JSON value)
 run_cost() {
   make_json | jq --argjson usd "$1" '.cost.total_cost_usd = $usd' \
-    | env CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=100 sh "$SCRIPT"
+    | sh "$SCRIPT"
 }
 
 @test "cost: off by default" {
@@ -48,7 +48,7 @@ run_cost() {
   add_message 10 0 0 1000 3000
   make_json "Opus 4.6" 25 "$TEST_SID" 60000 0 0 "" "$(transcript_path)" \
     | jq '.cost.total_cost_usd = 2' > "$BATS_TEST_TMPDIR/payload.json"
-  run env CLAUDE_STATUSLINE_SHOW=cost CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=100 sh "$SCRIPT" < "$BATS_TEST_TMPDIR/payload.json"
+  run env CLAUDE_STATUSLINE_SHOW=cost sh "$SCRIPT" < "$BATS_TEST_TMPDIR/payload.json"
   [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%  ϟ 3.0k tpm  \$2.00" ]
 }
 

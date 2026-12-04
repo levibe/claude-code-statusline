@@ -17,7 +17,7 @@ setup() {
 
 # The fresh copy, run directly (the shim runs an old-dated one, so no note)
 run_bin() {
-  make_json "$@" | env CLAUDE_STATUSLINE_NO_UPDATE=1 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=100 "$bin"
+  make_json "$@" | env CLAUDE_STATUSLINE_NO_UPDATE=1 "$bin"
 }
 
 @test "update: shown when the binary was just installed or updated" {

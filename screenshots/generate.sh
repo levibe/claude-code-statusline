@@ -135,9 +135,8 @@ render() {
     | if $rl7 != "" then .rate_limits.seven_day = { used_percentage: ($rl7 | tonumber), resets_at: ($now + ($rl7_in | tonumber)) } else . end
     | if $cache != "" then .prompt_cache = { warm: ($cache == "warm"), expires_at: ($now + ($cache_in | tonumber)) } else . end')
 
-  # Override forces the context percentage to display as given (no rescale).
   # Run from $cwd like Claude Code does, so untracked paths resolve.
-  ansi=$(cd "$cwd" && printf '%s' "$json" | CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=100 sh "$script")
+  ansi=$(cd "$cwd" && printf '%s' "$json" | sh "$script")
   lines=$(printf '%s\n' "$ansi" | wc -l | tr -d ' ')
   height=$((100 + (lines - 1) * 18))
   html="$tmp/$name.html"
