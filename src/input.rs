@@ -134,8 +134,10 @@ fn is_model_name(s: &str) -> bool {
 
 /// The folder name `dir` shows: `~` at home, otherwise the last component
 /// of `path`. None for `/`, an empty path, or a name with nothing visible.
+/// Trailing slashes on either side don't stop home from matching.
 pub fn folder(path: &str, home: &str) -> Option<String> {
-    if !home.is_empty() && path == home {
+    let home = home.trim_end_matches('/');
+    if !home.is_empty() && path.trim_end_matches('/') == home {
         return Some("~".to_owned());
     }
     printable(path.split('/').rfind(|c| !c.is_empty()).unwrap_or(""))
@@ -242,6 +244,8 @@ mod tests {
         assert_eq!(folder("/work/app", "/home/me").as_deref(), Some("app"));
         assert_eq!(folder("/work/app//", "/home/me").as_deref(), Some("app"));
         assert_eq!(folder("/home/me", "/home/me").as_deref(), Some("~"));
+        assert_eq!(folder("/home/me/", "/home/me").as_deref(), Some("~"));
+        assert_eq!(folder("/home/me", "/home/me/").as_deref(), Some("~"));
         assert_eq!(folder("/home/me/src", "/home/me").as_deref(), Some("src"));
         assert_eq!(folder("/home/me", "").as_deref(), Some("me"));
         assert_eq!(folder("/", "/home/me"), None);

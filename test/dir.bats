@@ -32,6 +32,11 @@ run_dir() {
   [ "$(plain)" = "~/  ✦ Opus 4.6  █░░░░ 25%" ]
   HOME=/home/someone CLAUDE_STATUSLINE_SHOW=dir run run_dir /home/someone/code
   [ "$(plain)" = "code/  ✦ Opus 4.6  █░░░░ 25%" ]
+  # A trailing slash on either side still matches
+  HOME=/home/someone/ CLAUDE_STATUSLINE_SHOW=dir run run_dir /home/someone
+  [ "$(plain)" = "~/  ✦ Opus 4.6  █░░░░ 25%" ]
+  HOME=/home/someone CLAUDE_STATUSLINE_SHOW=dir run run_dir /home/someone/
+  [ "$(plain)" = "~/  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "dir: the root directory and an empty cwd show nothing" {

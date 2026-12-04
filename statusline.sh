@@ -107,11 +107,12 @@ input=$(cat)
 # array, quoting as several words that eval would run as a command). printf,
 # not echo: sh's echo interprets backslash escapes inside the JSON.
 eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" '
+  ($home | sub("/+$"; "")) as $home |
   def get(f): try f catch null;
   def str: if type == "string" or type == "number" then tostring else "" end;
   def int: if type == "number" then floor else 0 end;
   "cwd=\(get(.cwd) | str | @sh)",
-  "dir_name=\((get(.workspace.project_dir) | str) as $p | if $p != "" then $p else get(.cwd) | str end | if $home != "" and . == $home then "~" else split("/") | map(select(. != "")) | last // "" end | gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | if test("\\S") then . else "" end | @sh)",
+  "dir_name=\((get(.workspace.project_dir) | str) as $p | if $p != "" then $p else get(.cwd) | str end | if $home != "" and sub("/+$"; "") == $home then "~" else split("/") | map(select(. != "")) | last // "" end | gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | if test("\\S") then . else "" end | @sh)",
   "session_id=\(get(.session_id) | str | @sh)",
   "transcript_path=\(get(.transcript_path) | str | @sh)",
   "used=\(get(.context_window.used_percentage) | int | @sh)",
