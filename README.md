@@ -29,6 +29,7 @@ A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, c
 | **Model** | Active Claude model |  |
 | **Context** | Usage bar and percentage, where 100% is autocompact | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
 | **Throughput** | Tokens per minute | Grey <1k, yellow 1k, orange 5k, red 10k, violet 20k |
+| **Cost** | Session cost in US dollars ([opt-in](#configuration)) |  |
 | **Rate limits** | 5-hour and 7-day usage, with time to reset | Shown on first use, when on pace to hit the limit, and at 75% and above. Grey <50%, yellow 50%, orange 75%, red 90% |
 | **Prompt cache** | Time until the prompt cache goes cold, then `cache cold` | Shown in the last 15 minutes and once cold. Yellow from 15m, orange under 10m, red under 5m, blue when cold |
 
@@ -131,6 +132,7 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 |---|---|
 | `session` | Session name, first on line 1. Read from Claude Code's undocumented session files |
 | `dir` | Folder Claude Code started in (`~/` at home), or in a worktree the main checkout's folder. After the session name |
+| `cost` | Session cost, last on line 1. Claude Code's estimate at API prices, not what a subscription bills |
 
 
 ## Requirements

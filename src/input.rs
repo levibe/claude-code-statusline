@@ -28,6 +28,9 @@ pub struct Payload {
     pub model: String,
     pub ctx_size: i64,
     pub duration_ms: i64,
+    /// Session cost in US cents, rounded; 0 when missing, not a positive
+    /// number, under half a cent, or a billion dollars or more.
+    pub cost_cents: i64,
     pub five_hour: Option<RateWindow>,
     pub seven_day: Option<RateWindow>,
     pub cache_warm: bool,
@@ -59,6 +62,12 @@ impl Payload {
             model,
             ctx_size: floor(at(&["context_window", "context_window_size"])),
             duration_ms: floor(at(&["cost", "total_duration_ms"])),
+            // Rounded to the cent, as statusline.sh rounds it in jq: floor
+            // alone would show 0.29 (28.999… cents in binary) as $0.28
+            cost_cents: at(&["cost", "total_cost_usd"])
+                .and_then(Value::as_f64)
+                .filter(|&usd| usd > 0.0 && usd < 1e9)
+                .map_or(0, |usd| (usd * 100.0 + 0.5).floor() as i64),
             five_hour: rate_window(at(&["rate_limits", "five_hour"])),
             seven_day: rate_window(at(&["rate_limits", "seven_day"])),
             cache_warm: match at(&["prompt_cache", "warm"]) {
@@ -237,6 +246,17 @@ mod tests {
         assert_eq!(five.pct, "80.5");
         assert_eq!(five.resets_at, 1_700_000_000);
         assert!(p.seven_day.is_none());
+    }
+
+    #[test]
+    fn cost_rounds_to_the_cent() {
+        let cents = |json: &str| Payload::parse(json.as_bytes()).cost_cents;
+        assert_eq!(cents(r#"{"cost":{"total_cost_usd":0.29}}"#), 29);
+        assert_eq!(cents(r#"{"cost":{"total_cost_usd":1.235}}"#), 124);
+        assert_eq!(cents(r#"{"cost":{"total_cost_usd":0.004}}"#), 0);
+        assert_eq!(cents(r#"{"cost":{"total_cost_usd":-3}}"#), 0);
+        assert_eq!(cents(r#"{"cost":{"total_cost_usd":"1.50"}}"#), 0);
+        assert_eq!(cents(r#"{"cost":{"total_cost_usd":1e300}}"#), 0);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Line 1: ⌂ name (opt-in)  dir/ (opt-in)  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
+# Line 1: ⌂ name (opt-in)  dir/ (opt-in)  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN (opt-in)
 # Line 2: 5h N% XhYm  7d N% XdYh  cache Nm   (rate limits shown when on pace / ≥75%; cache when ≤15m left or cold)
 
 TPM_WINDOW_MS=300000     # 5 minutes
@@ -119,6 +119,7 @@ eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" '
   "model=\(get(.model.display_name) | if type == "string" then sub(" *\\(.*\\)"; "") else "unknown" end | @sh)",
   "ctx_size=\(get(.context_window.context_window_size) | int | @sh)",
   "duration_ms=\(get(.cost.total_duration_ms) | int | @sh)",
+  "cost_cents=\(get(.cost.total_cost_usd) | if type == "number" and . > 0 and . < 1e9 then . * 100 + 0.5 | floor else 0 end | @sh)",
   "rl_5h_pct=\(get(.rate_limits.five_hour.used_percentage) | str | @sh)",
   "rl_5h_reset=\(get(.rate_limits.five_hour.resets_at) | str | @sh)",
   "rl_7d_pct=\(get(.rate_limits.seven_day.used_percentage) | str | @sh)",
@@ -131,7 +132,7 @@ eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" '
 cwd=${cwd:-}; session_id=${session_id:-}; transcript_path=${transcript_path:-}
 dir_name=${dir_name:-}
 used=${used:-0}; model=${model:-unknown}; ctx_size=${ctx_size:-0}
-duration_ms=${duration_ms:-0}
+duration_ms=${duration_ms:-0}; cost_cents=${cost_cents:-0}
 rl_5h_pct=${rl_5h_pct:-}; rl_5h_reset=${rl_5h_reset:-}
 rl_7d_pct=${rl_7d_pct:-}; rl_7d_reset=${rl_7d_reset:-}
 cache_warm=${cache_warm:-}; cache_expires=${cache_expires:-}
@@ -143,6 +144,7 @@ case "$rl_5h_pct" in ""|*[!0-9.]*|*.*.*) rl_5h_pct="" ;; esac
 case "$rl_7d_pct" in ""|*[!0-9.]*|*.*.*) rl_7d_pct="" ;; esac
 # expires_at is null (jq → 0) when the last response reported no cache tokens
 case "$cache_expires" in ""|0|*[!0-9]*) cache_expires="" ;; esac
+case "$cost_cents" in ""|*[!0-9]*) cost_cents=0 ;; esac
 for _var in rl_5h_reset rl_7d_reset rl_5h_pct rl_7d_pct; do strip_zeros "$_var"; done
 
 # Validate model name: must match "Name N" or "Name N.N" (e.g. "Fable 5", "Opus 4.6", "Haiku 4.5")
@@ -160,7 +162,7 @@ safe_id=$(printf '%s' "$session_id" | tr -dc 'a-zA-Z0-9_-')
 # Indicators to hide, from CLAUDE_STATUSLINE_HIDE: a comma-separated list of
 # names (branch, diff, model, context, tpm, limits, cache). Spaces are
 # tolerated and unknown names are ignored. A hidden indicator also skips the
-# work behind it. Opt-in indicators (session, dir) are listed the same way in
+# work behind it. Opt-in indicators (session, dir, cost) are listed the same way in
 # CLAUDE_STATUSLINE_SHOW.
 hide_list=",$(printf '%s' "${CLAUDE_STATUSLINE_HIDE:-}" | tr -d ' '),"
 show_list=",$(printf '%s' "${CLAUDE_STATUSLINE_SHOW:-}" | tr -d ' '),"
@@ -638,7 +640,7 @@ else
   dir_name=""
 fi
 
-# ─── Line 1: name, dir, branch, diff, model, context, tpm ───
+# ─── Line 1: name, dir, branch, diff, model, context, tpm, cost ───
 
 # emit FORMAT [ARG...]: print one segment, separated from the previous one
 line1_empty=1
@@ -699,6 +701,14 @@ if [ "$tpm" -gt 0 ]; then
     bolt="ϟ"
   fi
   emit "${dim}${bolt} %s tpm${reset}" "$tpm_display"
+fi
+# Session cost: dollars and cents under $1000, then rounded to the nearest dollar
+if shown cost && ! hidden cost && [ "$cost_cents" -gt 0 ]; then
+  if [ "$cost_cents" -ge 100000 ]; then
+    emit "${dim}\$%d${reset}" "$(((cost_cents + 50) / 100))"
+  else
+    emit "${dim}\$%d.%02d${reset}" "$((cost_cents / 100))" "$((cost_cents % 100))"
+  fi
 fi
 
 # ─── Line 2: rate limit usage, prompt cache ───
