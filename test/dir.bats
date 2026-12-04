@@ -110,6 +110,12 @@ run_dir() {
   make_worktree_at "$BATS_TEST_TMPDIR/app/feat" -b feat
   CLAUDE_STATUSLINE_SHOW=dir run run_dir "$TEST_WORKTREE"
   [ "$(plain)" = "app/  ⧉ feat  ✦ Opus 4.6  █░░░░ 25%" ]
+  # A hidden folder higher up the path doesn't count
+  git clone -q --bare "$TEST_GIT_REPO" "$BATS_TEST_TMPDIR/.cache/tools.git"
+  TEST_GIT_REPO="$BATS_TEST_TMPDIR/.cache/tools.git"
+  make_worktree_at "$BATS_TEST_TMPDIR/wt-tools" -b fix/tools
+  CLAUDE_STATUSLINE_SHOW=dir run run_dir "$TEST_WORKTREE"
+  [ "$(plain)" = "tools/  ⧉ wt-tools fix/tools  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "dir: ~ in a worktree of a repo at home" {

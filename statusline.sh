@@ -447,8 +447,10 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
         # checkout in app.git/ keeps its name.
         case $gcd in
           */.git) worktree_project=${gcd%/.git} ;;
-          */.*) worktree_project=${gcd%/*} ;;
-          *) worktree_project=${gcd%.git} ;;
+          *) case ${gcd##*/} in
+               .*) worktree_project=${gcd%/*} ;;
+               *) worktree_project=${gcd%.git} ;;
+             esac ;;
         esac
         repo_name=${worktree_project##*/}
         case "$worktree_name" in

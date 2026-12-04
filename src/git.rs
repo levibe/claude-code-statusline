@@ -185,7 +185,8 @@ fn repo_path(common_dir: &str) -> &str {
         return checkout;
     }
     match common_dir.rsplit_once('/') {
-        Some((parent, name)) if name.starts_with('.') && !parent.is_empty() => parent,
+        // At the root (/.bare) that leaves no name, and `dir` falls back
+        Some((parent, name)) if name.starts_with('.') => parent,
         _ => common_dir.strip_suffix(".git").unwrap_or(common_dir),
     }
 }
@@ -306,6 +307,8 @@ mod tests {
         assert_eq!(repo_name("/work/app.git"), "app");
         assert_eq!(repo_name("/work/app.git/.git"), "app.git");
         assert_eq!(repo_name("/work/app/.bare"), "app");
+        assert_eq!(repo_name("/work/.cache/app.git"), "app");
+        assert_eq!(repo_name("/.bare"), "");
         assert_eq!(repo_path("/work/app.git"), "/work/app");
     }
 
