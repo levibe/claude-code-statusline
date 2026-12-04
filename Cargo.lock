@@ -41,7 +41,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "claude-code-statusline"
-version = "1.11.1-develop.1"
+version = "1.12.1-develop.1"
 dependencies = [
  "humantime",
  "memchr",

@@ -2,7 +2,7 @@
 name = "claude-code-statusline"
 # Keep in step with CHANGELOG.md: the self-updater compares this against the
 # latest release tag, and the release workflow refuses a tag that differs.
-version = "1.11.1-develop.1"
+version = "1.12.1-develop.1"
 edition = "2024"
 rust-version = "1.89"
 description = "Fast, beautiful, minimal Claude Code statusline"
@@ -12,7 +12,9 @@ repository = "https://github.com/levibe/claude-code-statusline"
 [dependencies]
 humantime = "2.4.0"
 memchr = "2.8.3"
-serde_json = "1.0.154"
+# float_roundtrip parses decimals exactly, as jq does, so a half-cent cost
+# rounds the same way in both builds
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 sha2 = { version = "0.11.3", default-features = false }
 unicode-segmentation = "1.13.3"
 unicode-width = { version = "0.2.3", default-features = false }

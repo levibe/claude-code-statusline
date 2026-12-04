@@ -7,7 +7,7 @@ SCRIPT="$BATS_TEST_DIRNAME/../statusline.sh"
 
 # The suite sets these per test; a value from the developer's own shell (or a
 # Claude Code session's env block) would change every expected output
-unset CLAUDE_STATUSLINE_HIDE CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
+unset CLAUDE_STATUSLINE_HIDE
 
 # STATUSLINE_BIN=path/to/claude-code-statusline runs the suite against the
 # Rust binary instead of the shell script
@@ -144,23 +144,13 @@ make_json() {
 }
 
 # Run the script, capturing output for assertions via `run`.
-# Forces CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=100 so rescaling is an identity — tests
-# that pass a raw `used_percentage` see it displayed unchanged. Tests that need
-# real rescale behavior should use run_sl_rescaled instead.
 run_sl() {
-  make_json "$@" | env CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=100 sh "$SCRIPT"
+  make_json "$@" | sh "$SCRIPT"
 }
 
 # Set up cache state without capturing output
 invoke() {
-  make_json "$@" | env CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=100 sh "$SCRIPT" > /dev/null
-}
-
-# Run the script without the identity-override, for tests that exercise the
-# real rescale math. Inherits CLAUDE_AUTOCOMPACT_PCT_OVERRIDE from the caller
-# when set (so individual tests can inject their own override value).
-run_sl_rescaled() {
-  make_json "$@" | sh "$SCRIPT"
+  make_json "$@" | sh "$SCRIPT" > /dev/null
 }
 
 # This test's transcript. add_message creates it on first use; the script's

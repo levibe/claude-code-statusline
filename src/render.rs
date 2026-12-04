@@ -1,6 +1,6 @@
 //! Segment formatting and colors.
 //!
-//! Line 1: ⌂ name  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
+//! Line 1: ⌂ name  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
 //! Line 2: 5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 
 use unicode_segmentation::UnicodeSegmentation;
@@ -88,6 +88,12 @@ pub fn pr(s: &crate::pr::Status) -> String {
     )
 }
 
+/// The project's folder name, dim like the session name, with a trailing
+/// slash as `ls -F` marks folders. Truncated first, so the slash always shows.
+pub fn dir(name: &str) -> String {
+    format!("{DIM}{}/{RESET}", middle_truncate(name))
+}
+
 pub fn branch(b: &Branch) -> String {
     let (glyph, color) = if b.worktree {
         ("⧉", "\x1b[38;5;182m") // a parallel copy of the repo, in light mauve
@@ -124,22 +130,6 @@ pub fn model(name: &str, ctx_size: i64) -> String {
         String::new()
     };
     format!("{LIGHT}✦ {name}{RESET}{one_m}")
-}
-
-/// Rescale context usage so 100% matches the actual autocompact point rather
-/// than the raw window: Claude Code reserves ~33k tokens as an autocompact
-/// buffer, so an unscaled 70% compacts at what looks like 83%.
-pub fn rescale_context(used: i64, ctx_size: i64, autocompact_override: Option<&str>) -> i64 {
-    let size = if ctx_size <= 0 { 200_000 } else { ctx_size };
-    let effective = match autocompact_override.and_then(crate::input::parse_digits) {
-        Some(pct @ 1..=100) => size.saturating_mul(pct) / 100,
-        _ => size - 33_000,
-    };
-    if effective <= 0 {
-        return used;
-    }
-    // Saturating: an absurd payload shouldn't wrap to a negative percentage
-    (used.saturating_mul(size) / effective).min(100)
 }
 
 /// A 5-character bar in 4 shades (░▒▓█), 20 visual steps.
@@ -193,6 +183,16 @@ pub fn tpm(tpm: i64) -> Option<String> {
         format!("{bolt_color}ϟ{DIM}")
     };
     Some(format!("{DIM}{bolt} {display} tpm{RESET}"))
+}
+
+/// Session cost, dim: dollars and cents under $1000, then rounded to the
+/// nearest dollar. None at zero cents.
+pub fn cost(cents: i64) -> Option<String> {
+    match cents {
+        ..=0 => None,
+        100_000.. => Some(format!("{DIM}${}{RESET}", (cents + 50) / 100)),
+        _ => Some(format!("{DIM}${}.{:02}{RESET}", cents / 100, cents % 100)),
+    }
 }
 
 fn fmt_countdown(s: i64) -> String {
@@ -302,6 +302,18 @@ mod tests {
     }
 
     #[test]
+    fn cost_display() {
+        let plain = |c| cost(c).map(|s| s.replace(DIM, "").replace(RESET, ""));
+        assert_eq!(cost(0), None);
+        assert_eq!(plain(5).unwrap(), "$0.05");
+        assert_eq!(plain(9999).unwrap(), "$99.99");
+        assert_eq!(plain(99_999).unwrap(), "$999.99");
+        assert_eq!(plain(100_000).unwrap(), "$1000");
+        assert_eq!(plain(123_449).unwrap(), "$1234");
+        assert_eq!(plain(123_450).unwrap(), "$1235");
+    }
+
+    #[test]
     fn countdowns() {
         assert_eq!(fmt_countdown(0), "0s");
         assert_eq!(fmt_countdown(59), "59s");
@@ -335,13 +347,7 @@ mod tests {
     }
 
     #[test]
-    fn rescale() {
-        assert_eq!(rescale_context(70, 200_000, None), 83);
-        assert_eq!(rescale_context(95, 200_000, None), 100);
-        assert_eq!(rescale_context(70, 200_000, Some("100")), 70);
-        assert_eq!(rescale_context(40, 200_000, Some("50")), 80);
-        assert_eq!(rescale_context(70, 200_000, Some("abc")), 83);
-        assert_eq!(rescale_context(i64::MAX / 2, 1_000_000, None), 100);
+    fn context_bar_floor() {
         assert_eq!(context(i64::MIN).matches('░').count(), 5);
     }
 

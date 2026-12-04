@@ -1,7 +1,7 @@
 //! A fast, beautiful, minimal Claude Code statusline.
 //!
 //! Reads Claude Code's statusline payload on stdin and prints up to two lines:
-//!   ⌂ name  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
+//!   ⌂ name  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
 //!   5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 //! Rate limits show on first use, when on pace, or at 75%+; the cache
 //! countdown in its last 15 minutes and once cold; the binary's version for 15
@@ -92,7 +92,7 @@ fn main() -> ExitCode {
 
 /// Indicator names from an environment variable: CLAUDE_STATUSLINE_HIDE
 /// (branch, diff, model, context, tpm, limits, cache) or the opt-in
-/// CLAUDE_STATUSLINE_SHOW (session). A comma-separated list; spaces are
+/// CLAUDE_STATUSLINE_SHOW (session, dir, cost). A comma-separated list; spaces are
 /// tolerated and unknown names ignored. A hidden indicator also skips the work
 /// behind it.
 struct Names(String);
@@ -113,6 +113,24 @@ impl Names {
 
     fn has(&self, name: &str) -> bool {
         self.0.split(',').any(|n| n == name)
+    }
+}
+
+/// The folder `dir` names, given where Claude Code started. Git reports
+/// physical paths, so the start and home are resolved before comparing.
+fn dir_name(start: &str, branch: Option<&git::Branch>) -> Option<String> {
+    let home = env::var("HOME").unwrap_or_default();
+    let physical = |p: &str| {
+        std::fs::canonicalize(p)
+            .ok()
+            .and_then(|p| p.to_str().map(str::to_owned))
+            .unwrap_or_else(|| p.to_owned())
+    };
+    match branch.and_then(|b| b.project.as_ref()) {
+        Some(project) if project.contains(&physical(start)) => {
+            input::folder(&project.checkout, &physical(&home))
+        }
+        _ => input::folder(start, &home),
     }
 }
 
@@ -145,19 +163,30 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
     });
 
     let (model, ctx_size) = session::resolve_model(&sid, &p.model, p.ctx_size, p.duration_ms);
-    let used = render::rescale_context(
-        p.used,
-        ctx_size,
-        env::var("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE").ok().as_deref(),
-    );
+    // Claude Code measures used_percentage against the autocompact window;
+    // the clamp keeps a malformed payload from widening line 1
+    let used = p.used.clamp(0, 100);
 
-    // ─── Line 1: name, branch, diff, model, context, tpm ───
+    // ─── Line 1: name, dir, branch, diff, model, context, tpm, cost ───
     let mut line1 = Vec::new();
     if show.has("session")
         && !hide.has("session")
         && let Some(name) = session::name(&p.session_id)
     {
         line1.push(render::session_name(&name));
+    }
+    // The project's folder: where Claude Code started, or when it started in
+    // a linked worktree the main checkout, since the branch names the worktree
+    let start = if p.project_dir.is_empty() {
+        &p.cwd
+    } else {
+        &p.project_dir
+    };
+    if show.has("dir")
+        && !hide.has("dir")
+        && let Some(name) = dir_name(start, branch.as_ref())
+    {
+        line1.push(render::dir(&name));
     }
     if let Some(b) = &branch {
         if !hide.has("branch") {
@@ -176,6 +205,9 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
         line1.push(render::context(used));
     }
     line1.extend(render::tpm(tpm));
+    if show.has("cost") && !hide.has("cost") {
+        line1.extend(render::cost(p.cost_cents));
+    }
 
     // ─── Line 2: rate limits, prompt cache ───
     let mut line2 = Vec::new();

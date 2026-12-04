@@ -51,6 +51,29 @@ pub struct Branch {
     /// (worktree folder, branch), both middle-truncated, when the folder name
     /// says something the branch doesn't.
     pub pair: Option<(String, String)>,
+    /// In a linked worktree, where its main checkout is.
+    pub project: Option<Project>,
+}
+
+/// A linked worktree's main checkout, which `dir` shows in place of the
+/// worktree's folder (the branch already names that one) when Claude Code
+/// started inside the worktree.
+pub struct Project {
+    /// The main checkout's path, or a bare repo's with `.git` dropped.
+    pub checkout: String,
+    /// The worktree's root.
+    pub worktree_root: String,
+}
+
+impl Project {
+    /// `path` is the worktree root or inside it.
+    pub fn contains(&self, path: &str) -> bool {
+        let path = path.trim_end_matches('/');
+        path == self.worktree_root
+            || path
+                .strip_prefix(self.worktree_root.as_str())
+                .is_some_and(|rest| rest.starts_with('/'))
+    }
 }
 
 /// The current branch, a short SHA on detached HEAD, or the symbolic ref in a
@@ -108,6 +131,7 @@ fn name(cwd: &str) -> Option<Branch> {
         name,
         worktree: false,
         pair: None,
+        project: None,
     })
 }
 
@@ -135,6 +159,11 @@ fn with_worktree(mut branch: Branch, paths: Option<&str>) -> Branch {
     if !folder.is_empty() && !folder_matches_branch(folder, &branch.name, common_dir) {
         branch.pair = Some((middle_truncate(folder), middle_truncate(&branch.name)));
     }
+    let checkout = repo_path(common_dir);
+    branch.project = (!repo_name(common_dir).is_empty() && !toplevel.is_empty()).then(|| Project {
+        checkout: checkout.to_owned(),
+        worktree_root: toplevel.to_owned(),
+    });
     branch
 }
 
@@ -147,12 +176,30 @@ fn with_worktree(mut branch: Branch, paths: Option<&str>) -> Branch {
 /// two worktrees on the same branch apart.
 fn folder_matches_branch(folder: &str, branch: &str, common_dir: &str) -> bool {
     let flat = branch.replace('/', "-");
-    let repo = common_dir.strip_suffix("/.git").unwrap_or(common_dir);
-    let repo = repo.rsplit('/').next().unwrap_or(repo);
-    let repo = repo.strip_suffix(".git").unwrap_or(repo);
     folder == flat
         || folder == branch.strip_prefix("worktree-").unwrap_or(branch)
-        || folder == format!("{repo}-{flat}")
+        || folder == format!("{}-{flat}", repo_name(common_dir))
+}
+
+/// The main checkout's folder name, from the common dir it owns.
+fn repo_name(common_dir: &str) -> &str {
+    let path = repo_path(common_dir);
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+/// The main checkout's path, from the common dir it owns: /work/app for
+/// /work/app/.git, for a bare /work/app.git, and for a bare repo in a hidden
+/// folder beside its worktrees (/work/app/.bare). Only a bare repo loses
+/// `.git`, so a checkout in /work/app.git keeps its folder's name.
+fn repo_path(common_dir: &str) -> &str {
+    if let Some(checkout) = common_dir.strip_suffix("/.git") {
+        return checkout;
+    }
+    match common_dir.rsplit_once('/') {
+        // At the root (/.bare) that leaves no name, and `dir` falls back
+        Some((parent, name)) if name.starts_with('.') => parent,
+        _ => common_dir.strip_suffix(".git").unwrap_or(common_dir),
+    }
 }
 
 pub struct Diff {
@@ -263,6 +310,30 @@ mod tests {
         );
         assert_eq!(parse_shortstat(" 1 file changed, 1 deletion(-)"), (0, 1));
         assert_eq!(parse_shortstat(""), (0, 0));
+    }
+
+    #[test]
+    fn repo_names() {
+        assert_eq!(repo_name("/work/app/.git"), "app");
+        assert_eq!(repo_name("/work/app.git"), "app");
+        assert_eq!(repo_name("/work/app.git/.git"), "app.git");
+        assert_eq!(repo_name("/work/app/.bare"), "app");
+        assert_eq!(repo_name("/work/.cache/app.git"), "app");
+        assert_eq!(repo_name("/.bare"), "");
+        assert_eq!(repo_path("/work/app.git"), "/work/app");
+    }
+
+    #[test]
+    fn project_contains() {
+        let p = Project {
+            checkout: "/work/app".into(),
+            worktree_root: "/work/app/.worktrees/fix".into(),
+        };
+        assert!(p.contains("/work/app/.worktrees/fix"));
+        assert!(p.contains("/work/app/.worktrees/fix/"));
+        assert!(p.contains("/work/app/.worktrees/fix/src"));
+        assert!(!p.contains("/work/app/.worktrees/fix2"));
+        assert!(!p.contains("/work/app"));
     }
 
     #[test]

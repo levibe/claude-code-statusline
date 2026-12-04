@@ -23,11 +23,13 @@ A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, c
 | Indicator | Description | Thresholds |
 |---|---|---|
 | **Session name** | Claude Code session name ([opt-in](#configuration)) |  |
+| **Project** | Project folder name ([opt-in](#configuration)) |  |
 | **Branch** | Current git branch |  |
 | **Diff** | Uncommitted additions and deletions |  |
 | **Model** | Active Claude model |  |
 | **Context** | Usage bar and percentage, where 100% is autocompact | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
 | **Throughput** | Tokens per minute | Grey <1k, yellow 1k, orange 5k, red 10k, violet 20k |
+| **Cost** | Session cost in US dollars ([opt-in](#configuration)) |  |
 | **Rate limits** | 5-hour and 7-day usage, with time to reset | Shown on first use, when on pace to hit the limit, and at 75% and above. Grey <50%, yellow 50%, orange 75%, red 90% |
 | **Prompt cache** | Time until the prompt cache goes cold, then `cache cold` | Shown in the last 15 minutes and once cold. Yellow from 15m, orange under 10m, red under 5m, blue when cold |
 
@@ -129,6 +131,8 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 | Name | Shows |
 |---|---|
 | `session` | Session name, first on line 1. Read from Claude Code's undocumented session files |
+| `dir` | Folder Claude Code started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the session name |
+| `cost` | Session cost, last on line 1. Claude Code's estimate at API prices, not what a subscription bills |
 
 
 ## Requirements
@@ -146,7 +150,6 @@ To work on it, you also need the tools in [Development](#development).
 
 ## How it works
 
-- Scales context usage so 100% is where Claude Code autocompacts, not the raw window: it reserves about 33k tokens, so an unscaled 70% compacts at what looks like 83%
 - Tracks text diffs, untracked files, and binary file changes (binary files count as +1 added or -1 removed)
 - Counts untracked lines up to 10k, then marks the count with ⚠, so huge untracked files don't slow it down
 - Throughput counts tokens added to the conversation plus model output over the last 5 minutes of the transcript, subagents included; re-reading or re-caching existing context is not new work and does not count

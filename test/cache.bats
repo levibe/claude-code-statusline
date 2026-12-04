@@ -9,7 +9,7 @@ run_cache() {
   make_json "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" "$rl_pct" "$rl_reset" "" "" \
     | jq --argjson warm "$warm" --argjson exp "$expires" \
         '.prompt_cache = { warm: $warm, ttl: "1h", expires_at: $exp }' \
-    | env CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=100 sh "$SCRIPT"
+    | sh "$SCRIPT"
 }
 
 # ─── Visibility ───

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Line 1: ⌂ name (opt-in)  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm
+# Line 1: ⌂ name (opt-in)  dir/ (opt-in)  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN (opt-in)
 # Line 2: 5h N% XhYm  7d N% XdYh  cache Nm   (rate limits shown when on pace / ≥75%; cache when ≤15m left or cold)
 
 TPM_WINDOW_MS=300000     # 5 minutes
@@ -106,17 +106,21 @@ input=$(cat)
 # back to its default instead of failing the whole extraction (or, for an
 # array, quoting as several words that eval would run as a command). printf,
 # not echo: sh's echo interprets backslash escapes inside the JSON.
-eval "$(printf '%s' "$input" | jq -r '
+eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" '
+  ($home | sub("/+$"; "")) as $home |
   def get(f): try f catch null;
   def str: if type == "string" or type == "number" then tostring else "" end;
   def int: if type == "number" then floor else 0 end;
   "cwd=\(get(.cwd) | str | @sh)",
+  "dir_name=\((get(.workspace.project_dir) | str) as $p | if $p != "" then $p else get(.cwd) | str end | if $home != "" and sub("/+$"; "") == $home then "~" else split("/") | map(select(. != "")) | last // "" end | gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | if test("\\S") then . else "" end | @sh)",
+  "start_dir=\((get(.workspace.project_dir) | str) as $p | if $p != "" then $p else get(.cwd) | str end | @sh)",
   "session_id=\(get(.session_id) | str | @sh)",
   "transcript_path=\(get(.transcript_path) | str | @sh)",
   "used=\(get(.context_window.used_percentage) | int | @sh)",
   "model=\(get(.model.display_name) | if type == "string" then sub(" *\\(.*\\)"; "") else "unknown" end | @sh)",
   "ctx_size=\(get(.context_window.context_window_size) | int | @sh)",
   "duration_ms=\(get(.cost.total_duration_ms) | int | @sh)",
+  "cost_cents=\(get(.cost.total_cost_usd) | if type == "number" and . > 0 and . < 1e9 then . * 100 + 0.5 | floor else 0 end | @sh)",
   "rl_5h_pct=\(get(.rate_limits.five_hour.used_percentage) | str | @sh)",
   "rl_5h_reset=\(get(.rate_limits.five_hour.resets_at) | str | @sh)",
   "rl_7d_pct=\(get(.rate_limits.seven_day.used_percentage) | str | @sh)",
@@ -127,8 +131,9 @@ eval "$(printf '%s' "$input" | jq -r '
 
 # Defaults if jq fails or fields are missing
 cwd=${cwd:-}; session_id=${session_id:-}; transcript_path=${transcript_path:-}
+dir_name=${dir_name:-}; start_dir=${start_dir:-}
 used=${used:-0}; model=${model:-unknown}; ctx_size=${ctx_size:-0}
-duration_ms=${duration_ms:-0}
+duration_ms=${duration_ms:-0}; cost_cents=${cost_cents:-0}
 rl_5h_pct=${rl_5h_pct:-}; rl_5h_reset=${rl_5h_reset:-}
 rl_7d_pct=${rl_7d_pct:-}; rl_7d_reset=${rl_7d_reset:-}
 cache_warm=${cache_warm:-}; cache_expires=${cache_expires:-}
@@ -140,6 +145,7 @@ case "$rl_5h_pct" in ""|*[!0-9.]*|*.*.*) rl_5h_pct="" ;; esac
 case "$rl_7d_pct" in ""|*[!0-9.]*|*.*.*) rl_7d_pct="" ;; esac
 # expires_at is null (jq → 0) when the last response reported no cache tokens
 case "$cache_expires" in ""|0|*[!0-9]*) cache_expires="" ;; esac
+case "$cost_cents" in ""|*[!0-9]*) cost_cents=0 ;; esac
 for _var in rl_5h_reset rl_7d_reset rl_5h_pct rl_7d_pct; do strip_zeros "$_var"; done
 
 # Validate model name: must match "Name N" or "Name N.N" (e.g. "Fable 5", "Opus 4.6", "Haiku 4.5")
@@ -157,7 +163,7 @@ safe_id=$(printf '%s' "$session_id" | tr -dc 'a-zA-Z0-9_-')
 # Indicators to hide, from CLAUDE_STATUSLINE_HIDE: a comma-separated list of
 # names (branch, diff, model, context, tpm, limits, cache). Spaces are
 # tolerated and unknown names are ignored. A hidden indicator also skips the
-# work behind it. Opt-in indicators (session) are listed the same way in
+# work behind it. Opt-in indicators (session, dir, cost) are listed the same way in
 # CLAUDE_STATUSLINE_SHOW.
 hide_list=",$(printf '%s' "${CLAUDE_STATUSLINE_HIDE:-}" | tr -d ' '),"
 show_list=",$(printf '%s' "${CLAUDE_STATUSLINE_SHOW:-}" | tr -d ' '),"
@@ -322,33 +328,10 @@ if [ -n "$safe_id" ]; then
   fi
 fi
 
-# Rescale context percentage so 100% displayed matches the actual autocompact
-# point. Claude Code reserves ~33k tokens as an autocompact buffer, so without
-# rescaling, users see "70% used" and get surprised by compaction at what looks
-# like 83%. Runs after the cache block because cached ctx_size may replace the
-# live value.
-effective_ctx_size=$ctx_size
-[ "$effective_ctx_size" -le 0 ] 2>/dev/null && effective_ctx_size=200000
-effective_size=$((effective_ctx_size - 33000))
-autocompact_pct=${CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:-}
-case "$autocompact_pct" in
-  ""|*[!0-9]*) ;;
-  *)
-    strip_zeros autocompact_pct
-    if [ "$autocompact_pct" -ge 1 ] 2>/dev/null \
-      && [ "$autocompact_pct" -le 100 ] 2>/dev/null; then
-      effective_size=$((effective_ctx_size * autocompact_pct / 100))
-    fi
-    ;;
-esac
-if [ "$effective_size" -gt 0 ] 2>/dev/null; then
-  rescaled=$((used * effective_ctx_size / effective_size))
-  if [ "$rescaled" -gt 100 ]; then
-    used=100
-  else
-    used=$rescaled
-  fi
-fi
+# Claude Code measures `used` against the autocompact window; the clamp keeps a
+# malformed payload from widening line 1
+[ "$used" -gt 100 ] 2>/dev/null && used=100
+[ "$used" -lt 0 ] 2>/dev/null && used=0
 
 # 5-char progress bar with 4 shades (░▒▓█), 20 visual steps
 bar=""
@@ -366,7 +349,7 @@ for i in 0 1 2 3 4; do
   fi
 done
 
-# Context color gradient, relative to the rescaled `used` value (100% = autocompact point).
+# Context color gradient (100% is where Claude Code compacts)
 if [ "$used" -ge 90 ]; then
   ctx_color="\033[38;5;203m" # red: compaction imminent or past
 elif [ "$used" -ge 75 ]; then
@@ -388,6 +371,8 @@ sep="  "
 branch=""
 diff_stat=""
 worktree_name=""          # worktree folder name, only when it differs from the branch
+worktree_project=""       # in a worktree, the main checkout's path, for dir
+worktree_root=""          # in a worktree, its root
 worktree_display=""       # worktree name as rendered beside the branch (may be truncated)
 branch_display=""         # branch as rendered beside the worktree name (may be truncated)
 branch_glyph="⌥"          # main checkout
@@ -421,8 +406,8 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
         # after `git worktree move` and gains numeric suffixes on basename
         # collisions. Suppressed when it matches the branch (the common case)
         # so we don't render "feature feature".
-        worktree_name=$(printf '%s\n' "$gitpaths" | sed -n '3p')
-        worktree_name=${worktree_name##*/}
+        worktree_root=$(printf '%s\n' "$gitpaths" | sed -n '3p')
+        worktree_name=${worktree_root##*/}
         # Three folder spellings carry no information the branch doesn't, so
         # they collapse too:
         #   - the branch with slashes flattened to dashes (fix/tpm -> fix-tpm)
@@ -433,9 +418,18 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
         # A collision suffix (fix-tpm-2) deliberately does not: it's the one
         # thing that tells two worktrees on the same branch apart.
         norm_branch=$(printf '%s' "$branch" | tr '/' '-')
-        repo_name=${gcd%/.git}
-        repo_name=${repo_name##*/}
-        repo_name=${repo_name%.git}
+        # The main checkout's path: /work/app for /work/app/.git, for a bare
+        # /work/app.git, and for a bare repo in a hidden folder beside its
+        # worktrees (/work/app/.bare). Only a bare repo loses .git, so a
+        # checkout in app.git/ keeps its name.
+        case $gcd in
+          */.git) worktree_project=${gcd%/.git} ;;
+          *) case ${gcd##*/} in
+               .*) worktree_project=${gcd%/*} ;;
+               *) worktree_project=${gcd%.git} ;;
+             esac ;;
+        esac
+        repo_name=${worktree_project##*/}
         case "$worktree_name" in
           "$norm_branch" | "${branch#worktree-}" | "${repo_name}-${norm_branch}")
             worktree_name="" ;;
@@ -617,7 +611,32 @@ if shown session && ! hidden session && [ -n "$session_id" ] && [ -n "${CLAUDE_C
   session_name=$(middle_truncate "$session_name")
 fi
 
-# ─── Line 1: name, branch, diff, model, context, tpm ───
+# The project's folder name: where Claude Code started (extracted with the
+# payload above), or when it started in a linked worktree the main checkout,
+# since the branch already names the worktree. Git reports physical paths, so
+# the start and home are resolved before comparing. Either drops the
+# characters the session name does.
+if shown dir && ! hidden dir; then
+  if [ -n "$worktree_project" ] && [ -n "$worktree_root" ]; then
+    start_phys=$(CDPATH= cd -- "$start_dir" 2>/dev/null && pwd -P) || start_phys=$start_dir
+    case "$start_phys" in
+      "$worktree_root" | "$worktree_root"/*)
+        home_phys=$(CDPATH= cd -- "${HOME:-/nonexistent}" 2>/dev/null && pwd -P) || home_phys=""
+        dir_name=$(jq -nr --arg p "$worktree_project" --arg home "$home_phys" '
+          ($home | sub("/+$"; "")) as $home | $p
+          | if $home != "" and sub("/+$"; "") == $home then "~" else split("/") | map(select(. != "")) | last // "" end
+          | gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | select(test("\\S"))' 2>/dev/null)
+        ;;
+    esac
+  fi
+  if [ -n "$dir_name" ]; then
+    dir_name=$(middle_truncate "$dir_name")
+  fi
+else
+  dir_name=""
+fi
+
+# ─── Line 1: name, dir, branch, diff, model, context, tpm, cost ───
 
 # emit FORMAT [ARG...]: print one segment, separated from the previous one
 line1_empty=1
@@ -628,6 +647,9 @@ emit() {
 
 if [ -n "$session_name" ]; then
   emit "${dim}⌂ %s${reset}" "$session_name"
+fi
+if [ -n "$dir_name" ]; then
+  emit "${dim}%s/${reset}" "$dir_name"
 fi
 if ! hidden branch && [ -n "$branch" ]; then
   if [ -n "$worktree_name" ]; then
@@ -675,6 +697,14 @@ if [ "$tpm" -gt 0 ]; then
     bolt="ϟ"
   fi
   emit "${dim}${bolt} %s tpm${reset}" "$tpm_display"
+fi
+# Session cost: dollars and cents under $1000, then rounded to the nearest dollar
+if shown cost && ! hidden cost && [ "$cost_cents" -gt 0 ]; then
+  if [ "$cost_cents" -ge 100000 ]; then
+    emit "${dim}\$%d${reset}" "$(((cost_cents + 50) / 100))"
+  else
+    emit "${dim}\$%d.%02d${reset}" "$((cost_cents / 100))" "$((cost_cents % 100))"
+  fi
 fi
 
 # ─── Line 2: rate limit usage, prompt cache ───

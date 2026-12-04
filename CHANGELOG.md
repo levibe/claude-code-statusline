@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.12.0
+
+### Added
+
+- Show the project folder name (`statusline/`) after the session name, opt-in with `CLAUDE_STATUSLINE_SHOW=dir`
+- Show the session cost (`$1.24`) at the end of line 1, opt-in with `CLAUDE_STATUSLINE_SHOW=cost`
+
+### Changed
+
+- Show Claude Code's context percentage as sent instead of rescaling it; `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` no longer affects the statusline
+
 ## 1.11.0
 
 ### Added
