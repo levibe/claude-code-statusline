@@ -31,6 +31,8 @@ pub struct Payload {
     /// Prompt cache expiry, epoch seconds; None when the last response
     /// reported no cache tokens.
     pub cache_expires: Option<i64>,
+    /// The open PR Claude Code found for the branch (its footer badge's).
+    pub pr_number: Option<i64>,
 }
 
 impl Payload {
@@ -66,6 +68,9 @@ impl Payload {
                 .and_then(Value::as_f64)
                 .map(|f| f.floor() as i64)
                 .filter(|&s| s > 0),
+            pr_number: at(&["pr", "number"])
+                .and_then(Value::as_i64)
+                .filter(|&n| n > 0),
         }
     }
 }

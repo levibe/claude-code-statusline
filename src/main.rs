@@ -10,6 +10,7 @@
 mod git;
 mod input;
 mod limits;
+mod pr;
 mod render;
 mod session;
 mod tpm;
@@ -54,6 +55,12 @@ fn main() -> ExitCode {
                     ExitCode::FAILURE
                 }
             };
+        }
+        Some(flag) if flag == pr::BACKGROUND_FLAG => {
+            if let [_, cwd, number, path] = args.as_slice() {
+                pr::refresh(cwd, number, path);
+            }
+            return ExitCode::SUCCESS;
         }
         Some(flag) if flag == update::BACKGROUND_FLAG => {
             let _ = update::run_and_record();
@@ -120,10 +127,12 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
 
     // The transcript scan and the git diff are independent of each other and
     // of the branch lookup, so they run alongside it.
-    let (branch, diff, tpm) = thread::scope(|s| {
+    let (branch, diff, tpm, ahead_behind) = thread::scope(|s| {
         let tpm = (!hide.has("tpm"))
             .then(|| s.spawn(|| tpm::tokens_per_minute(&p.transcript_path, p.duration_ms, now)));
         let diff = (has_cwd && !hide.has("diff")).then(|| s.spawn(|| git::diff(&p.cwd)));
+        let ahead_behind =
+            (has_cwd && !hide.has("branch")).then(|| s.spawn(|| git::ahead_behind(&p.cwd)));
         let branch = (has_cwd && !(hide.has("branch") && hide.has("diff")))
             .then(|| git::branch(&p.cwd, !hide.has("branch")))
             .flatten();
@@ -131,6 +140,7 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
             branch,
             diff.and_then(|h| h.join().ok()),
             tpm.and_then(|h| h.join().ok()).unwrap_or(0),
+            ahead_behind.and_then(|h| h.join().ok()).flatten(),
         )
     });
 
@@ -151,7 +161,8 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
     }
     if let Some(b) = &branch {
         if !hide.has("branch") {
-            line1.push(render::branch(b));
+            let marks = ahead_behind.and_then(|(a, b)| render::ahead_behind(a, b));
+            line1.push(render::branch(b) + &marks.unwrap_or_default());
         }
         // The diff ran alongside the branch lookup; it shows only in a repo
         if let Some(d) = diff.as_ref().and_then(render::diff) {
@@ -168,6 +179,12 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
 
     // ─── Line 2: rate limits, prompt cache ───
     let mut line2 = Vec::new();
+    if !hide.has("pr")
+        && let Some(b) = &branch
+        && let Some(status) = pr::status(&p.cwd, &b.name, p.pr_number)
+    {
+        line2.push(render::pr(&status));
+    }
     if !hide.has("limits") && (p.five_hour.is_some() || p.seven_day.is_some()) {
         let usage = session::UsageState::load(&sid, now_s);
         let windows = [

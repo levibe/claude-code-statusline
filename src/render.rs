@@ -60,6 +60,34 @@ pub fn session_name(name: &str) -> String {
     format!("{DIM}⌂ {}{RESET}", middle_truncate(name))
 }
 
+/// Commits not pushed (↑) and not pulled (↓), dim, joined to the branch.
+pub fn ahead_behind(ahead: u64, behind: u64) -> Option<String> {
+    let parts: Vec<String> = [("↑", ahead), ("↓", behind)]
+        .iter()
+        .filter(|(_, n)| *n > 0)
+        .map(|(g, n)| format!("{g}{n}"))
+        .collect();
+    (!parts.is_empty()).then(|| format!(" {DIM}{}{RESET}", parts.join(" ")))
+}
+
+/// The PR number and why it's in its state, colored by state and linked to
+/// where you'd go next (OSC 8, as Claude Code's statusline docs write it).
+pub fn pr(s: &crate::pr::Status) -> String {
+    use crate::pr::Tone;
+    let color = match s.tone {
+        Tone::Running => YELLOW,
+        Tone::Failed => RED,
+        Tone::Attention => ORANGE,
+        Tone::Ready => GREEN,
+        Tone::Merged => "\x1b[38;5;140m", // GitHub's merged purple
+        Tone::Draft => DIM,
+    };
+    format!(
+        "\x1b]8;;{}\x07{color}#{} {}{RESET}\x1b]8;;\x07",
+        s.link, s.number, s.reason
+    )
+}
+
 pub fn branch(b: &Branch) -> String {
     let (glyph, color) = if b.worktree {
         ("⧉", "\x1b[38;5;182m") // a parallel copy of the repo, in light mauve
