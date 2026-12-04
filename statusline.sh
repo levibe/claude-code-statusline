@@ -327,6 +327,10 @@ if [ -n "$safe_id" ]; then
   fi
 fi
 
+# Claude Code measures `used` against the autocompact window; the cap keeps a
+# malformed payload from widening line 1
+[ "$used" -gt 100 ] 2>/dev/null && used=100
+
 # 5-char progress bar with 4 shades (░▒▓█), 20 visual steps
 bar=""
 for i in 0 1 2 3 4; do
@@ -343,8 +347,7 @@ for i in 0 1 2 3 4; do
   fi
 done
 
-# Context color gradient. Claude Code measures `used` against the autocompact
-# window, so 100% is where it compacts.
+# Context color gradient (100% is where Claude Code compacts)
 if [ "$used" -ge 90 ]; then
   ctx_color="\033[38;5;203m" # red: compaction imminent or past
 elif [ "$used" -ge 75 ]; then

@@ -108,3 +108,10 @@ load 'helpers'
   run run_sl "Opus 4.6" 40 "" "" "" "" "" "" "" "" "" "" 200000
   [[ "$(plain)" == *" 40%"* ]] || false
 }
+
+@test "percentage: capped at 100%" {
+  run run_sl "Opus 4.6" 120
+  [[ "$(plain)" == *" 100%"* ]] || false
+  run run_sl "Opus 4.6" 99999999999
+  [[ "$(plain)" == *" 100%"* ]] || false
+}

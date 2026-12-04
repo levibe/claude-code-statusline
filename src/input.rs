@@ -22,7 +22,7 @@ pub struct Payload {
     pub project_dir: String,
     pub session_id: String,
     pub transcript_path: String,
-    /// Raw context usage percentage, before rescaling.
+    /// Context usage percentage as Claude Code sends it.
     pub used: i64,
     /// Validated model name, or "unknown".
     pub model: String,
