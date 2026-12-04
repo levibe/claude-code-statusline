@@ -327,34 +327,6 @@ if [ -n "$safe_id" ]; then
   fi
 fi
 
-# Rescale context percentage so 100% displayed matches the actual autocompact
-# point. Claude Code reserves ~33k tokens as an autocompact buffer, so without
-# rescaling, users see "70% used" and get surprised by compaction at what looks
-# like 83%. Runs after the cache block because cached ctx_size may replace the
-# live value.
-effective_ctx_size=$ctx_size
-[ "$effective_ctx_size" -le 0 ] 2>/dev/null && effective_ctx_size=200000
-effective_size=$((effective_ctx_size - 33000))
-autocompact_pct=${CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:-}
-case "$autocompact_pct" in
-  ""|*[!0-9]*) ;;
-  *)
-    strip_zeros autocompact_pct
-    if [ "$autocompact_pct" -ge 1 ] 2>/dev/null \
-      && [ "$autocompact_pct" -le 100 ] 2>/dev/null; then
-      effective_size=$((effective_ctx_size * autocompact_pct / 100))
-    fi
-    ;;
-esac
-if [ "$effective_size" -gt 0 ] 2>/dev/null; then
-  rescaled=$((used * effective_ctx_size / effective_size))
-  if [ "$rescaled" -gt 100 ]; then
-    used=100
-  else
-    used=$rescaled
-  fi
-fi
-
 # 5-char progress bar with 4 shades (░▒▓█), 20 visual steps
 bar=""
 for i in 0 1 2 3 4; do
@@ -371,7 +343,8 @@ for i in 0 1 2 3 4; do
   fi
 done
 
-# Context color gradient, relative to the rescaled `used` value (100% = autocompact point).
+# Context color gradient. Claude Code measures `used` against the autocompact
+# window, so 100% is where it compacts.
 if [ "$used" -ge 90 ]; then
   ctx_color="\033[38;5;203m" # red: compaction imminent or past
 elif [ "$used" -ge 75 ]; then

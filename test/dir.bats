@@ -7,7 +7,7 @@ load 'helpers'
 run_dir() {
   make_json "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$1" \
     | jq --arg p "${2-}" 'if $p != "" then .workspace.project_dir = $p else . end' \
-    | env CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=100 sh "$SCRIPT"
+    | sh "$SCRIPT"
 }
 
 @test "dir: off by default" {

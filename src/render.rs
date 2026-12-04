@@ -104,22 +104,6 @@ pub fn model(name: &str, ctx_size: i64) -> String {
     format!("{LIGHT}✦ {name}{RESET}{one_m}")
 }
 
-/// Rescale context usage so 100% matches the actual autocompact point rather
-/// than the raw window: Claude Code reserves ~33k tokens as an autocompact
-/// buffer, so an unscaled 70% compacts at what looks like 83%.
-pub fn rescale_context(used: i64, ctx_size: i64, autocompact_override: Option<&str>) -> i64 {
-    let size = if ctx_size <= 0 { 200_000 } else { ctx_size };
-    let effective = match autocompact_override.and_then(crate::input::parse_digits) {
-        Some(pct @ 1..=100) => size.saturating_mul(pct) / 100,
-        _ => size - 33_000,
-    };
-    if effective <= 0 {
-        return used;
-    }
-    // Saturating: an absurd payload shouldn't wrap to a negative percentage
-    (used.saturating_mul(size) / effective).min(100)
-}
-
 /// A 5-character bar in 4 shades (░▒▓█), 20 visual steps.
 pub fn context(used: i64) -> String {
     let bar: String = (0..5)
@@ -335,13 +319,7 @@ mod tests {
     }
 
     #[test]
-    fn rescale() {
-        assert_eq!(rescale_context(70, 200_000, None), 83);
-        assert_eq!(rescale_context(95, 200_000, None), 100);
-        assert_eq!(rescale_context(70, 200_000, Some("100")), 70);
-        assert_eq!(rescale_context(40, 200_000, Some("50")), 80);
-        assert_eq!(rescale_context(70, 200_000, Some("abc")), 83);
-        assert_eq!(rescale_context(i64::MAX / 2, 1_000_000, None), 100);
+    fn context_bar_floor() {
         assert_eq!(context(i64::MIN).matches('░').count(), 5);
     }
 

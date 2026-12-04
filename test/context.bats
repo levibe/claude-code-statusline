@@ -95,3 +95,16 @@ load 'helpers'
   # \033[38;5;203m = red
   [[ "$output" == *$'\033[38;5;203m'"████"* ]] || false
 }
+
+@test "percentage: shown as Claude Code sends it, whatever the window" {
+  run run_sl "Opus 4.6" 70 "" "" "" "" "" "" "" "" "" "" 200000
+  [[ "$(plain)" == *" 70%"* ]] || false
+  run run_sl "Opus 4.6" 97 "" "" "" "" "" "" "" "" "" "" 1000000
+  [[ "$(plain)" == *" 97%"* ]] || false
+}
+
+@test "percentage: CLAUDE_AUTOCOMPACT_PCT_OVERRIDE doesn't change it" {
+  export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=50
+  run run_sl "Opus 4.6" 40 "" "" "" "" "" "" "" "" "" "" 200000
+  [[ "$(plain)" == *" 40%"* ]] || false
+}

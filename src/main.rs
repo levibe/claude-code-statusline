@@ -135,11 +135,8 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
     });
 
     let (model, ctx_size) = session::resolve_model(&sid, &p.model, p.ctx_size, p.duration_ms);
-    let used = render::rescale_context(
-        p.used,
-        ctx_size,
-        env::var("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE").ok().as_deref(),
-    );
+    // Claude Code measures used_percentage against the autocompact window
+    let used = p.used;
 
     // ─── Line 1: name, dir, branch, diff, model, context, tpm, cost ───
     let mut line1 = Vec::new();

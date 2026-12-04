@@ -150,7 +150,6 @@ To work on it, you also need the tools in [Development](#development).
 
 ## How it works
 
-- Scales context usage so 100% is where Claude Code autocompacts, not the raw window: it reserves about 33k tokens, so an unscaled 70% compacts at what looks like 83%
 - Tracks text diffs, untracked files, and binary file changes (binary files count as +1 added or -1 removed)
 - Counts untracked lines up to 10k, then marks the count with ⚠, so huge untracked files don't slow it down
 - Throughput counts tokens added to the conversation plus model output over the last 5 minutes of the transcript, subagents included; re-reading or re-caching existing context is not new work and does not count
