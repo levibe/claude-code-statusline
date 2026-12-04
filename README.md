@@ -23,6 +23,7 @@ A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, c
 | Indicator | Description | Thresholds |
 |---|---|---|
 | **Session name** | Claude Code session name ([opt-in](#configuration)) |  |
+| **Directory** | Project folder name ([opt-in](#configuration)) |  |
 | **Branch** | Current git branch |  |
 | **Diff** | Uncommitted additions and deletions |  |
 | **Model** | Active Claude model |  |
@@ -130,6 +131,7 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 | Name | Shows |
 |---|---|
 | `session` | Session name, first on line 1. Read from Claude Code's undocumented session files |
+| `dir` | Folder Claude Code started in (`~/` at home), or in a worktree the main checkout's folder. After the session name |
 | `cost` | Session cost, last on line 1. Claude Code's estimate at API prices, not what a subscription bills |
 
 

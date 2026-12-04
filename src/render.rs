@@ -1,6 +1,6 @@
 //! Segment formatting and colors.
 //!
-//! Line 1: ⌂ name  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
+//! Line 1: ⌂ name  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
 //! Line 2: 5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 
 use unicode_segmentation::UnicodeSegmentation;
@@ -58,6 +58,12 @@ pub fn middle_truncate(s: &str) -> String {
 /// the branch.
 pub fn session_name(name: &str) -> String {
     format!("{DIM}⌂ {}{RESET}", middle_truncate(name))
+}
+
+/// The project's folder name, dim like the session name, with a trailing
+/// slash as `ls -F` marks folders. Truncated first, so the slash always shows.
+pub fn dir(name: &str) -> String {
+    format!("{DIM}{}/{RESET}", middle_truncate(name))
 }
 
 pub fn branch(b: &Branch) -> String {
