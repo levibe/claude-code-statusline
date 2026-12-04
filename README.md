@@ -23,7 +23,7 @@ A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, c
 | Indicator | Description | Thresholds |
 |---|---|---|
 | **Session name** | Claude Code session name ([opt-in](#configuration)) |  |
-| **Directory** | Project folder name ([opt-in](#configuration)) |  |
+| **Project** | Project folder name ([opt-in](#configuration)) |  |
 | **Branch** | Current git branch |  |
 | **Diff** | Uncommitted additions and deletions |  |
 | **Model** | Active Claude model |  |
