@@ -167,12 +167,12 @@ pub fn tpm(tpm: i64) -> Option<String> {
     Some(format!("{DIM}{bolt} {display} tpm{RESET}"))
 }
 
-/// Session cost, dim: dollars and cents under $100, whole dollars from there,
-/// as tpm drops its decimal from 100k. None at zero cents.
+/// Session cost, dim: dollars and cents under $1000, then rounded to the
+/// nearest dollar. None at zero cents.
 pub fn cost(cents: i64) -> Option<String> {
     match cents {
         ..=0 => None,
-        10_000.. => Some(format!("{DIM}${}{RESET}", cents / 100)),
+        100_000.. => Some(format!("{DIM}${}{RESET}", (cents + 50) / 100)),
         _ => Some(format!("{DIM}${}.{:02}{RESET}", cents / 100, cents % 100)),
     }
 }
@@ -289,8 +289,10 @@ mod tests {
         assert_eq!(cost(0), None);
         assert_eq!(plain(5).unwrap(), "$0.05");
         assert_eq!(plain(9999).unwrap(), "$99.99");
-        assert_eq!(plain(10_000).unwrap(), "$100");
-        assert_eq!(plain(123_499).unwrap(), "$1234");
+        assert_eq!(plain(99_999).unwrap(), "$999.99");
+        assert_eq!(plain(100_000).unwrap(), "$1000");
+        assert_eq!(plain(123_449).unwrap(), "$1234");
+        assert_eq!(plain(123_450).unwrap(), "$1235");
     }
 
     #[test]

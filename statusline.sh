@@ -678,10 +678,10 @@ if [ "$tpm" -gt 0 ]; then
   fi
   emit "${dim}${bolt} %s tpm${reset}" "$tpm_display"
 fi
-# Session cost: dollars and cents under $100, whole dollars from there
+# Session cost: dollars and cents under $1000, then rounded to the nearest dollar
 if shown cost && ! hidden cost && [ "$cost_cents" -gt 0 ]; then
-  if [ "$cost_cents" -ge 10000 ]; then
-    emit "${dim}\$%d${reset}" "$((cost_cents / 100))"
+  if [ "$cost_cents" -ge 100000 ]; then
+    emit "${dim}\$%d${reset}" "$(((cost_cents + 50) / 100))"
   else
     emit "${dim}\$%d.%02d${reset}" "$((cost_cents / 100))" "$((cost_cents % 100))"
   fi

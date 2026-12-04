@@ -18,13 +18,15 @@ run_cost() {
   [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%  \$1.50" ]
 }
 
-@test "cost: drops the cents from \$100" {
-  CLAUDE_STATUSLINE_SHOW=cost run run_cost 99.99
-  [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%  \$99.99" ]
-  CLAUDE_STATUSLINE_SHOW=cost run run_cost 100
-  [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%  \$100" ]
-  CLAUDE_STATUSLINE_SHOW=cost run run_cost 1234.99
+@test "cost: rounds to the nearest dollar from \$1000" {
+  CLAUDE_STATUSLINE_SHOW=cost run run_cost 999.99
+  [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%  \$999.99" ]
+  CLAUDE_STATUSLINE_SHOW=cost run run_cost 1000
+  [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%  \$1000" ]
+  CLAUDE_STATUSLINE_SHOW=cost run run_cost 1234.49
   [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%  \$1234" ]
+  CLAUDE_STATUSLINE_SHOW=cost run run_cost 1234.5
+  [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%  \$1235" ]
 }
 
 @test "cost: rounds to the nearest cent" {
