@@ -9,7 +9,7 @@
 
 ### Changed
 
-- Show Claude Code's own context percentage, which counts toward the autocompact window, instead of rescaling it; `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` no longer affects the statusline
+- Show Claude Code's context percentage as sent instead of rescaling it; `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` no longer affects the statusline
 
 ## 1.11.0
 

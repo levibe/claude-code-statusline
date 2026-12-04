@@ -109,7 +109,9 @@ load 'helpers'
   [[ "$(plain)" == *" 40%"* ]] || false
 }
 
-@test "percentage: capped at 100%" {
+@test "percentage: clamped to 0-100%" {
+  run run_sl "Opus 4.6" -5
+  [[ "$(plain)" == *" 0%"* ]] || false
   run run_sl "Opus 4.6" 120
   [[ "$(plain)" == *" 100%"* ]] || false
   run run_sl "Opus 4.6" 99999999999

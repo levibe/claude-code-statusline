@@ -327,9 +327,10 @@ if [ -n "$safe_id" ]; then
   fi
 fi
 
-# Claude Code measures `used` against the autocompact window; the cap keeps a
+# Claude Code measures `used` against the autocompact window; the clamp keeps a
 # malformed payload from widening line 1
 [ "$used" -gt 100 ] 2>/dev/null && used=100
+[ "$used" -lt 0 ] 2>/dev/null && used=0
 
 # 5-char progress bar with 4 shades (░▒▓█), 20 visual steps
 bar=""
