@@ -113,6 +113,7 @@ eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" '
   def int: if type == "number" then floor else 0 end;
   "cwd=\(get(.cwd) | str | @sh)",
   "dir_name=\((get(.workspace.project_dir) | str) as $p | if $p != "" then $p else get(.cwd) | str end | if $home != "" and sub("/+$"; "") == $home then "~" else split("/") | map(select(. != "")) | last // "" end | gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | if test("\\S") then . else "" end | @sh)",
+  "start_dir=\((get(.workspace.project_dir) | str) as $p | if $p != "" then $p else get(.cwd) | str end | @sh)",
   "session_id=\(get(.session_id) | str | @sh)",
   "transcript_path=\(get(.transcript_path) | str | @sh)",
   "used=\(get(.context_window.used_percentage) | int | @sh)",
@@ -130,7 +131,7 @@ eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" '
 
 # Defaults if jq fails or fields are missing
 cwd=${cwd:-}; session_id=${session_id:-}; transcript_path=${transcript_path:-}
-dir_name=${dir_name:-}
+dir_name=${dir_name:-}; start_dir=${start_dir:-}
 used=${used:-0}; model=${model:-unknown}; ctx_size=${ctx_size:-0}
 duration_ms=${duration_ms:-0}; cost_cents=${cost_cents:-0}
 rl_5h_pct=${rl_5h_pct:-}; rl_5h_reset=${rl_5h_reset:-}
@@ -393,7 +394,8 @@ sep="  "
 branch=""
 diff_stat=""
 worktree_name=""          # worktree folder name, only when it differs from the branch
-worktree_project=""       # in a worktree, the main checkout's folder name, for dir
+worktree_project=""       # in a worktree, the main checkout's path, for dir
+worktree_root=""          # in a worktree, its root
 worktree_display=""       # worktree name as rendered beside the branch (may be truncated)
 branch_display=""         # branch as rendered beside the worktree name (may be truncated)
 branch_glyph="⌥"          # main checkout
@@ -427,8 +429,8 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
         # after `git worktree move` and gains numeric suffixes on basename
         # collisions. Suppressed when it matches the branch (the common case)
         # so we don't render "feature feature".
-        worktree_name=$(printf '%s\n' "$gitpaths" | sed -n '3p')
-        worktree_name=${worktree_name##*/}
+        worktree_root=$(printf '%s\n' "$gitpaths" | sed -n '3p')
+        worktree_name=${worktree_root##*/}
         # Three folder spellings carry no information the branch doesn't, so
         # they collapse too:
         #   - the branch with slashes flattened to dashes (fix/tpm -> fix-tpm)
@@ -439,12 +441,16 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
         # A collision suffix (fix-tpm-2) deliberately does not: it's the one
         # thing that tells two worktrees on the same branch apart.
         norm_branch=$(printf '%s' "$branch" | tr '/' '-')
-        # Only a bare repo loses .git, so a checkout in app.git/ keeps its name
+        # The main checkout's path: /work/app for /work/app/.git, for a bare
+        # /work/app.git, and for a bare repo in a hidden folder beside its
+        # worktrees (/work/app/.bare). Only a bare repo loses .git, so a
+        # checkout in app.git/ keeps its name.
         case $gcd in
-          */.git) repo_name=${gcd%/.git}; repo_name=${repo_name##*/} ;;
-          *) repo_name=${gcd##*/}; repo_name=${repo_name%.git} ;;
+          */.git) worktree_project=${gcd%/.git} ;;
+          */.*) worktree_project=${gcd%/*} ;;
+          *) worktree_project=${gcd%.git} ;;
         esac
-        worktree_project=$repo_name
+        repo_name=${worktree_project##*/}
         case "$worktree_name" in
           "$norm_branch" | "${branch#worktree-}" | "${repo_name}-${norm_branch}")
             worktree_name="" ;;
@@ -627,11 +633,22 @@ if shown session && ! hidden session && [ -n "$session_id" ] && [ -n "${CLAUDE_C
 fi
 
 # The project's folder name: where Claude Code started (extracted with the
-# payload above), or in a linked worktree the main checkout, since the branch
-# already names the worktree. Either drops the characters the session name does.
+# payload above), or when it started in a linked worktree the main checkout,
+# since the branch already names the worktree. Git reports physical paths, so
+# the start and home are resolved before comparing. Either drops the
+# characters the session name does.
 if shown dir && ! hidden dir; then
-  if [ -n "$worktree_project" ]; then
-    dir_name=$(printf '%s' "$worktree_project" | jq -Rrs 'gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | select(test("\\S"))' 2>/dev/null)
+  if [ -n "$worktree_project" ] && [ -n "$worktree_root" ]; then
+    start_phys=$(CDPATH= cd -- "$start_dir" 2>/dev/null && pwd -P) || start_phys=$start_dir
+    case "$start_phys" in
+      "$worktree_root" | "$worktree_root"/*)
+        home_phys=$(CDPATH= cd -- "${HOME:-/nonexistent}" 2>/dev/null && pwd -P) || home_phys=""
+        dir_name=$(jq -nr --arg p "$worktree_project" --arg home "$home_phys" '
+          ($home | sub("/+$"; "")) as $home | $p
+          | if $home != "" and sub("/+$"; "") == $home then "~" else split("/") | map(select(. != "")) | last // "" end
+          | gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | select(test("\\S"))' 2>/dev/null)
+        ;;
+    esac
   fi
   if [ -n "$dir_name" ]; then
     dir_name=$(middle_truncate "$dir_name")

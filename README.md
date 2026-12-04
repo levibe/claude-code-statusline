@@ -131,7 +131,7 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 | Name | Shows |
 |---|---|
 | `session` | Session name, first on line 1. Read from Claude Code's undocumented session files |
-| `dir` | Folder Claude Code started in (`~/` at home), or in a worktree the main checkout's folder. After the session name |
+| `dir` | Folder Claude Code started in (`~/` at home), or the main checkout's folder when that's a worktree. After the session name |
 | `cost` | Session cost, last on line 1. Claude Code's estimate at API prices, not what a subscription bills |
 
 

@@ -109,6 +109,24 @@ impl Names {
     }
 }
 
+/// The folder `dir` names, given where Claude Code started. Git reports
+/// physical paths, so the start and home are resolved before comparing.
+fn dir_name(start: &str, branch: Option<&git::Branch>) -> Option<String> {
+    let home = env::var("HOME").unwrap_or_default();
+    let physical = |p: &str| {
+        std::fs::canonicalize(p)
+            .ok()
+            .and_then(|p| p.to_str().map(str::to_owned))
+            .unwrap_or_else(|| p.to_owned())
+    };
+    match branch.and_then(|b| b.project.as_ref()) {
+        Some(project) if project.contains(&physical(start)) => {
+            input::folder(&project.checkout, &physical(&home))
+        }
+        _ => input::folder(start, &home),
+    }
+}
+
 fn statusline(p: &Payload, now: SystemTime) -> String {
     let hide = Names::from_env("CLAUDE_STATUSLINE_HIDE");
     let show = Names::from_env("CLAUDE_STATUSLINE_SHOW");
@@ -149,21 +167,16 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
     {
         line1.push(render::session_name(&name));
     }
-    // The project's folder: where Claude Code started, or in a linked
-    // worktree the main checkout, since the branch already names the worktree
+    // The project's folder: where Claude Code started, or when it started in
+    // a linked worktree the main checkout, since the branch names the worktree
+    let start = if p.project_dir.is_empty() {
+        &p.cwd
+    } else {
+        &p.project_dir
+    };
     if show.has("dir")
         && !hide.has("dir")
-        && let Some(name) = match branch.as_ref().and_then(|b| b.project.as_deref()) {
-            Some(project) => input::printable(project),
-            None => input::folder(
-                if p.project_dir.is_empty() {
-                    &p.cwd
-                } else {
-                    &p.project_dir
-                },
-                &env::var("HOME").unwrap_or_default(),
-            ),
-        }
+        && let Some(name) = dir_name(start, branch.as_ref())
     {
         line1.push(render::dir(&name));
     }
