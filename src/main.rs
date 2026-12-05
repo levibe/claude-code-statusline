@@ -57,8 +57,8 @@ fn main() -> ExitCode {
             };
         }
         Some(flag) if flag == pr::BACKGROUND_FLAG => {
-            if let [_, cwd, number, path] = args.as_slice() {
-                pr::refresh(cwd, number, path);
+            if let [_, cwd, branch, number, path] = args.as_slice() {
+                pr::refresh(cwd, branch, number, path);
             }
             return ExitCode::SUCCESS;
         }
@@ -143,8 +143,9 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
     let sid = session::safe_id(&p.session_id);
     let has_cwd = !p.cwd.is_empty();
 
-    // The transcript scan and the git diff are independent of each other and
-    // of the branch lookup, so they run alongside it.
+    // The transcript scan, the git diff, and the upstream count are
+    // independent of each other and of the branch lookup, so they run
+    // alongside it.
     let (branch, diff, tpm, ahead_behind) = thread::scope(|s| {
         let tpm = (!hide.has("tpm"))
             .then(|| s.spawn(|| tpm::tokens_per_minute(&p.transcript_path, p.duration_ms, now)));
@@ -190,7 +191,8 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
     }
     if let Some(b) = &branch {
         if !hide.has("branch") {
-            let marks = ahead_behind.and_then(|(a, b)| render::ahead_behind(a, b));
+            let marks =
+                ahead_behind.and_then(|(ahead, behind)| render::ahead_behind(ahead, behind));
             line1.push(render::branch(b) + &marks.unwrap_or_default());
         }
         // The diff ran alongside the branch lookup; it shows only in a repo

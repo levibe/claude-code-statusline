@@ -24,7 +24,7 @@ A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, c
 |---|---|---|
 | **Session name** | Claude Code session name ([opt-in](#configuration)) |  |
 | **Project** | Project folder name ([opt-in](#configuration)) |  |
-| **Branch** | Current git branch |  |
+| **Branch** | Current git branch, with commits to push (↑) and pull (↓) |  |
 | **Diff** | Uncommitted additions and deletions |  |
 | **Model** | Active Claude model |  |
 | **Context** | Usage bar and percentage, where 100% is autocompact | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
@@ -154,6 +154,7 @@ To work on it, you also need the tools in [Development](#development).
 - Counts untracked lines up to 10k, then marks the count with ⚠, so huge untracked files don't slow it down
 - Throughput counts tokens added to the conversation plus model output over the last 5 minutes of the transcript, subagents included; re-reading or re-caching existing context is not new work and does not count
 - Shows short SHA on detached HEAD; falls back to symbolic ref in empty repos
+- Counts commits to push and pull against the branch's upstream as of the last fetch; it never fetches, so `↓` updates when you or your editor do
 - Marks a linked git worktree with a distinct icon and color, separating it from the main checkout. When the worktree's folder name differs from its branch, both are shown, each shortened in the middle past 19 columns (characters in the script). Flattened slashes, Claude Code's own `worktree-<name>` branch prefix, and a repo-name folder prefix don't count as a difference
 - Computes prompt cache warmth from `expires_at` against the clock rather than trusting the `warm` flag, which can lag when Claude Code re-runs the statusline at the moment of expiry
 - Keeps each session's model name from showing in another session (works around a [Claude Code bug](https://github.com/anthropics/claude-code/issues/19570))
