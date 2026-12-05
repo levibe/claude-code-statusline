@@ -105,6 +105,17 @@ pub fn branch(cwd: &str, detect_worktree: bool) -> Option<Branch> {
     })
 }
 
+/// Commits ahead of and behind the upstream branch, as of the last fetch.
+/// None without an upstream.
+pub fn ahead_behind(cwd: &str) -> Option<(u64, u64)> {
+    let out = git(
+        cwd,
+        &["rev-list", "--left-right", "--count", "HEAD...@{upstream}"],
+    );
+    let (ahead, behind) = out.split_once('\t')?;
+    Some((ahead.parse().ok()?, behind.parse().ok()?))
+}
+
 fn name(cwd: &str) -> Option<Branch> {
     let mut name = git(cwd, &["rev-parse", "--abbrev-ref", "HEAD"]);
     if name == "HEAD" {

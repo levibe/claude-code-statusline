@@ -66,6 +66,16 @@ pub fn dir(name: &str) -> String {
     format!("{DIM}{}/{RESET}", middle_truncate(name))
 }
 
+/// Commits not pushed (↑) and not pulled (↓), dim, joined to the branch.
+pub fn ahead_behind(ahead: u64, behind: u64) -> Option<String> {
+    let parts: Vec<String> = [("↑", ahead), ("↓", behind)]
+        .iter()
+        .filter(|(_, n)| *n > 0)
+        .map(|(g, n)| format!("{g}{n}"))
+        .collect();
+    (!parts.is_empty()).then(|| format!(" {DIM}{}{RESET}", parts.join(" ")))
+}
+
 pub fn branch(b: &Branch) -> String {
     let (glyph, color) = if b.worktree {
         ("⧉", "\x1b[38;5;182m") // a parallel copy of the repo, in light mauve

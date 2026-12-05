@@ -1,5 +1,5 @@
 #!/bin/sh
-# Line 1: ⌂ name (opt-in)  dir/ (opt-in)  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN (opt-in)
+# Line 1: ⌂ name (opt-in)  dir/ (opt-in)  ⌥ branch ↑N ↓N  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN (opt-in)
 # Line 2: 5h N% XhYm  7d N% XdYh  cache Nm   (rate limits shown when on pace / ≥75%; cache when ≤15m left or cold)
 
 TPM_WINDOW_MS=300000     # 5 minutes
@@ -375,6 +375,7 @@ worktree_project=""       # in a worktree, the main checkout's path, for dir
 worktree_root=""          # in a worktree, its root
 worktree_display=""       # worktree name as rendered beside the branch (may be truncated)
 branch_display=""         # branch as rendered beside the worktree name (may be truncated)
+ahead_behind=""           # commits not pushed (↑N) and not pulled (↓N)
 branch_glyph="⌥"          # main checkout
 branch_color="\033[38;5;116m" # cyan
 if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
@@ -441,6 +442,14 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
           worktree_display=$(middle_truncate "$worktree_name")
           branch_display=$(middle_truncate "$branch")
         fi
+      fi
+      # Counted against the upstream as of the last fetch; no upstream, no count
+      if counts=$(git --no-optional-locks -C "$cwd" rev-list --left-right --count 'HEAD...@{upstream}' 2>/dev/null); then
+        read -r ahead behind <<EOF
+$counts
+EOF
+        [ "$ahead" -gt 0 ] 2>/dev/null && ahead_behind="↑$ahead"
+        [ "$behind" -gt 0 ] 2>/dev/null && ahead_behind="${ahead_behind:+$ahead_behind }↓$behind"
       fi
     fi
     if ! hidden diff; then
@@ -657,6 +666,9 @@ if ! hidden branch && [ -n "$branch" ]; then
     emit "${branch_color}${branch_glyph} %s${reset} ${dim}%s${reset}" "$worktree_display" "$branch_display"
   else
     emit "${branch_color}${branch_glyph} %s${reset}" "$branch"
+  fi
+  if [ -n "$ahead_behind" ]; then
+    printf " ${dim}%s${reset}" "$ahead_behind"
   fi
 fi
 if [ -n "$diff_stat" ]; then

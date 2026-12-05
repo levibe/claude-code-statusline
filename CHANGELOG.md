@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Show commits to push (`↑2`) and pull (`↓1`) after the branch
+
 ## 1.12.0
 
 ### Added

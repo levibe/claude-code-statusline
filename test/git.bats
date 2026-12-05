@@ -350,3 +350,87 @@ SH
   [[ "$(plain)" == *" +10000 "* ]] || false
   [[ "$(plain)" != *"⚠"* ]] || false
 }
+
+# ─── Ahead / behind upstream ───
+
+# Empty commits on the current branch of $TEST_GIT_REPO ($1 = how many)
+commit_n() {
+  local i=0
+  while [ "$i" -lt "$1" ]; do
+    i=$((i + 1))
+    git -C "$TEST_GIT_REPO" -c user.name=test -c user.email=test@test commit --allow-empty -m "$(git -C "$TEST_GIT_REPO" branch --show-current) $i" >/dev/null 2>&1
+  done
+}
+
+# main tracks a local branch "up"; main gains $1 commits, up gains $2
+make_tracking_repo() {
+  make_git_repo
+  git -C "$TEST_GIT_REPO" branch up
+  git -C "$TEST_GIT_REPO" branch -u up >/dev/null 2>&1
+  commit_n "$1"
+  git -C "$TEST_GIT_REPO" checkout -q up
+  commit_n "$2"
+  git -C "$TEST_GIT_REPO" checkout -q main
+}
+
+@test "git: shows commits not pushed" {
+  make_tracking_repo 2 0
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" == "⌥ main ↑2  ✦"* ]] || false
+}
+
+@test "git: shows commits not pulled" {
+  make_tracking_repo 0 3
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" == "⌥ main ↓3  ✦"* ]] || false
+}
+
+@test "git: shows both when the branch has diverged" {
+  make_tracking_repo 2 1
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" == "⌥ main ↑2 ↓1  ✦"* ]] || false
+}
+
+@test "git: nothing when in step with the upstream" {
+  make_tracking_repo 0 0
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" == "⌥ main  ✦"* ]] || false
+}
+
+@test "git: nothing without an upstream" {
+  make_git_repo
+  commit_n 2
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" == "⌥ main  ✦"* ]] || false
+}
+
+@test "git: the counts sit before the diff" {
+  make_tracking_repo 1 0
+  printf 'a\n' > "$TEST_GIT_REPO/new.txt"
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" == "⌥ main ↑1  +1  ✦"* ]] || false
+}
+
+@test "git: hiding the branch hides the counts" {
+  make_tracking_repo 2 1
+  CLAUDE_STATUSLINE_HIDE=branch run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" != *"↑"* ]] || false
+  [[ "$(plain)" != *"↓"* ]] || false
+}
+
+@test "git: the counts follow the branch in a worktree pair" {
+  make_git_repo
+  make_worktree wt -b feature
+  git -C "$TEST_WORKTREE" branch -u main >/dev/null 2>&1
+  git -C "$TEST_WORKTREE" -c user.name=test -c user.email=test@test commit --allow-empty -m "wt 1" >/dev/null 2>&1
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_WORKTREE"
+  [[ "$(plain)" == "⧉ wt feature ↑1  ✦"* ]] || false
+}
+
+@test "git: nothing on a detached HEAD" {
+  make_tracking_repo 2 1
+  git -C "$TEST_GIT_REPO" checkout -q --detach HEAD
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" != *"↑"* ]] || false
+  [[ "$(plain)" != *"↓"* ]] || false
+}
