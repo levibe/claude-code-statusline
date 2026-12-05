@@ -136,12 +136,15 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
     let sid = session::safe_id(&p.session_id);
     let has_cwd = !p.cwd.is_empty();
 
-    // The transcript scan and the git diff are independent of each other and
-    // of the branch lookup, so they run alongside it.
-    let (branch, diff, tpm) = thread::scope(|s| {
+    // The transcript scan, the git diff, and the upstream count are
+    // independent of each other and of the branch lookup, so they run
+    // alongside it.
+    let (branch, diff, tpm, ahead_behind) = thread::scope(|s| {
         let tpm = (!hide.has("tpm"))
             .then(|| s.spawn(|| tpm::tokens_per_minute(&p.transcript_path, p.duration_ms, now)));
         let diff = (has_cwd && !hide.has("diff")).then(|| s.spawn(|| git::diff(&p.cwd)));
+        let ahead_behind =
+            (has_cwd && !hide.has("branch")).then(|| s.spawn(|| git::ahead_behind(&p.cwd)));
         let branch = (has_cwd && !(hide.has("branch") && hide.has("diff")))
             .then(|| git::branch(&p.cwd, !hide.has("branch")))
             .flatten();
@@ -149,6 +152,7 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
             branch,
             diff.and_then(|h| h.join().ok()),
             tpm.and_then(|h| h.join().ok()).unwrap_or(0),
+            ahead_behind.and_then(|h| h.join().ok()).flatten(),
         )
     });
 
@@ -180,7 +184,9 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
     }
     if let Some(b) = &branch {
         if !hide.has("branch") {
-            line1.push(render::branch(b));
+            let marks =
+                ahead_behind.and_then(|(ahead, behind)| render::ahead_behind(ahead, behind));
+            line1.push(render::branch(b) + &marks.unwrap_or_default());
         }
         // The diff ran alongside the branch lookup; it shows only in a repo
         if let Some(d) = diff.as_ref().and_then(render::diff) {
