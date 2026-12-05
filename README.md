@@ -6,7 +6,7 @@
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
 ![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)
 
-A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, context, throughput, rate limit usage, and prompt cache state, each of which you can turn off.
+A fast, clean and customizable Claude Code statusline, written in Rust. It shows branch, diff, model, context, throughput, rate limits, and prompt cache, with optional session name, project folder, and cost.
 
 <img width="685" alt="A calm session: branch, diff, model, context, throughput" src="screenshots/default.png" />
 
@@ -33,9 +33,9 @@ A fast, beautiful, minimal Claude Code statusline showing branch, diff, model, c
 | **Rate limits** | 5-hour and 7-day usage, with time to reset | Shown on first use, when on pace to hit the limit, and at 75% and above. Grey <50%, yellow 50%, orange 75%, red 90% |
 | **Prompt cache** | Time until the prompt cache goes cold, then `cache cold` | Shown in the last 15 minutes and once cold. Yellow from 15m, orange under 10m, red under 5m, blue when cold |
 
-<img width="685" alt="Every indicator at once" src="screenshots/everything.png" />
+<img width="685" alt="Most indicators at once" src="screenshots/everything.png" />
 
-*Every indicator at once: context near compaction, throughput in the top tier, both rate limit windows on pace, and the prompt cache about to go cold.*
+*Most indicators at once: commits to push and pull, context near compaction, throughput in the top tier, the session cost, both rate limit windows on pace, and the prompt cache about to go cold.*
 
 Indicators without data are hidden rather than shown empty, and any indicator can be turned off. See [Configuration](#configuration).
 
@@ -116,7 +116,7 @@ Or add it to the `env` block in the same file, which the statusline inherits:
 
 | Name | Hides |
 |---|---|
-| `branch` | Branch name and worktree marker |
+| `branch` | Branch name, worktree marker, and commits to push and pull |
 | `diff` | Uncommitted additions and deletions |
 | `model` | Model name and 1M marker |
 | `context` | Context usage bar and percentage |
