@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Describe the statusline as fast, clean and customizable in the README and crate metadata
+
 ## 1.13.0
 
 ### Added

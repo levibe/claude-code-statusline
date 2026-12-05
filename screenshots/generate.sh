@@ -126,17 +126,18 @@ render() {
     --arg cwd "$cwd" --arg sid "$sid" --arg model "$MODEL" --arg transcript "$transcript" \
     --argjson used "$USED" --argjson ctx "$CTX" --argjson tpm "$TPM" --argjson now "$now" \
     --arg rl5 "$RL5" --arg rl5_in "$RL5_IN" --arg rl7 "$RL7" --arg rl7_in "$RL7_IN" \
-    --arg cache "$CACHE" --arg cache_in "$CACHE_IN" '
+    --arg cache "$CACHE" --arg cache_in "$CACHE_IN" --arg cost "$COST" '
     { cwd: $cwd, session_id: $sid, transcript_path: $transcript, model: { display_name: $model },
       context_window: { used_percentage: $used, context_window_size: $ctx,
                         total_input_tokens: $tpm, total_output_tokens: 0 },
       cost: { total_duration_ms: 60000 } }
+    | if $cost != "" then .cost.total_cost_usd = ($cost | tonumber) else . end
     | if $rl5 != "" then .rate_limits.five_hour = { used_percentage: ($rl5 | tonumber), resets_at: ($now + ($rl5_in | tonumber)) } else . end
     | if $rl7 != "" then .rate_limits.seven_day = { used_percentage: ($rl7 | tonumber), resets_at: ($now + ($rl7_in | tonumber)) } else . end
     | if $cache != "" then .prompt_cache = { warm: ($cache == "warm"), expires_at: ($now + ($cache_in | tonumber)) } else . end')
 
   # Run from $cwd like Claude Code does, so untracked paths resolve.
-  ansi=$(cd "$cwd" && printf '%s' "$json" | sh "$script")
+  ansi=$(cd "$cwd" && printf '%s' "$json" | CLAUDE_STATUSLINE_SHOW="$SHOW" CLAUDE_STATUSLINE_HIDE= sh "$script")
   lines=$(printf '%s\n' "$ansi" | wc -l | tr -d ' ')
   height=$((100 + (lines - 1) * 18))
   html="$tmp/$name.html"
@@ -203,7 +204,7 @@ screenshot() {
 # a countdown down across a boundary.
 reset_case() {
   MODEL="Fable 5.2"; USED=8; CTX=200000; TPM=503
-  RL5=""; RL5_IN=0; RL7=""; RL7_IN=0; CACHE=""; CACHE_IN=0
+  RL5=""; RL5_IN=0; RL7=""; RL7_IN=0; CACHE=""; CACHE_IN=0; COST=""; SHOW=""
 }
 
 run_case() {
@@ -230,10 +231,20 @@ run_case() {
     context-1m)   # 1M context variant
       reset_case; CTX=1000000; USED=23; TPM=3400
       render context-1m "$repo" ;;
-    everything)   # every segment at once
-      reset_case; USED=91; TPM=24000; CTX=1000000
+    everything)   # most segments at once: all that fit on one line
+      reset_case; USED=91; TPM=24000; CTX=1000000; COST=4.87; SHOW=cost
       RL5=88; RL5_IN=3330; RL7=54; RL7_IN=190830; CACHE=warm; CACHE_IN=90
-      render everything "$wt" ;;
+      # 2 commits to push and 1 to pull, against a local "up" branch; undone
+      # after, so cases run later render from the same repo as before
+      git_q -C "$repo" branch -q -f up
+      git_q -C "$repo" branch -q -u up
+      git_q -C "$repo" commit -q --allow-empty -m "push 1"
+      git_q -C "$repo" commit -q --allow-empty -m "push 2"
+      git_q -C "$repo" update-ref refs/heads/up "$(git_q -C "$repo" commit-tree -p up -m "pull 1" "up^{tree}")"
+      render everything "$repo"
+      git_q -C "$repo" branch -q --unset-upstream
+      git_q -C "$repo" reset -q --soft HEAD~2
+      git_q -C "$repo" branch -q -D up ;;
     *) echo "unknown case: $1" >&2; exit 1 ;;
   esac
 }
