@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- Describe the statusline as fast, clean and customizable in the README and crate metadata
+
+## 1.13.0
+
 ### Added
 
 - Show commits to push (`↑2`) and pull (`↓1`) after the branch

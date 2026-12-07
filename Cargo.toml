@@ -2,10 +2,10 @@
 name = "claude-code-statusline"
 # Keep in step with CHANGELOG.md: the self-updater compares this against the
 # latest release tag, and the release workflow refuses a tag that differs.
-version = "1.12.1-develop.1"
+version = "1.13.0"
 edition = "2024"
 rust-version = "1.89"
-description = "Fast, beautiful, minimal Claude Code statusline"
+description = "Fast, clean and customizable Claude Code statusline"
 license = "MIT"
 repository = "https://github.com/levibe/claude-code-statusline"
 
