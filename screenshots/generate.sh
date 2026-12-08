@@ -3,15 +3,19 @@
 # running inside Cursor's terminal (Cursor Dark theme, Menlo 13px).
 #
 # Each case feeds a hand-built JSON payload to statusline.sh, converts the
-# ANSI output to HTML, and screenshots it at 2x with headless Chrome.
+# ANSI output to HTML, and screenshots it at 2x with headless Chrome. The
+# `everything` case runs the release binary instead, since only it shows the
+# pull request.
 #
 # Usage: screenshots/generate.sh [case ...]     (all cases when none given)
 # Env:   CHROME=/path/to/chrome to override browser detection
+#        STATUSLINE_BIN=/path/to/binary (default: build target/release/claude-code-statusline)
 
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 script="$here/../statusline.sh"
+bin=${STATUSLINE_BIN:-$here/../target/release/claude-code-statusline}
 out_dir="$here"
 
 # ─── Browser ───
@@ -82,7 +86,9 @@ ansi_to_html() {
       return "<span style=\"color:" (fg == "" ? "#f0f0f0" : fg) (dim ? ";opacity:.5" : "") "\">" t "</span>"
     }
     {
+      # Drop OSC 8 links; the text between them stays
       line = $0; out = ""
+      gsub("\033\\]8;;[^\007]*\007", "", line)
       while (match(line, re)) {
         out = out span(substr(line, 1, RSTART - 1))
         seq = substr(line, RSTART + 2, RLENGTH - 3)
@@ -137,7 +143,8 @@ render() {
     | if $cache != "" then .prompt_cache = { warm: ($cache == "warm"), expires_at: ($now + ($cache_in | tonumber)) } else . end')
 
   # Run from $cwd like Claude Code does, so untracked paths resolve.
-  ansi=$(cd "$cwd" && printf '%s' "$json" | CLAUDE_STATUSLINE_SHOW="$SHOW" CLAUDE_STATUSLINE_HIDE= sh "$script")
+  ansi=$(cd "$cwd" && printf '%s' "$json" | CLAUDE_STATUSLINE_SHOW="$SHOW" CLAUDE_STATUSLINE_HIDE= \
+    CLAUDE_STATUSLINE_NO_UPDATE=1 XDG_CACHE_HOME="$tmp/cache" statusline)
   lines=$(printf '%s\n' "$ansi" | wc -l | tr -d ' ')
   height=$((100 + (lines - 1) * 18))
   html="$tmp/$name.html"
@@ -205,6 +212,22 @@ screenshot() {
 reset_case() {
   MODEL="Fable 5.2"; USED=8; CTX=200000; TPM=503
   RL5=""; RL5_IN=0; RL7=""; RL7_IN=0; CACHE=""; CACHE_IN=0; COST=""; SHOW=""
+  BIN=""
+}
+
+# The case's statusline: the binary when it set BIN, else the script
+statusline() { if [ -n "$BIN" ]; then "$BIN"; else sh "$script"; fi; }
+
+# Seed the binary's cache with the pull request for branch $2 in $1, as its
+# background lookup would have written it from `gh pr view`
+seed_pr() {
+  pr_key=$(printf '%s\0%s' "$1" "$2" | shasum -a 256 | cut -c1-16)
+  mkdir -p "$tmp/cache/claude-code-statusline/pr"
+  passed='{"__typename":"CheckRun","name":"build","status":"COMPLETED","conclusion":"SUCCESS"}'
+  running='{"__typename":"CheckRun","name":"test","status":"IN_PROGRESS","conclusion":""}'
+  printf '{"number":57,"url":"https://github.com/you/app/pull/57","headRefName":"%s","state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","reviewDecision":"","mergeStateStatus":"BLOCKED","statusCheckRollup":[%s,%s,%s,%s,%s],"asked":null}' \
+    "$2" "$passed" "$passed" "$passed" "$running" "$running" \
+    > "$tmp/cache/claude-code-statusline/pr/$pr_key"
 }
 
 run_case() {
@@ -234,17 +257,28 @@ run_case() {
     everything)   # most segments at once: all that fit on one line
       reset_case; USED=91; TPM=24000; CTX=1000000; COST=4.87; SHOW=cost
       RL5=88; RL5_IN=3330; RL7=54; RL7_IN=190830; CACHE=warm; CACHE_IN=90
-      # 2 commits to push and 1 to pull, against a local "up" branch; undone
-      # after, so cases run later render from the same repo as before
+      # A copy dated in the past, so it doesn't read as just installed and
+      # end line 2 with the update note
+      cp "$bin" "$tmp/statusline"; touch -t 200001010000 "$tmp/statusline"
+      BIN=$tmp/statusline
+      # A feature branch with a pull request, 2 commits to push and 1 to pull
+      # against a local "up" branch; undone after, so cases run later render
+      # from the same repo as before
+      git_q -C "$repo" checkout -q -b 56-search
+      seed_pr "$repo" 56-search
       git_q -C "$repo" branch -q -f up
       git_q -C "$repo" branch -q -u up
       git_q -C "$repo" commit -q --allow-empty -m "push 1"
       git_q -C "$repo" commit -q --allow-empty -m "push 2"
       git_q -C "$repo" update-ref refs/heads/up "$(git_q -C "$repo" commit-tree -p up -m "pull 1" "up^{tree}")"
       render everything "$repo"
+      # The seeded cache is the binary's private format; if it no longer
+      # matches, the pull request drops out of the picture without an error
+      case $ansi in *"#57 "*) ;; *) echo "everything.png has no pull request; update seed_pr" >&2; exit 1 ;; esac
       git_q -C "$repo" branch -q --unset-upstream
       git_q -C "$repo" reset -q --soft HEAD~2
-      git_q -C "$repo" branch -q -D up ;;
+      git_q -C "$repo" checkout -q main
+      git_q -C "$repo" branch -q -D up 56-search ;;
     *) echo "unknown case: $1" >&2; exit 1 ;;
   esac
 }
@@ -252,4 +286,9 @@ run_case() {
 if [ $# -eq 0 ]; then
   set -- default context rate-limits cache cache-cold worktree context-1m everything
 fi
+# Check the binary before any PNG is rewritten
+case " $* " in *" everything "*)
+  if [ -z "${STATUSLINE_BIN:-}" ]; then (cd "$here/.." && cargo build --release -q); fi
+  [ -x "$bin" ] || { echo "no binary at $bin" >&2; exit 1; } ;;
+esac
 for c in "$@"; do run_case "$c"; done
