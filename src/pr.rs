@@ -6,40 +6,62 @@
 //! payload when it's this branch's (Claude Code keeps a session's PR after a
 //! branch switch), else whatever `gh` finds for the branch, which includes a
 //! merged PR once the payload drops it.
+//!
+//! It asks with gh's active account, then with the other accounts signed in
+//! to gh, and remembers the one that could see the repo. A token that can't
+//! read checks (a fine-grained one without Checks access) gets the PR
+//! without them.
 
-use std::env;
 use std::fs::{self, File};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::{Duration, SystemTime};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 pub const BACKGROUND_FLAG: &str = "--background-pr";
 /// Cache key for the PR number the refresh was asked about (null for the
 /// branch's own), next to gh's fields.
 const ASKED: &str = "asked";
+/// Cache key for the gh account that answered, when it isn't the active one.
+const ACCOUNT: &str = "account";
 const FIELDS: &str =
     "number,url,state,headRefName,isDraft,mergeable,reviewDecision,statusCheckRollup";
-/// Refresh sooner while something is still settling.
+/// For a token that can't read checks: GitHub's own verdict on whether the
+/// PR can merge stands in for them.
+const FIELDS_NO_CHECKS: &str =
+    "number,url,state,headRefName,isDraft,mergeable,reviewDecision,mergeStateStatus";
 const TTL_SETTLED: Duration = Duration::from_secs(60);
+/// Refresh sooner while checks run.
 const TTL_PENDING: Duration = Duration::from_secs(20);
+/// A gh call that hangs (a half-open network) is killed after this.
+const GH_TIMEOUT: Duration = Duration::from_secs(10);
 
-pub enum Tone {
-    Running,
-    Failed,
-    Attention,
+/// Where the PR stands, most pressing first.
+#[derive(Debug, PartialEq)]
+pub enum State {
+    /// One check failed: its name, made safe to print
+    CheckFailed(String),
+    ChecksFailed(usize),
+    Conflict,
+    ChangesRequested,
+    Running {
+        done: usize,
+        total: usize,
+    },
+    Draft,
+    AwaitingReview,
+    /// Open, with checks gh couldn't read and nothing else to report
+    Open,
     Ready,
     Merged,
-    Draft,
 }
 
 pub struct Status {
     pub number: i64,
-    pub tone: Tone,
-    pub reason: String,
+    pub state: State,
+    /// Where you'd go next: the failing check, the checks, or the PR
     pub link: String,
 }
 
@@ -47,130 +69,217 @@ pub struct Status {
 /// the background when the cache is stale or about a different PR.
 pub fn status(cwd: &str, branch: &str, payload_pr: Option<i64>) -> Option<Status> {
     let path = cache_path(cwd, branch)?;
-    let cached = fs::read(&path).ok();
-    let json: Value = cached
-        .as_deref()
-        .and_then(|b| serde_json::from_slice(b).ok())
-        .unwrap_or(Value::Null);
-    let status = parse(&json);
+    let cache = read_cache(&path);
+    let status = parse(&cache);
 
     let age = fs::metadata(&path)
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| t.elapsed().ok());
-    let ttl = match status {
+    let running = matches!(
+        status,
         Some(Status {
-            tone: Tone::Running,
+            state: State::Running { .. },
             ..
-        }) => TTL_PENDING,
-        _ => TTL_SETTLED,
-    };
+        })
+    );
+    let ttl = if running { TTL_PENDING } else { TTL_SETTLED };
     // The cache records which PR it was asked about; when the payload names
     // another, refresh at once, but not again while that's in flight
-    let asked = json.get(ASKED).and_then(Value::as_i64);
-    let new_question = payload_pr != asked;
+    let new_question = payload_pr != asked(&cache);
     if age.is_none_or(|a| a >= ttl || (new_question && a >= Duration::from_secs(5))) {
         spawn_refresh(cwd, branch, payload_pr, &path);
     }
-    let other_pr = matches!((payload_pr, &status), (Some(n), Some(s)) if s.number != n);
-    // Merged and closed PRs drop out of the payload, so a cached open PR
-    // that isn't the payload's is stale
-    status.filter(|s| !other_pr || matches!(s.tone, Tone::Merged))
+    // Until that refresh answers, a cached open PR other than the payload's
+    // is stale (merged and closed PRs drop out of the payload). An answer to
+    // the payload's question stands, even when it's this branch's own PR
+    // rather than the payload's
+    let other_pr =
+        new_question && matches!((payload_pr, &status), (Some(n), Some(s)) if s.number != n);
+    status.filter(|s| !other_pr || s.state == State::Merged)
 }
 
 /// Run by the detached child: look the PR up and write the cache.
 pub fn refresh(cwd: &str, branch: &str, number: &str, path: &str) {
-    let asked: Option<i64> = number.parse().ok();
-    let mut found = view(cwd, number);
-    // The payload's PR can be another branch's; ask gh about this branch's
-    let head = |v: &Value| {
-        v.get("headRefName")
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-    };
-    if asked.is_some() && matches!(&found, Ok(v) if head(v).as_deref() != Some(branch)) {
-        found = view(cwd, "");
+    let path = Path::new(path);
+    let asked_now: Option<i64> = number.parse().ok();
+    let last = read_cache(path);
+    // A PR's branch never changes: once the payload's PR has turned out to be
+    // another branch's, ask about this branch's straight away
+    let known_other = asked(&last) == asked_now
+        && last
+            .get("number")
+            .and_then(Value::as_i64)
+            .is_some_and(|n| Some(n) != asked_now);
+    let number = asked_now.filter(|_| !known_other);
+
+    // The account that answered last time, then gh's active one (None),
+    // then the others; gh is asked for those only if it comes to that
+    let remembered = last.get(ACCOUNT).and_then(Value::as_str).map(str::to_owned);
+    let others = std::iter::once_with(other_accounts)
+        .flatten()
+        .filter(|a| Some(a) != remembered.as_ref())
+        .map(Some);
+    let candidates = remembered
+        .iter()
+        .cloned()
+        .map(Some)
+        .chain([None])
+        .chain(others)
+        .filter_map(|account| match account {
+            None => Some((None, None)),
+            Some(login) => token(&login).map(|t| (Some(login), Some(t))),
+        });
+    let mut answer = (Err(Lookup::Failed), None);
+    for (account, token) in candidates {
+        answer = (find(cwd, branch, number, token.as_deref()), account);
+        if !matches!(answer.0, Err(Lookup::NoAccess)) {
+            break;
+        }
     }
+
+    let (found, account) = answer;
     let mut body = match found {
         Ok(v) => v,
-        Err(Lookup::NoPr) => Value::Object(Default::default()),
-        Err(Lookup::Failed) => {
-            // A failed lookup (network, auth) keeps the last answer to the
-            // same question; the claim already pushed the next try a TTL out
-            let kept = fs::read(path)
-                .ok()
-                .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-                .is_some_and(|v| v.get(ASKED).and_then(Value::as_i64) == asked);
-            if kept {
-                return;
-            }
-            Value::Object(Default::default())
+        // A failed lookup (network, auth) keeps the last answer to the same
+        // question; the claim already pushed the next try a TTL out
+        Err(e) if !matches!(e, Lookup::NoPr) && !last.is_null() && asked(&last) == asked_now => {
+            return;
         }
+        Err(_) => json!({}),
     };
     let Some(obj) = body.as_object_mut() else {
         return;
     };
-    obj.insert(ASKED.to_owned(), asked.into());
-    let tmp = format!("{path}.tmp{}", std::process::id());
-    if fs::write(&tmp, body.to_string()).is_ok() {
-        let _ = fs::rename(&tmp, path);
+    obj.insert(ASKED.to_owned(), asked_now.into());
+    if let Some(account) = account {
+        obj.insert(ACCOUNT.to_owned(), account.into());
     }
+    crate::session::write_state(path, &body.to_string());
+}
+
+/// The cache's JSON, or null when it's missing, empty, or garbled.
+fn read_cache(path: &Path) -> Value {
+    fs::read(path)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or(Value::Null)
+}
+
+fn asked(cache: &Value) -> Option<i64> {
+    cache.get(ASKED).and_then(Value::as_i64)
 }
 
 enum Lookup {
     /// gh answered: the branch has no PR
     NoPr,
-    /// No gh, no network, no access, or an answer that isn't JSON
+    /// The account can't see the repo
+    NoAccess,
+    /// The token can't read the PR's checks
+    NoChecks,
+    /// No gh, no network, or an answer that isn't JSON
     Failed,
 }
 
-fn view(cwd: &str, number: &str) -> Result<Value, Lookup> {
+/// PR `number` when it's this branch's (the payload's can be another
+/// branch's), else the one gh finds for the branch.
+fn find(
+    cwd: &str,
+    branch: &str,
+    number: Option<i64>,
+    token: Option<&str>,
+) -> Result<Value, Lookup> {
+    let head = |v: &Value| v.get("headRefName").and_then(Value::as_str) == Some(branch);
+    match lookup(cwd, number, token) {
+        Ok(v) if number.is_some() && !head(&v) => lookup(cwd, None, token),
+        found => found,
+    }
+}
+
+fn lookup(cwd: &str, number: Option<i64>, token: Option<&str>) -> Result<Value, Lookup> {
+    match view(cwd, number, token, FIELDS) {
+        Err(Lookup::NoChecks) => view(cwd, number, token, FIELDS_NO_CHECKS),
+        found => found,
+    }
+}
+
+fn view(
+    cwd: &str,
+    number: Option<i64>,
+    token: Option<&str>,
+    fields: &str,
+) -> Result<Value, Lookup> {
     let mut cmd = Command::new("gh");
     cmd.args(["pr", "view"]);
-    if !number.is_empty() {
-        cmd.arg(number);
+    if let Some(n) = number {
+        cmd.arg(n.to_string());
     }
-    let out = cmd
-        .args(["--json", FIELDS])
-        .current_dir(cwd)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|_| Lookup::Failed)?;
+    if let Some(token) = token {
+        cmd.env("GH_TOKEN", token);
+    }
+    cmd.args(["--json", fields]).current_dir(cwd);
+    let out = crate::run::output_within(&mut cmd, GH_TIMEOUT).map_err(|_| Lookup::Failed)?;
     if !out.status.success() {
-        let no_pr = String::from_utf8_lossy(&out.stderr).contains("no pull requests found");
-        return Err(if no_pr { Lookup::NoPr } else { Lookup::Failed });
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(if err.contains("no pull requests found") {
+            Lookup::NoPr
+        } else if err.contains("Could not resolve to a Repository") {
+            Lookup::NoAccess
+        } else if err.contains("Resource not accessible") && err.contains("statusCheckRollup") {
+            Lookup::NoChecks
+        } else {
+            Lookup::Failed
+        });
     }
     serde_json::from_slice(&out.stdout).map_err(|_| Lookup::Failed)
+}
+
+/// The accounts signed in to gh for github.com, other than the active one.
+fn other_accounts() -> Vec<String> {
+    let Ok(out) = crate::run::output_within(
+        Command::new("gh").args(["auth", "status", "--json", "hosts"]),
+        GH_TIMEOUT,
+    ) else {
+        return Vec::new();
+    };
+    let status: Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
+    status
+        .pointer("/hosts/github.com")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|a| a.get("active").and_then(Value::as_bool) != Some(true))
+        .filter(|a| a.get("state").and_then(Value::as_str) == Some("success"))
+        .filter_map(|a| a.get("login")?.as_str().map(str::to_owned))
+        .collect()
+}
+
+fn token(login: &str) -> Option<String> {
+    let out = crate::run::output_within(
+        Command::new("gh").args(["auth", "token", "--hostname", "github.com", "--user", login]),
+        GH_TIMEOUT,
+    )
+    .ok()?;
+    let token = String::from_utf8(out.stdout).ok()?.trim().to_owned();
+    (out.status.success() && !token.is_empty()).then_some(token)
 }
 
 fn spawn_refresh(cwd: &str, branch: &str, payload_pr: Option<i64>, path: &Path) {
     // Claim the refresh by touching the cache, so the runs that follow find
     // it fresh and don't start their own
-    let claimed = File::options()
-        .create(true)
-        .append(true)
-        .open(path)
+    let claimed = path
+        .parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| File::options().create(true).append(true).open(path))
         .and_then(|f| f.set_modified(SystemTime::now()));
-    if claimed.is_err() {
+    let (Ok(()), Some(path)) = (claimed, path.to_str()) else {
         return;
-    }
-    let Ok(exe) = env::current_exe() else { return };
-    let _ = Command::new(exe)
-        .arg(BACKGROUND_FLAG)
-        .arg(cwd)
-        .arg(branch)
-        .arg(payload_pr.map(|n| n.to_string()).unwrap_or_default())
-        .arg(path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn();
+    };
+    let number = payload_pr.map(|n| n.to_string()).unwrap_or_default();
+    crate::run::spawn_self([BACKGROUND_FLAG, cwd, branch, &number, path]);
 }
 
 fn cache_path(cwd: &str, branch: &str) -> Option<PathBuf> {
-    let dir = crate::update::cache_dir()?.join("pr");
-    fs::create_dir_all(&dir).ok()?;
     let mut h = Sha256::new();
     h.update(cwd.as_bytes());
     h.update([0]);
@@ -179,49 +288,40 @@ fn cache_path(cwd: &str, branch: &str) -> Option<PathBuf> {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    Some(dir.join(key))
+    Some(crate::update::cache_dir()?.join("pr").join(key))
 }
 
 fn parse(pr: &Value) -> Option<Status> {
     let number = pr.get("number")?.as_i64()?;
-    let url = pr.get("url")?.as_str()?.to_owned();
+    let url = pr.get("url")?.as_str().filter(|u| is_link(u))?.to_owned();
     let field = |k: &str| pr.get(k).and_then(Value::as_str).unwrap_or("");
-    let status = |tone, reason: &str, link: &str| {
+    let checks_url = format!("{url}/checks");
+    let status = |state, link: &str| {
         Some(Status {
             number,
-            tone,
-            reason: reason.to_owned(),
+            state,
             link: link.to_owned(),
         })
     };
-    let checks_url = format!("{url}/checks");
 
     match field("state") {
-        "MERGED" => return status(Tone::Merged, "merged", &url),
+        "MERGED" => return status(State::Merged, &url),
         "OPEN" => {}
         _ => return None,
     }
 
-    // CheckRun has status/conclusion, a commit StatusContext has state
+    // CheckRun has status/conclusion, a commit StatusContext has state.
+    // No statusCheckRollup at all means the token couldn't read the checks
+    let checks = pr.get("statusCheckRollup").and_then(Value::as_array);
     let (mut total, mut pending) = (0, 0);
     let mut failed: Vec<(&str, &str)> = Vec::new();
-    for c in pr
-        .get("statusCheckRollup")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for c in checks.into_iter().flatten() {
         let s = |k: &str| c.get(k).and_then(Value::as_str).unwrap_or("");
         total += 1;
-        let (name, link) = if s("__typename") == "StatusContext" {
-            (s("context"), s("targetUrl"))
+        let (name, link, state) = if s("__typename") == "StatusContext" {
+            (s("context"), s("targetUrl"), s("state"))
         } else {
-            (s("name"), s("detailsUrl"))
-        };
-        let state = if s("__typename") == "StatusContext" {
-            s("state")
-        } else {
-            ""
+            (s("name"), s("detailsUrl"), "")
         };
         if matches!(state, "PENDING" | "EXPECTED")
             || (state.is_empty() && s("status") != "COMPLETED")
@@ -240,75 +340,136 @@ fn parse(pr: &Value) -> Option<Status> {
     match failed.as_slice() {
         [] => {}
         [(name, link)] => {
-            let name = crate::render::middle_truncate(name);
-            let link = if link.is_empty() { &checks_url } else { *link };
-            return status(Tone::Failed, &format!("{name} failed"), link);
+            // Check names and links are text anyone with a workflow can set
+            let name = crate::input::printable(name).unwrap_or_else(|| "a check".to_owned());
+            let link = if is_link(link) { *link } else { &checks_url };
+            return status(State::CheckFailed(name), link);
         }
-        many => {
-            return status(
-                Tone::Failed,
-                &format!("{} checks failed", many.len()),
-                &checks_url,
-            );
-        }
+        many => return status(State::ChecksFailed(many.len()), &checks_url),
     }
     if field("mergeable") == "CONFLICTING" {
-        return status(Tone::Attention, "merge conflict", &url);
+        return status(State::Conflict, &url);
     }
     if field("reviewDecision") == "CHANGES_REQUESTED" {
-        return status(Tone::Attention, "changes requested", &url);
+        return status(State::ChangesRequested, &url);
     }
     if pending > 0 {
-        let reason = format!("checks running {}/{total}", total - pending);
-        return status(Tone::Running, &reason, &checks_url);
+        let done = total - pending;
+        return status(State::Running { done, total }, &checks_url);
     }
     if pr.get("isDraft").and_then(Value::as_bool) == Some(true) {
-        return status(Tone::Draft, "draft", &url);
+        return status(State::Draft, &url);
     }
     if field("reviewDecision") == "REVIEW_REQUIRED" {
-        return status(Tone::Running, "awaiting review", &url);
+        return status(State::AwaitingReview, &url);
     }
-    status(Tone::Ready, "ready to merge", &url)
+    // Without the checks, ready only when GitHub says it can merge
+    if checks.is_none() && !matches!(field("mergeStateStatus"), "CLEAN" | "HAS_HOOKS") {
+        return status(State::Open, &url);
+    }
+    status(State::Ready, &url)
+}
+
+/// A web link safe to put in an OSC 8 hyperlink: nothing that could end the
+/// escape sequence or start another.
+fn is_link(s: &str) -> bool {
+    s.starts_with("https://") && !s.chars().any(|c| c.is_control() || c.is_whitespace())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
-    fn reason(v: Value) -> Option<String> {
-        parse(&v).map(|s| s.reason)
+    const URL: &str = "https://github.com/o/r/pull/57";
+
+    fn merge(mut base: Value, extra: Value) -> Value {
+        if let (Some(base), Value::Object(extra)) = (base.as_object_mut(), extra) {
+            base.extend(extra);
+        }
+        base
+    }
+
+    /// An open, mergeable PR #57 with `extra` merged in.
+    fn pr(extra: Value) -> Value {
+        let base = json!({"number": 57, "url": URL, "state": "OPEN", "mergeable": "MERGEABLE"});
+        merge(base, extra)
+    }
+
+    fn state(v: Value) -> Option<State> {
+        parse(&v).map(|s| s.state)
+    }
+
+    fn with_checks(checks: Value) -> Value {
+        pr(json!({ "statusCheckRollup": checks }))
     }
 
     #[test]
     fn states() {
-        let base = |extra: Value| {
-            let mut v = json!({"number": 57, "url": "https://github.com/o/r/pull/57", "state": "OPEN", "mergeable": "MERGEABLE", "statusCheckRollup": []});
-            v.as_object_mut()
-                .unwrap()
-                .extend(extra.as_object().unwrap().clone());
-            v
-        };
-        assert_eq!(reason(json!({})), None);
-        assert_eq!(reason(base(json!({"state": "CLOSED"}))), None);
-        assert_eq!(reason(base(json!({"state": "MERGED"}))).unwrap(), "merged");
-        assert_eq!(reason(base(json!({}))).unwrap(), "ready to merge");
+        assert_eq!(state(json!({})), None);
+        assert_eq!(state(pr(json!({"state": "CLOSED"}))), None);
+        assert_eq!(state(pr(json!({"state": "MERGED"}))), Some(State::Merged));
+        assert_eq!(state(with_checks(json!([]))), Some(State::Ready));
         assert_eq!(
-            reason(base(json!({"mergeable": "CONFLICTING"}))).unwrap(),
-            "merge conflict"
+            state(pr(
+                json!({"mergeable": "CONFLICTING", "statusCheckRollup": []})
+            )),
+            Some(State::Conflict)
         );
-        let checks = json!({"statusCheckRollup": [
+        let s = parse(&with_checks(json!([
             {"__typename": "CheckRun", "name": "test (ubuntu)", "status": "COMPLETED", "conclusion": "FAILURE", "detailsUrl": "https://x/run/1"},
             {"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "CANCELLED"},
             {"__typename": "StatusContext", "context": "CodeRabbit", "state": "PENDING"},
-        ]});
-        let s = parse(&base(checks)).unwrap();
-        assert_eq!(s.reason, "test (ubuntu) failed");
+        ])))
+        .unwrap();
+        assert_eq!(s.state, State::CheckFailed("test (ubuntu)".to_owned()));
         assert_eq!(s.link, "https://x/run/1");
-        let running = json!({"statusCheckRollup": [
+        let running = with_checks(json!([
             {"__typename": "CheckRun", "name": "a", "status": "IN_PROGRESS"},
             {"__typename": "CheckRun", "name": "b", "status": "COMPLETED", "conclusion": "SKIPPED"},
-        ]});
-        assert_eq!(reason(base(running)).unwrap(), "checks running 1/2");
+        ]));
+        assert_eq!(state(running), Some(State::Running { done: 1, total: 2 }));
+    }
+
+    #[test]
+    fn untrusted_text() {
+        // Check names and links come from workflows anyone can write
+        let failed = |name: &str, url: &str| {
+            parse(&with_checks(json!([
+                {"__typename": "CheckRun", "name": name, "status": "COMPLETED", "conclusion": "FAILURE", "detailsUrl": url},
+            ])))
+            .unwrap()
+        };
+        let s = failed("te\x1b]8;;x\x07st", "https://x/run/1\x07");
+        assert_eq!(s.state, State::CheckFailed("te]8;;xst".to_owned()));
+        assert_eq!(s.link, format!("{URL}/checks"));
+        assert_eq!(
+            failed("\x1b", "").state,
+            State::CheckFailed("a check".to_owned())
+        );
+        assert!(parse(&pr(json!({"url": "https://x\x1b"}))).is_none());
+    }
+
+    #[test]
+    fn without_checks() {
+        // What a token without Checks access gets: no statusCheckRollup
+        let pr = |extra: Value| merge(pr(json!({"mergeStateStatus": "BLOCKED"})), extra);
+        assert_eq!(state(pr(json!({}))), Some(State::Open));
+        assert_eq!(
+            state(pr(json!({"mergeStateStatus": "UNSTABLE"}))),
+            Some(State::Open)
+        );
+        assert_eq!(
+            state(pr(json!({"mergeStateStatus": "CLEAN"}))),
+            Some(State::Ready)
+        );
+        assert_eq!(state(pr(json!({"isDraft": true}))), Some(State::Draft));
+        assert_eq!(
+            state(pr(json!({"reviewDecision": "REVIEW_REQUIRED"}))),
+            Some(State::AwaitingReview)
+        );
+        assert_eq!(
+            state(pr(json!({"mergeable": "CONFLICTING"}))),
+            Some(State::Conflict)
+        );
     }
 }

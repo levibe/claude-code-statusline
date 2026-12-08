@@ -46,6 +46,8 @@ fn git(cwd: &str, args: &[&str]) -> String {
 
 pub struct Branch {
     pub name: String,
+    /// HEAD isn't on a branch; `name` is the commit's short SHA.
+    pub detached: bool,
     /// cwd is in a linked worktree rather than the main checkout.
     pub worktree: bool,
     /// (worktree folder, branch), both middle-truncated, when the folder name
@@ -118,7 +120,8 @@ pub fn ahead_behind(cwd: &str) -> Option<(u64, u64)> {
 
 fn name(cwd: &str) -> Option<Branch> {
     let mut name = git(cwd, &["rev-parse", "--abbrev-ref", "HEAD"]);
-    if name == "HEAD" {
+    let detached = name == "HEAD";
+    if detached {
         name = git(cwd, &["rev-parse", "--short", "HEAD"]);
     }
     if name.is_empty() {
@@ -129,6 +132,7 @@ fn name(cwd: &str) -> Option<Branch> {
     }
     Some(Branch {
         name,
+        detached,
         worktree: false,
         pair: None,
         project: None,

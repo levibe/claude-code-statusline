@@ -2,7 +2,7 @@
 //!
 //! Reads Claude Code's statusline payload on stdin and prints up to two lines:
 //!   ⌂ name  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
-//!   5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
+//!   #N reason  5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 //! Rate limits show on first use, when on pace, or at 75%+; the cache
 //! countdown in its last 15 minutes and once cold; the binary's version for 15
 //! minutes after it's installed or updates itself. Indicators without data are hidden.
@@ -12,6 +12,7 @@ mod input;
 mod limits;
 mod pr;
 mod render;
+mod run;
 mod session;
 mod tpm;
 mod update;
@@ -91,7 +92,7 @@ fn main() -> ExitCode {
 }
 
 /// Indicator names from an environment variable: CLAUDE_STATUSLINE_HIDE
-/// (branch, diff, model, context, tpm, limits, cache) or the opt-in
+/// (branch, diff, model, context, tpm, pr, limits, cache) or the opt-in
 /// CLAUDE_STATUSLINE_SHOW (session, dir, cost). A comma-separated list; spaces are
 /// tolerated and unknown names ignored. A hidden indicator also skips the work
 /// behind it.
@@ -152,7 +153,7 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
         let diff = (has_cwd && !hide.has("diff")).then(|| s.spawn(|| git::diff(&p.cwd)));
         let ahead_behind =
             (has_cwd && !hide.has("branch")).then(|| s.spawn(|| git::ahead_behind(&p.cwd)));
-        let branch = (has_cwd && !(hide.has("branch") && hide.has("diff")))
+        let branch = (has_cwd && ["branch", "diff", "pr"].iter().any(|n| !hide.has(n)))
             .then(|| git::branch(&p.cwd, !hide.has("branch")))
             .flatten();
         (
@@ -211,16 +212,17 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
         line1.extend(render::cost(p.cost_cents));
     }
 
-    // ─── Line 2: rate limits, prompt cache ───
+    // ─── Line 2: pull request, rate limits, prompt cache ───
     let mut line2 = Vec::new();
     if !hide.has("pr")
-        && let Some(b) = &branch
+        && let Some(b) = branch.as_ref().filter(|b| !b.detached)
         && let Some(status) = pr::status(&p.cwd, &b.name, p.pr_number)
     {
         line2.push(render::pr(&status));
     }
     if !hide.has("limits") && (p.five_hour.is_some() || p.seven_day.is_some()) {
         let usage = session::UsageState::load(&sid, now_s);
+        let before = line2.len();
         let windows = [
             ("5h", &p.five_hour, limits::FIVE_HOUR_S),
             ("7d", &p.seven_day, limits::SEVEN_DAY_S),
@@ -233,7 +235,7 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
                 line2.push(render::rate_window(label, pct, remaining));
             }
         }
-        if !line2.is_empty() {
+        if line2.len() > before {
             usage.record_shown(now_s);
         }
     }

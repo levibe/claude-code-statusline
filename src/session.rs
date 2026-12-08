@@ -36,7 +36,7 @@ fn state_path(prefix: &str, safe_id: &str) -> PathBuf {
 /// does with mktemp: a concurrent run never reads the file half-written, a
 /// link planted at the path is replaced, not followed, and the temp name
 /// can't be guessed and planted in advance.
-fn write_state(path: &Path, contents: &str) {
+pub fn write_state(path: &Path, contents: &str) {
     let suffix = RandomState::new().build_hasher().finish();
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(format!(".{suffix:016x}"));
