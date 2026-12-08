@@ -33,7 +33,7 @@ A fast, clean and customizable Claude Code statusline, written in Rust. It shows
 
 <img width="685" alt="Most indicators at once" src="screenshots/everything.png" />
 
-*Most indicators at once: commits to push and pull, context near compaction, throughput in the top tier, the session cost, both rate limit windows on pace, and the prompt cache about to go cold.*
+*Most indicators at once: commits to push and pull, context near compaction, throughput in the top tier, the session cost, the pull request's checks running, both rate limit windows on pace, and the prompt cache about to go cold.*
 
 Indicators without data are hidden rather than shown empty, and any indicator can be turned off. See [Configuration](#configuration).
 
@@ -205,7 +205,7 @@ screenshots/generate.sh            # all cases
 screenshots/generate.sh default    # one case
 ```
 
-Each case in `screenshots/generate.sh` feeds a hand-built payload to `statusline.sh` and renders the output in the style of Claude Code in Cursor's terminal.
+Each case in `screenshots/generate.sh` feeds a hand-built payload to `statusline.sh` and renders the output in the style of Claude Code in Cursor's terminal. The `everything` case runs the binary instead (built first, or set `STATUSLINE_BIN`), since only it shows the pull request.
 
 
 ## Contributing
