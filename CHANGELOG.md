@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Show the branch's pull request and where it stands (`#57 checks running 3/5`) first on line 2 (binary only)
+
 ### Changed
 
 - Describe the statusline as fast, clean and customizable in the README and crate metadata

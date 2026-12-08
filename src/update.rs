@@ -17,12 +17,11 @@
 use std::env;
 use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -93,16 +92,7 @@ pub fn maybe_spawn() {
     if !claim(&stamp) {
         return;
     }
-    let Ok(exe) = env::current_exe() else { return };
-    // Its own process group, so Claude Code killing the statusline's group
-    // on exit doesn't cut a download short.
-    let _ = Command::new(exe)
-        .arg(BACKGROUND_FLAG)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn();
+    crate::run::spawn_self([BACKGROUND_FLAG]);
 }
 
 /// Whether a check is due and this run should start it. The stamp is
@@ -189,7 +179,7 @@ fn stamp_path() -> Option<PathBuf> {
 
 /// $XDG_CACHE_HOME/claude-code-statusline when that's an absolute path,
 /// otherwise ~/Library/Caches/… on macOS and ~/.cache/… elsewhere.
-fn cache_dir() -> Option<PathBuf> {
+pub fn cache_dir() -> Option<PathBuf> {
     // A relative value is ignored, as the XDG spec says; it would otherwise
     // resolve against each session's project folder
     if let Some(xdg) = env::var_os("XDG_CACHE_HOME").filter(|v| Path::new(v).is_absolute()) {
@@ -348,31 +338,16 @@ fn install(binary: &[u8], checksum: &[u8], version: &str, exe: &Path) -> Result<
 /// `timeout` is killed, so a broken release can't leave the
 /// updater hanging.
 fn reported_version(path: &Path, timeout: Duration) -> Result<String, String> {
-    let mut child = Command::new(path)
-        .arg("--version")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("running the new binary: {e}"))?;
-    let deadline = Instant::now() + timeout;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) if status.success() => break,
-            Ok(Some(status)) => return Err(format!("the new binary's --version {status}")),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("the new binary didn't answer --version".to_owned());
-            }
-        }
+    let out = crate::run::output_within(Command::new(path).arg("--version"), timeout).map_err(
+        |e| match e.kind() {
+            std::io::ErrorKind::TimedOut => "the new binary didn't answer --version".to_owned(),
+            _ => format!("running the new binary: {e}"),
+        },
+    )?;
+    if !out.status.success() {
+        return Err(format!("the new binary's --version {}", out.status));
     }
-    let mut out = String::new();
-    if let Some(mut stdout) = child.stdout.take() {
-        let _ = stdout.read_to_string(&mut out);
-    }
-    Ok(out.trim().to_owned())
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
 /// Whether `candidate` (MAJOR.MINOR.PATCH) is a later release than
@@ -389,6 +364,7 @@ fn is_newer(candidate: &str, current: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     #[test]
     fn version_order() {

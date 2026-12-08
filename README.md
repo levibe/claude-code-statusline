@@ -6,7 +6,7 @@
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
 ![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)
 
-A fast, clean and customizable Claude Code statusline, written in Rust. It shows branch, diff, model, context, throughput, rate limits, and prompt cache, with optional session name, project folder, and cost.
+A fast, clean and customizable Claude Code statusline, written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, project folder, and cost.
 
 <img width="685" alt="A calm session: branch, diff, model, context, throughput" src="screenshots/default.png" />
 
@@ -27,6 +27,7 @@ A fast, clean and customizable Claude Code statusline, written in Rust. It shows
 | **Model** | Active Claude model |  |
 | **Context** | Usage bar and percentage, where 100% is autocompact | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
 | **Throughput** | Tokens per minute | Grey <1k, yellow 1k, orange 5k, red 10k, violet 20k |
+| **Pull request** | The branch's pull request and where it stands, linked | Binary only. Shown while the branch has one. Yellow checks running or awaiting review, red failed, orange conflict or changes requested, green ready to merge, purple merged, grey draft or open |
 | **Rate limits** | 5-hour and 7-day usage, with time to reset | Shown on first use, when on pace to hit the limit, and at 75% and above. Grey <50%, yellow 50%, orange 75%, red 90% |
 | **Prompt cache** | Time until the prompt cache goes cold, then `cache cold` | Shown in the last 15 minutes and once cold. Yellow from 15m, orange under 10m, red under 5m, blue when cold |
 
@@ -49,7 +50,7 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 
 ## Install
 
-Choose the binary or the shell script. Both look the same and use the same settings:
+Choose the binary or the shell script. Both look the same and use the same settings, except that only the binary shows the pull request:
 
 - **Binary** (recommended): fast, needs no `jq`, and keeps itself up to date. With a 10 MB transcript, it redraws in about 30 ms, against 200 ms for the script. For macOS and Linux, on ARM or Intel/AMD.
 - **Shell script**: one POSIX script you can read and change. Needs `jq`. Use it on systems the binary doesn't support, or if you'd rather not run a binary.
@@ -128,10 +129,11 @@ Or add it to the `env` block in the same file, which the statusline inherits:
 | `model` | Model name and 1M marker |
 | `context` | Context usage bar and percentage |
 | `tpm` | Throughput (tokens per minute) |
+| `pr` | Pull request |
 | `limits` | 5-hour and 7-day rate limits |
 | `cache` | Prompt cache countdown and cold state |
 
-Unknown names are ignored. A hidden indicator also skips the work behind it, so hiding `diff` avoids the git diff scan and hiding `tpm` avoids reading the session transcript.
+Unknown names are ignored. A hidden indicator also skips the work behind it, so hiding `diff` avoids the git diff scan, hiding `tpm` avoids reading the session transcript, and hiding `pr` avoids calling `gh`.
 
 Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUSLINE_SHOW`, a comma-separated list parsed the same way, set where you would set `CLAUDE_STATUSLINE_HIDE` (a name in both stays hidden):
 
@@ -149,8 +151,9 @@ To run it:
 - `git`: branch and diff information
 - [`jq`](https://jqlang.github.io/jq/): JSON parsing, for the shell script only
 - Claude Code 2.1.251 or later for the prompt cache countdown
+- [`gh`](https://cli.github.com), signed in, for the pull request
 
-`brew install git` or `apt install git`, plus `jq` for the script.
+`brew install git` or `apt install git`, plus `jq` for the script and `gh` (then `gh auth login`) for the pull request.
 
 To work on it, you also need the tools in [Development](#development).
 
@@ -163,6 +166,11 @@ To work on it, you also need the tools in [Development](#development).
 - Shows short SHA on detached HEAD; falls back to symbolic ref in empty repos
 - Counts commits to push and pull against the branch's upstream as of the last fetch; it never fetches, so `↓` updates when you or your editor do
 - Marks a linked git worktree with a distinct icon and color, separating it from the main checkout. When the worktree's folder name differs from its branch, both are shown, each shortened in the middle past 19 columns (characters in the script). Flattened slashes, Claude Code's own `worktree-<name>` branch prefix, and a repo-name folder prefix don't count as a difference
+- Reads the pull request with `gh` in the background and shows the last answer, so the statusline never waits on GitHub. It asks again every minute, or every 20 seconds while checks run
+- Shows the first of these that applies to the pull request: a failed check, a merge conflict, requested changes, checks running, a draft, awaiting review, then ready to merge when GitHub says it can merge, else open. A merged one stays until you switch branches; a closed one is hidden
+- Links the pull request to the failing check, the checks page, or the pull request itself, whichever you'd open next
+- Asks with `gh`'s active account, then with the other github.com accounts signed in to `gh` (`gh auth login` adds one), and remembers the one that could see the repo
+- If `gh` can't read a pull request's checks, as with a fine-grained token without Checks access, it shows the rest
 - Computes prompt cache warmth from `expires_at` against the clock rather than trusting the `warm` flag, which can lag when Claude Code re-runs the statusline at the moment of expiry
 - Keeps each session's model name from showing in another session (works around a [Claude Code bug](https://github.com/anthropics/claude-code/issues/19570))
 - Ignores garbled model names from Claude Code (like `Op.6`)

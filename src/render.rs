@@ -76,6 +76,28 @@ pub fn ahead_behind(ahead: u64, behind: u64) -> Option<String> {
     (!parts.is_empty()).then(|| format!(" {DIM}{}{RESET}", parts.join(" ")))
 }
 
+/// The PR number and where it stands, colored by state and linked to where
+/// you'd go next (OSC 8, as Claude Code's statusline docs write it).
+pub fn pr(s: &crate::pr::Status) -> String {
+    use crate::pr::State;
+    let (color, reason) = match &s.state {
+        State::CheckFailed(name) => (RED, format!("{} failed", middle_truncate(name))),
+        State::ChecksFailed(n) => (RED, format!("{n} checks failed")),
+        State::Conflict => (ORANGE, "merge conflict".to_owned()),
+        State::ChangesRequested => (ORANGE, "changes requested".to_owned()),
+        State::Running { done, total } => (YELLOW, format!("checks running {done}/{total}")),
+        State::AwaitingReview => (YELLOW, "awaiting review".to_owned()),
+        State::Draft => (DIM, "draft".to_owned()),
+        State::Open => (DIM, "open".to_owned()),
+        State::Ready => (GREEN, "ready to merge".to_owned()),
+        State::Merged => ("\x1b[38;5;140m", "merged".to_owned()), // GitHub's merged purple
+    };
+    format!(
+        "\x1b]8;;{}\x07{color}#{} {reason}{RESET}\x1b]8;;\x07",
+        s.link, s.number
+    )
+}
+
 pub fn branch(b: &Branch) -> String {
     let (glyph, color) = if b.worktree {
         ("⧉", "\x1b[38;5;182m") // a parallel copy of the repo, in light mauve
