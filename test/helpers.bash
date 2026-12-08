@@ -9,6 +9,11 @@ SCRIPT="$BATS_TEST_DIRNAME/../statusline.sh"
 # Claude Code session's env block) would change every expected output
 unset CLAUDE_STATUSLINE_HIDE
 
+# The binary looks up the branch's pull request with gh in the background:
+# give it a fake gh (test/fake-gh/gh), never the real one
+PATH="$BATS_TEST_DIRNAME/fake-gh:$PATH"
+unset FAKE_GH GH_TOKEN GITHUB_TOKEN
+
 # STATUSLINE_BIN=path/to/claude-code-statusline runs the suite against the
 # Rust binary instead of the shell script
 if [ -n "${STATUSLINE_BIN:-}" ]; then
@@ -27,7 +32,14 @@ if [ -n "${STATUSLINE_BIN:-}" ]; then
 fi
 
 setup() {
+  common_setup
+}
+
+# A test file with its own setup() calls this first
+common_setup() {
   export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/config"
+  # The binary's caches (the PR lookups) start empty each test
+  export XDG_CACHE_HOME="$BATS_TEST_TMPDIR/cache"
   unset CLAUDE_STATUSLINE_SHOW
   TEST_SID="bats-$$-${BATS_TEST_NUMBER}"
   cleanup_state "$TEST_SID"
@@ -181,8 +193,9 @@ run_tpm() {
 }
 
 # Strip ANSI escape codes from $output
+# Strip ANSI colors and OSC 8 links from $output
 plain() {
-  printf '%s' "$output" | sed $'s/\033\[[0-9;]*m//g'
+  printf '%s' "$output" | sed -e $'s/\033\[[0-9;]*m//g' -e $'s/\033]8;;[^\a]*\a//g'
 }
 
 # Read model cache file for a session

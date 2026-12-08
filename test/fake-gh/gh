@@ -1,0 +1,43 @@
+#!/bin/sh
+# Stands in for gh in the tests, so the binary's background PR lookup never
+# reaches GitHub. Answers from files in $FAKE_GH, per token ($GH_TOKEN, or
+# "active" for gh's active account):
+#   <token>.json       the branch's PR
+#   <token>.<N>.json   PR N, when asked for it by number
+#   <token>.noaccess   the account can't see the repo
+#   <token>.nochecks   the token can't read checks (asked with them, it fails)
+#   <token>.err        any other failure, with this message
+#   status.json        `gh auth status --json hosts`
+#   token-<login>      `gh auth token --user <login>`
+# Each PR lookup is logged to $FAKE_GH/calls. Without $FAKE_GH, no PR.
+d=${FAKE_GH:-}
+case "$1 $2" in
+  "auth status")
+    cat "$d/status.json" 2>/dev/null || echo '{"hosts":{}}'
+    exit 0 ;;
+  "auth token")
+    while [ $# -gt 0 ]; do [ "$1" = --user ] && user=$2; shift; done
+    exec cat "$d/token-$user" 2>/dev/null ;;
+  "pr view") ;;
+  *) exit 1 ;;
+esac
+no_pr() { echo "no pull requests found for branch \"x\"" >&2; exit 1; }
+[ -n "$d" ] || no_pr
+
+who=${GH_TOKEN:-active}
+case "$*" in *statusCheckRollup*) checks=1 ;; *) checks= ;; esac
+echo "$who${checks:+ checks}" >> "$d/calls"
+pr=$d/$who.json
+case "$3" in [0-9]*) [ -f "$d/$who.$3.json" ] && pr=$d/$who.$3.json ;; esac
+
+if [ -f "$d/$who.noaccess" ]; then
+  echo "GraphQL: Could not resolve to a Repository with the name 'o/r'. (repository)" >&2; exit 1
+elif [ -f "$d/$who.err" ]; then
+  cat "$d/$who.err" >&2; exit 1
+elif [ -f "$d/$who.nochecks" ] && [ -n "$checks" ]; then
+  echo "GraphQL: Resource not accessible by personal access token (repository.pullRequest.statusCheckRollup.nodes.0.commit.statusCheckRollup.contexts.nodes.0)" >&2; exit 1
+elif [ -f "$pr" ]; then
+  if [ -n "$checks" ]; then cat "$pr"; else jq -c 'del(.statusCheckRollup)' "$pr"; fi
+else
+  no_pr
+fi
