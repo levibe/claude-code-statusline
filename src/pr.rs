@@ -26,10 +26,10 @@ pub const BACKGROUND_FLAG: &str = "--background-pr";
 const ASKED: &str = "asked";
 /// Cache key for the gh account that answered, when it isn't the active one.
 const ACCOUNT: &str = "account";
-const FIELDS: &str =
-    "number,url,state,headRefName,isDraft,mergeable,reviewDecision,statusCheckRollup";
-/// For a token that can't read checks: GitHub's own verdict on whether the
-/// PR can merge stands in for them.
+/// mergeStateStatus is GitHub's own verdict on whether the PR can merge,
+/// which the checks alone can't give (a cancelled required check).
+const FIELDS: &str = "number,url,state,headRefName,isDraft,mergeable,reviewDecision,mergeStateStatus,statusCheckRollup";
+/// For a token that can't read checks.
 const FIELDS_NO_CHECKS: &str =
     "number,url,state,headRefName,isDraft,mergeable,reviewDecision,mergeStateStatus";
 const TTL_SETTLED: Duration = Duration::from_secs(60);
@@ -138,7 +138,15 @@ pub fn refresh(cwd: &str, branch: &str, number: &str, path: &str) {
         }
     }
 
+    // gh answered for whatever is checked out; if that's no longer
+    // `branch`, the answer isn't this cache's
+    if crate::git::branch(cwd, false).is_none_or(|b| b.name != branch) {
+        return;
+    }
+
     let (found, account) = answer;
+    // Remember the account only when it could see the repo
+    let account = account.filter(|_| matches!(found, Ok(_) | Err(Lookup::NoPr)));
     let mut body = match found {
         Ok(v) => v,
         // A failed lookup (network, auth) keeps the last answer to the same
@@ -182,7 +190,9 @@ enum Lookup {
 }
 
 /// PR `number` when it's this branch's (the payload's can be another
-/// branch's), else the one gh finds for the branch.
+/// branch's, or another repo's), else the one gh finds for the checkout.
+/// gh finds that one through the branch's upstream, which can be named
+/// differently, so the branch isn't passed to it by name.
 fn find(
     cwd: &str,
     branch: &str,
@@ -192,6 +202,7 @@ fn find(
     let head = |v: &Value| v.get("headRefName").and_then(Value::as_str) == Some(branch);
     match lookup(cwd, number, token) {
         Ok(v) if number.is_some() && !head(&v) => lookup(cwd, None, token),
+        Err(Lookup::NoPr) if number.is_some() => lookup(cwd, None, token),
         found => found,
     }
 }
@@ -221,15 +232,21 @@ fn view(
     let out = crate::run::output_within(&mut cmd, GH_TIMEOUT).map_err(|_| Lookup::Failed)?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        return Err(if err.contains("no pull requests found") {
-            Lookup::NoPr
-        } else if err.contains("Could not resolve to a Repository") {
-            Lookup::NoAccess
-        } else if err.contains("Resource not accessible") && err.contains("statusCheckRollup") {
-            Lookup::NoChecks
-        } else {
-            Lookup::Failed
-        });
+        return Err(
+            if err.contains("no pull requests found")
+                || err.contains("Could not resolve to a PullRequest")
+            {
+                Lookup::NoPr
+            } else if err.contains("Could not resolve to a Repository") || err.contains("HTTP 401")
+            {
+                // Can't see the repo, or the token expired: try the next account
+                Lookup::NoAccess
+            } else if err.contains("Resource not accessible") && err.contains("statusCheckRollup") {
+                Lookup::NoChecks
+            } else {
+                Lookup::Failed
+            },
+        );
     }
     serde_json::from_slice(&out.stdout).map_err(|_| Lookup::Failed)
 }
@@ -363,8 +380,9 @@ fn parse(pr: &Value) -> Option<Status> {
     if field("reviewDecision") == "REVIEW_REQUIRED" {
         return status(State::AwaitingReview, &url);
     }
-    // Without the checks, ready only when GitHub says it can merge
-    if checks.is_none() && !matches!(field("mergeStateStatus"), "CLEAN" | "HAS_HOOKS") {
+    // Ready only when GitHub says it can merge: the checks can't say whether
+    // one that was cancelled or never ran was required
+    if !matches!(field("mergeStateStatus"), "CLEAN" | "HAS_HOOKS") {
         return status(State::Open, &url);
     }
     status(State::Ready, &url)
@@ -391,7 +409,7 @@ mod tests {
 
     /// An open, mergeable PR #57 with `extra` merged in.
     fn pr(extra: Value) -> Value {
-        let base = json!({"number": 57, "url": URL, "state": "OPEN", "mergeable": "MERGEABLE"});
+        let base = json!({"number": 57, "url": URL, "state": "OPEN", "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN"});
         merge(base, extra)
     }
 
@@ -428,6 +446,11 @@ mod tests {
             {"__typename": "CheckRun", "name": "b", "status": "COMPLETED", "conclusion": "SKIPPED"},
         ]));
         assert_eq!(state(running), Some(State::Running { done: 1, total: 2 }));
+        // All checks passed but GitHub won't merge it (a cancelled required check)
+        let cancelled = pr(json!({"mergeStateStatus": "BLOCKED", "statusCheckRollup": [
+            {"__typename": "CheckRun", "name": "a", "status": "COMPLETED", "conclusion": "CANCELLED"},
+        ]}));
+        assert_eq!(state(cancelled), Some(State::Open));
     }
 
     #[test]

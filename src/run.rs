@@ -31,6 +31,14 @@ pub fn output_within(cmd: &mut Command, timeout: Duration) -> io::Result<Output>
             }
         }
     };
+    // A grandchild can hold the pipes open after the child exits; don't wait
+    // on it past the deadline either
+    while !(stdout.is_finished() && stderr.is_finished()) {
+        if Instant::now() >= deadline {
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "timed out"));
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
     Ok(Output {
         status,
         stdout: stdout.join().unwrap_or_default(),

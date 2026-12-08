@@ -167,10 +167,10 @@ To work on it, you also need the tools in [Development](#development).
 - Counts commits to push and pull against the branch's upstream as of the last fetch; it never fetches, so `↓` updates when you or your editor do
 - Marks a linked git worktree with a distinct icon and color, separating it from the main checkout. When the worktree's folder name differs from its branch, both are shown, each shortened in the middle past 19 columns (characters in the script). Flattened slashes, Claude Code's own `worktree-<name>` branch prefix, and a repo-name folder prefix don't count as a difference
 - Reads the pull request with `gh` in the background and shows the last answer, so the statusline never waits on GitHub. It asks again every minute, or every 20 seconds while checks run
-- Shows the first of these that applies to the pull request: a failed check, a merge conflict, requested changes, checks running, a draft, awaiting review, ready to merge. A merged one stays until you switch branches; a closed one is hidden
+- Shows the first of these that applies to the pull request: a failed check, a merge conflict, requested changes, checks running, a draft, awaiting review, then ready to merge when GitHub says it can merge, else open. A merged one stays until you switch branches; a closed one is hidden
 - Links the pull request to the failing check, the checks page, or the pull request itself, whichever you'd open next
 - Asks with `gh`'s active account, then with the other github.com accounts signed in to `gh` (`gh auth login` adds one), and remembers the one that could see the repo
-- If `gh` can't read a pull request's checks, as with a fine-grained token without Checks access, it shows the rest: open when there's nothing else to report, and ready to merge only when GitHub says it can merge
+- If `gh` can't read a pull request's checks, as with a fine-grained token without Checks access, it shows the rest
 - Computes prompt cache warmth from `expires_at` against the clock rather than trusting the `warm` flag, which can lag when Claude Code re-runs the statusline at the moment of expiry
 - Keeps each session's model name from showing in another session (works around a [Claude Code bug](https://github.com/anthropics/claude-code/issues/19570))
 - Ignores garbled model names from Claude Code (like `Op.6`)

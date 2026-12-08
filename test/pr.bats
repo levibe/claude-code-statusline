@@ -26,7 +26,7 @@ fake_pr() {
   local extra=${2:-'{}'}
   jq -n "{number: 57, url: \"https://github.com/o/r/pull/57\", state: \"OPEN\",
     headRefName: \"57-pr-status\", isDraft: false, mergeable: \"MERGEABLE\",
-    reviewDecision: \"\", mergeStateStatus: \"BLOCKED\", statusCheckRollup: []} + $extra" \
+    reviewDecision: \"\", mergeStateStatus: \"CLEAN\", statusCheckRollup: []} + $extra" \
     > "$FAKE_GH/$1.json"
 }
 
@@ -94,7 +94,8 @@ refresh_pr() {
   export CLAUDE_STATUSLINE_HIDE=pr
   run sl
   [[ "$(plain)" != *"#57"* ]] || false
-  [ ! -e "$FAKE_GH/calls" ]
+  # A lookup claims the cache file before it starts
+  [ -z "$(cache_file)" ]
 }
 
 @test "pr: asks another signed-in account when the active one can't see the repo" {
@@ -118,7 +119,7 @@ tok-work checks" ]
 }
 
 @test "pr: without access to checks, shows the pull request as open" {
-  fake_pr active
+  fake_pr active '{mergeStateStatus: "BLOCKED"}'
   touch "$FAKE_GH/active.nochecks"
   run_pr
   [[ "$output" == *$'\033[38;5;247m#57 open'* ]] || false
@@ -171,5 +172,38 @@ tok-work checks" ]
   git -C "$TEST_GIT_REPO" checkout -q --detach
   run sl
   [[ "$(plain)" != *"#57"* ]] || false
-  [ ! -e "$FAKE_GH/calls" ]
+  [ -z "$(cache_file)" ]
+}
+
+@test "pr: open, not ready, when GitHub won't merge it with all checks passed" {
+  fake_pr active '{mergeStateStatus: "BLOCKED"}'
+  run_pr
+  [[ "$(plain)" == *"#57 open"* ]] || false
+}
+
+@test "pr: drops the answer when the checkout moved during the lookup" {
+  fake_pr active
+  touch "$FAKE_GH/active.checkout"
+  "$STATUSLINE_BIN" --background-pr "$TEST_GIT_REPO" 57-pr-status "" "$BATS_TEST_TMPDIR/cache-file"
+  [ "$(cat "$FAKE_GH/calls")" = "active checks" ]
+  [ ! -e "$BATS_TEST_TMPDIR/cache-file" ]
+}
+
+@test "pr: shows the branch's own when the payload's PR isn't in this repo" {
+  fake_pr active
+  PAYLOAD_PR=42 run_pr
+  [[ "$(plain)" == *"#57 ready to merge"* ]] || false
+}
+
+@test "pr: an expired token moves on to the next account" {
+  echo "HTTP 401: Bad credentials (https://api.github.com/graphql)" > "$FAKE_GH/tok-work.err"
+  fake_account work tok-work
+  fake_pr active
+  # Remembered from an earlier answer
+  run_pr
+  jq -c '. + {account: "work"}' "$(cache_file)" > "$FAKE_GH/c" && mv "$FAKE_GH/c" "$(cache_file)"
+  refresh_pr
+  [[ "$(plain)" == *"#57 ready to merge"* ]] || false
+  [ "$(cat "$FAKE_GH/calls")" = "tok-work checks
+active checks" ]
 }

@@ -192,7 +192,6 @@ run_tpm() {
   run_sl "${2:-Opus 4.6}" "${3:-25}" "$TEST_SID" "${1:-60000}" 0 0 "" "$(transcript_path)"
 }
 
-# Strip ANSI escape codes from $output
 # Strip ANSI colors and OSC 8 links from $output
 plain() {
   printf '%s' "$output" | sed -e $'s/\033\[[0-9;]*m//g' -e $'s/\033]8;;[^\a]*\a//g'
