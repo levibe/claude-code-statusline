@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Send 24-bit color when `COLORTERM` allows, so a terminal theme that restyles the 256-color palette (Rex, for one) can't mute colors or blur yellow into orange
+- Keep colors vivid in terminals whose theme mutes the 256-color palette, such as Rex
 
 ## 1.14.0
 
