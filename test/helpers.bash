@@ -7,7 +7,7 @@ SCRIPT="$BATS_TEST_DIRNAME/../statusline.sh"
 
 # The suite sets these per test; a value from the developer's own shell (or a
 # Claude Code session's env block) would change every expected output
-unset CLAUDE_STATUSLINE_HIDE
+unset CLAUDE_STATUSLINE_HIDE COLORTERM
 
 # The binary looks up the branch's pull request with gh in the background:
 # give it a fake gh (test/fake-gh/gh), never the real one

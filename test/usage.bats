@@ -142,6 +142,15 @@ load 'helpers'
   [[ "$output" == *$'\033[38;5;247m'"5h "$'\033[38;5;255m'"49%"* ]] || false
 }
 
+@test "usage color: 24-bit, faint countdown included, when COLORTERM is truecolor" {
+  export COLORTERM=truecolor
+  now=$(date +%s)
+  reset=$((now + 3600))
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" 49 "$reset" "" ""
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\033[38;2;158;158;158m'"5h "$'\033[38;2;238;238;238m'"49%"$'\033[0m \033[2;38;2;178;178;178m'* ]] || false
+}
+
 @test "usage color: yellow at 50%" {
   now=$(date +%s)
   reset=$((now + 3600))

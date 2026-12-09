@@ -3,21 +3,85 @@
 //! Line 1: ⌂ name  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
 //! Line 2: 5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 
+use std::cell::Cell;
+use std::fmt;
+
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 use crate::git::{Branch, Diff};
 
 const RESET: &str = "\x1b[0m";
-const DIM: &str = "\x1b[38;5;247m";
-const RED: &str = "\x1b[38;5;203m";
-const ORANGE: &str = "\x1b[38;5;208m";
-const YELLOW: &str = "\x1b[38;5;220m";
-const GREEN: &str = "\x1b[38;5;114m";
-const WHITE: &str = "\x1b[38;5;255m";
-const LIGHT: &str = "\x1b[38;5;252m";
-const COUNTDOWN: &str = "\x1b[2;38;5;249m";
+const DIM: Fg = Fg::new(247);
+const RED: Fg = Fg::new(203);
+const ORANGE: Fg = Fg::new(208);
+const YELLOW: Fg = Fg::new(220);
+const GREEN: Fg = Fg::new(114);
+const WHITE: Fg = Fg::new(255);
+const LIGHT: Fg = Fg::new(252);
+const COUNTDOWN: Fg = Fg::faint(249);
 pub const SEP: &str = "  ";
+
+// Per thread, so a test that turns it on can't change another test's output.
+// Rendering stays on the thread that calls `use_truecolor`.
+thread_local! {
+    static TRUECOLOR: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Write colors as 24-bit RGB from here on. Terminal themes may restyle the
+/// 256-color palette (Rex softens every entry, so yellow and orange nearly
+/// meet), but they leave RGB alone.
+pub fn use_truecolor(on: bool) {
+    TRUECOLOR.set(on);
+}
+
+/// A foreground color from the xterm 256-color palette, written as that
+/// entry's standard RGB once `use_truecolor` is on.
+#[derive(Clone, Copy)]
+pub struct Fg {
+    index: u8,
+    faint: bool,
+}
+
+impl Fg {
+    const fn new(index: u8) -> Self {
+        Fg {
+            index,
+            faint: false,
+        }
+    }
+
+    const fn faint(index: u8) -> Self {
+        Fg { index, faint: true }
+    }
+}
+
+impl fmt::Display for Fg {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if self.faint { "\x1b[2;" } else { "\x1b[" })?;
+        match xterm_rgb(self.index).filter(|_| TRUECOLOR.get()) {
+            Some((r, g, b)) => write!(f, "38;2;{r};{g};{b}m"),
+            None => write!(f, "38;5;{}m", self.index),
+        }
+    }
+}
+
+/// The standard RGB of a 256-color index: the 6×6×6 cube, then the gray
+/// ramp. None for 0–15, which have no standard value.
+fn xterm_rgb(index: u8) -> Option<(u8, u8, u8)> {
+    match index {
+        0..16 => None,
+        232.. => {
+            let v = 8 + 10 * (index - 232);
+            Some((v, v, v))
+        }
+        _ => {
+            let level = |c: u8| if c == 0 { 0 } else { 55 + 40 * c };
+            let i = index - 16;
+            Some((level(i / 36), level(i / 6 % 6), level(i % 6)))
+        }
+    }
+}
 
 /// Show the prompt cache countdown at or below this many seconds left.
 const CACHE_SHOW_S: i64 = 900;
@@ -90,7 +154,7 @@ pub fn pr(s: &crate::pr::Status) -> String {
         State::Draft => (DIM, "draft".to_owned()),
         State::Open => (DIM, "open".to_owned()),
         State::Ready => (GREEN, "ready to merge".to_owned()),
-        State::Merged => ("\x1b[38;5;140m", "merged".to_owned()), // GitHub's merged purple
+        State::Merged => (Fg::new(140), "merged".to_owned()), // GitHub's merged purple
     };
     format!(
         "\x1b]8;;{}\x07{color}#{} {reason}{RESET}\x1b]8;;\x07",
@@ -100,9 +164,9 @@ pub fn pr(s: &crate::pr::Status) -> String {
 
 pub fn branch(b: &Branch) -> String {
     let (glyph, color) = if b.worktree {
-        ("⧉", "\x1b[38;5;182m") // a parallel copy of the repo, in light mauve
+        ("⧉", Fg::new(182)) // a parallel copy of the repo, in light mauve
     } else {
-        ("⌥", "\x1b[38;5;116m") // main checkout, cyan
+        ("⌥", Fg::new(116)) // main checkout, cyan
     };
     match &b.pair {
         // Worktree folder leads; the branch trails dimmed
@@ -150,7 +214,7 @@ pub fn context(used: i64) -> String {
         90.. => RED, // compaction imminent or past
         75.. => ORANGE,
         50.. => YELLOW,
-        35.. => "\x1b[38;5;148m", // yellow-green
+        35.. => Fg::new(148), // yellow-green
         _ => DIM,
     };
     format!("{color}{bar} {used}%{RESET}")
@@ -174,17 +238,16 @@ pub fn tpm(tpm: i64) -> Option<String> {
         _ => tpm.to_string(),
     };
     let bolt_color = match tpm {
-        1_000_000.. => "\x1b[38;5;198m", // hot pink: ludicrous, likely a measurement glitch
-        20_000.. => "\x1b[38;5;57m",     // deep violet
-        10_000.. => RED,
-        5000.. => ORANGE,
-        1000.. => YELLOW,
-        _ => "",
+        1_000_000.. => Some(Fg::new(198)), // hot pink: ludicrous, likely a measurement glitch
+        20_000.. => Some(Fg::new(57)),     // deep violet
+        10_000.. => Some(RED),
+        5000.. => Some(ORANGE),
+        1000.. => Some(YELLOW),
+        _ => None,
     };
-    let bolt = if bolt_color.is_empty() {
-        "ϟ".to_owned()
-    } else {
-        format!("{bolt_color}ϟ{DIM}")
+    let bolt = match bolt_color {
+        Some(c) => format!("{c}ϟ{DIM}"),
+        None => "ϟ".to_owned(),
     };
     Some(format!("{DIM}{bolt} {display} tpm{RESET}"))
 }
@@ -208,7 +271,7 @@ fn fmt_countdown(s: i64) -> String {
     }
 }
 
-fn usage_color(pct: i64) -> &'static str {
+fn usage_color(pct: i64) -> Fg {
     match pct {
         90.. => RED,
         75.. => ORANGE,
@@ -233,7 +296,7 @@ pub fn rate_window(label: &str, pct: i64, remaining: i64) -> String {
 pub fn cache(warm: bool, expires_at: i64, now: i64) -> Option<String> {
     let left = expires_at - now;
     if !warm || left <= 0 {
-        return Some(format!("\x1b[38;5;63mcache cold{RESET}")); // blue
+        return Some(format!("{}cache cold{RESET}", Fg::new(63))); // blue
     }
     if left > CACHE_SHOW_S {
         return None;
@@ -307,7 +370,7 @@ mod tests {
 
     #[test]
     fn cost_display() {
-        let plain = |c| cost(c).map(|s| s.replace(DIM, "").replace(RESET, ""));
+        let plain = |c| cost(c).map(|s| s.replace(&DIM.to_string(), "").replace(RESET, ""));
         assert_eq!(cost(0), None);
         assert_eq!(plain(5).unwrap(), "$0.05");
         assert_eq!(plain(9999).unwrap(), "$99.99");
@@ -334,15 +397,27 @@ mod tests {
 
     #[test]
     fn cache_tiers() {
-        assert!(cache(true, 600, 0).unwrap().starts_with(YELLOW));
-        assert!(cache(true, 599, 0).unwrap().starts_with(ORANGE));
-        assert!(cache(true, 300, 0).unwrap().starts_with(ORANGE));
-        assert!(cache(true, 299, 0).unwrap().starts_with(RED));
+        assert!(
+            cache(true, 600, 0)
+                .unwrap()
+                .starts_with(&YELLOW.to_string())
+        );
+        assert!(
+            cache(true, 599, 0)
+                .unwrap()
+                .starts_with(&ORANGE.to_string())
+        );
+        assert!(
+            cache(true, 300, 0)
+                .unwrap()
+                .starts_with(&ORANGE.to_string())
+        );
+        assert!(cache(true, 299, 0).unwrap().starts_with(&RED.to_string()));
     }
 
     #[test]
     fn tpm_display() {
-        let plain = |n| tpm(n).map(|s| s.replace(DIM, "").replace(RESET, ""));
+        let plain = |n| tpm(n).map(|s| s.replace(&DIM.to_string(), "").replace(RESET, ""));
         assert_eq!(tpm(0), None);
         assert!(plain(999).unwrap().ends_with("999 tpm"));
         assert!(plain(12_345).unwrap().ends_with("12.3k tpm"));
@@ -353,6 +428,24 @@ mod tests {
     #[test]
     fn context_bar_floor() {
         assert_eq!(context(i64::MIN).matches('░').count(), 5);
+    }
+
+    #[test]
+    fn xterm_palette() {
+        assert_eq!(xterm_rgb(15), None);
+        assert_eq!(xterm_rgb(16), Some((0, 0, 0)));
+        assert_eq!(xterm_rgb(116), Some((135, 215, 215)));
+        assert_eq!(xterm_rgb(231), Some((255, 255, 255)));
+        assert_eq!(xterm_rgb(232), Some((8, 8, 8)));
+        assert_eq!(xterm_rgb(255), Some((238, 238, 238)));
+    }
+
+    #[test]
+    fn truecolor_output() {
+        assert_eq!(COUNTDOWN.to_string(), "\x1b[2;38;5;249m");
+        use_truecolor(true);
+        assert_eq!(COUNTDOWN.to_string(), "\x1b[2;38;2;178;178;178m");
+        assert_eq!(DIM.to_string(), "\x1b[38;2;158;158;158m");
     }
 
     #[test]

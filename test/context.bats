@@ -96,6 +96,19 @@ load 'helpers'
   [[ "$output" == *$'\033[38;5;203m'"████"* ]] || false
 }
 
+@test "color: 24-bit RGB when COLORTERM is truecolor" {
+  export COLORTERM=truecolor
+  run run_sl "Opus 4.6" 50
+  # 220's standard RGB, which a theme can't restyle
+  [[ "$output" == *$'\033[38;2;255;215;0m'"██"* ]] || false
+}
+
+@test "color: 24-bit grays when COLORTERM is 24bit" {
+  export COLORTERM=24bit
+  run run_sl "Opus 4.6" 34
+  [[ "$output" == *$'\033[38;2;158;158;158m'"█"* ]] || false
+}
+
 @test "percentage: shown as Claude Code sends it, whatever the window" {
   run run_sl "Opus 4.6" 70 "" "" "" "" "" "" "" "" "" "" 200000
   [[ "$(plain)" == *" 70%"* ]] || false

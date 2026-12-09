@@ -10,6 +10,50 @@ USAGE_STATE_PREFIX="claude-code-statusline-usage"
 USAGE_FIRST_WINDOW_S=5   # seconds to show rate limits on first invocation
 CACHE_SHOW_S=900         # show the prompt cache countdown at or below this many seconds left
 
+# Colors are xterm 256-color indexes. Where the terminal takes 24-bit color,
+# each is written as its index's standard RGB: themes may restyle the
+# 256-color palette (Rex softens every entry, so yellow and orange nearly
+# meet), but they leave RGB alone.
+case "${COLORTERM:-}" in truecolor|24bit) truecolor=1 ;; *) truecolor="" ;; esac
+
+# def_color name index [faint]: set $name to the escape for a foreground
+# color, as printf format text. Assigns rather than prints so the palette
+# costs no subshells. The 6x6x6 cube starts at 16, the gray ramp at 232.
+def_color() {
+  _pre='\033['
+  [ -n "${3:-}" ] && _pre='\033[2;'
+  if [ -n "$truecolor" ] && [ "$2" -ge 16 ]; then
+    if [ "$2" -ge 232 ]; then
+      _r=$((8 + 10 * ($2 - 232))); _g=$_r; _b=$_r
+    else
+      _i=$(($2 - 16))
+      _r=$((_i / 36)); _g=$((_i / 6 % 6)); _b=$((_i % 6))
+      _r=$(((_r > 0) * (55 + 40 * _r)))
+      _g=$(((_g > 0) * (55 + 40 * _g)))
+      _b=$(((_b > 0) * (55 + 40 * _b)))
+    fi
+    eval "$1=\"\${_pre}38;2;$_r;$_g;${_b}m\""
+  else
+    eval "$1=\"\${_pre}38;5;$2m\""
+  fi
+}
+
+def_color dim 247
+def_color red 203
+def_color orange 208
+def_color yellow 220
+def_color yellow_green 148
+def_color green 114
+def_color cyan 116
+def_color mauve 182
+def_color blue 63
+def_color violet 57
+def_color pink 198
+def_color white 255
+def_color light 252
+def_color countdown 249 faint
+reset="\033[0m"
+
 # Helpers for rate limit display
 fmt_countdown() {
   if [ "$1" -ge 86400 ] 2>/dev/null; then
@@ -24,16 +68,16 @@ fmt_countdown() {
 }
 
 usage_color() {
-  if [ "$1" -ge 90 ] 2>/dev/null; then printf '%s' '\033[38;5;203m'
-  elif [ "$1" -ge 75 ] 2>/dev/null; then printf '%s' '\033[38;5;208m'
-  elif [ "$1" -ge 50 ] 2>/dev/null; then printf '%s' '\033[38;5;220m'
-  else printf '%s' '\033[38;5;247m'
+  if [ "$1" -ge 90 ] 2>/dev/null; then printf '%s' "$red"
+  elif [ "$1" -ge 75 ] 2>/dev/null; then printf '%s' "$orange"
+  elif [ "$1" -ge 50 ] 2>/dev/null; then printf '%s' "$yellow"
+  else printf '%s' "$dim"
   fi
 }
 
 usage_value_color() {
   if [ "$1" -ge 50 ] 2>/dev/null; then usage_color "$1"
-  else printf '%s' '\033[38;5;255m'
+  else printf '%s' "$white"
   fi
 }
 
@@ -351,19 +395,17 @@ done
 
 # Context color gradient (100% is where Claude Code compacts)
 if [ "$used" -ge 90 ]; then
-  ctx_color="\033[38;5;203m" # red: compaction imminent or past
+  ctx_color=$red # red: compaction imminent or past
 elif [ "$used" -ge 75 ]; then
-  ctx_color="\033[38;5;208m" # orange
+  ctx_color=$orange # orange
 elif [ "$used" -ge 50 ]; then
-  ctx_color="\033[38;5;220m" # yellow
+  ctx_color=$yellow # yellow
 elif [ "$used" -ge 35 ]; then
-  ctx_color="\033[38;5;148m" # yellow-green
+  ctx_color=$yellow_green # yellow-green
 else
-  ctx_color="\033[38;5;247m" # dim
+  ctx_color=$dim # dim
 fi
 
-dim="\033[38;5;247m"
-reset="\033[0m"
 sep="  "
 
 # Git branch + uncommitted diff stats (tracked + untracked).
@@ -377,7 +419,7 @@ worktree_display=""       # worktree name as rendered beside the branch (may be 
 branch_display=""         # branch as rendered beside the worktree name (may be truncated)
 ahead_behind=""           # commits not pushed (↑N) and not pulled (↓N)
 branch_glyph="⌥"          # main checkout
-branch_color="\033[38;5;116m" # cyan
+branch_color=$cyan # cyan
 if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
   branch=$(git --no-optional-locks -C "$cwd" rev-parse --abbrev-ref HEAD 2>/dev/null)
   # Detached HEAD: show short SHA instead of literal "HEAD"
@@ -401,7 +443,7 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
       case "$gd" in --*) gd="" ;; esac
       if [ -n "$gd" ] && [ "$gd" != "$gcd" ]; then
         branch_glyph="⧉"                # worktree = a parallel copy of the repo
-        branch_color="\033[38;5;182m"   # light mauve, distinct from the cyan main checkout
+        branch_color=$mauve # light mauve, distinct from the cyan main checkout
         # Worktree name = folder name of the worktree root (third rev-parse
         # output, --show-toplevel). Not the git-dir basename: that goes stale
         # after `git worktree move` and gains numeric suffixes on basename
@@ -502,13 +544,13 @@ EOF
       if [ "$added" -gt 0 ] || [ "$removed" -gt 0 ]; then
         diff_stat=""
         if [ "$untracked_capped" -eq 1 ]; then
-          diff_stat="${diff_stat}\033[38;5;220m⚠ +${added}${reset}"
+          diff_stat="${diff_stat}${yellow}⚠ +${added}${reset}"
         elif [ "$added" -gt 0 ]; then
-          diff_stat="${diff_stat}\033[38;5;114m+${added}${reset}"
+          diff_stat="${diff_stat}${green}+${added}${reset}"
         fi
         if [ "$removed" -gt 0 ]; then
           [ "$added" -gt 0 ] && diff_stat="${diff_stat} "
-          diff_stat="${diff_stat}\033[38;5;203m-${removed}${reset}"
+          diff_stat="${diff_stat}${red}-${removed}${reset}"
         fi
       fi
     fi
@@ -583,14 +625,14 @@ if ! hidden cache && [ -n "$cache_expires" ]; then
   _now=${_now:-$(date +%s)}
   cache_left=$((cache_expires - _now))
   if [ "$cache_warm" != "true" ] || [ "$cache_left" -le 0 ]; then
-    cache_seg="\033[38;5;63mcache cold"          # blue
+    cache_seg="${blue}cache cold"          # blue
   elif [ "$cache_left" -le "$CACHE_SHOW_S" ]; then
     if [ "$cache_left" -lt 300 ]; then
-      cache_color="\033[38;5;203m"  # red: under 5m
+      cache_color=$red  # red: under 5m
     elif [ "$cache_left" -lt 600 ]; then
-      cache_color="\033[38;5;208m"  # orange: under 10m
+      cache_color=$orange  # orange: under 10m
     else
-      cache_color="\033[38;5;220m"  # yellow: 10m to 15m
+      cache_color=$yellow  # yellow: 10m to 15m
     fi
     if [ "$cache_left" -lt 60 ]; then
       cache_countdown="<1m"    # a refresh tick can't support second precision
@@ -675,9 +717,9 @@ if [ -n "$diff_stat" ]; then
   emit '%b' "$diff_stat"
 fi
 if ! hidden model; then
-  emit "\033[38;5;252m✦ %s${reset}" "$model"
+  emit "${light}✦ %s${reset}" "$model"
   if [ "$ctx_size" -ge 1000000 ] 2>/dev/null; then
-    printf " \033[38;5;252m1M${reset}"
+    printf " ${light}1M${reset}"
   fi
 fi
 if ! hidden context; then
@@ -696,15 +738,15 @@ if [ "$tpm" -gt 0 ]; then
     tpm_display="$tpm"
   fi
   if [ "$tpm" -ge 1000000 ]; then
-    bolt="\033[38;5;198mϟ${dim}"  # hot pink — ludicrous tier, likely a measurement glitch
+    bolt="${pink}ϟ${dim}"  # hot pink — ludicrous tier, likely a measurement glitch
   elif [ "$tpm" -ge 20000 ]; then
-    bolt="\033[38;5;57mϟ${dim}"   # deep violet
+    bolt="${violet}ϟ${dim}"   # deep violet
   elif [ "$tpm" -ge 10000 ]; then
-    bolt="\033[38;5;203mϟ${dim}"  # red
+    bolt="${red}ϟ${dim}"  # red
   elif [ "$tpm" -ge 5000 ]; then
-    bolt="\033[38;5;208mϟ${dim}"  # orange
+    bolt="${orange}ϟ${dim}"  # orange
   elif [ "$tpm" -ge 1000 ]; then
-    bolt="\033[38;5;220mϟ${dim}"  # yellow
+    bolt="${yellow}ϟ${dim}"  # yellow
   else
     bolt="ϟ"
   fi
@@ -728,7 +770,7 @@ if [ "$show_5h" -eq 1 ] || [ "$show_7d" -eq 1 ] || [ -n "$cache_seg" ]; then
     rl_5h_color=$(usage_color "$rl_5h_pct_int")
     rl_5h_vcolor=$(usage_value_color "$rl_5h_pct_int")
     countdown_5h=$(fmt_countdown "$remaining_5h")
-    printf "${rl_5h_color}5h ${rl_5h_vcolor}%s%%${reset} \033[2;38;5;249m%s${reset}" "$rl_5h_pct_int" "$countdown_5h"
+    printf "${rl_5h_color}5h ${rl_5h_vcolor}%s%%${reset} ${countdown}%s${reset}" "$rl_5h_pct_int" "$countdown_5h"
   fi
 
   if [ "$show_7d" -eq 1 ]; then
@@ -736,7 +778,7 @@ if [ "$show_5h" -eq 1 ] || [ "$show_7d" -eq 1 ] || [ -n "$cache_seg" ]; then
     rl_7d_color=$(usage_color "$rl_7d_pct_int")
     rl_7d_vcolor=$(usage_value_color "$rl_7d_pct_int")
     countdown_7d=$(fmt_countdown "$remaining_7d")
-    printf "${rl_7d_color}7d ${rl_7d_vcolor}%s%%${reset} \033[2;38;5;249m%s${reset}" "$rl_7d_pct_int" "$countdown_7d"
+    printf "${rl_7d_color}7d ${rl_7d_vcolor}%s%%${reset} ${countdown}%s${reset}" "$rl_7d_pct_int" "$countdown_7d"
   fi
 
   if [ -n "$cache_seg" ]; then

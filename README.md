@@ -170,6 +170,7 @@ To work on it, you also need the tools in [Development](#development).
 - Shows the first of these that applies to the pull request: a failed check, a merge conflict, requested changes, checks running, a draft, awaiting review, then ready to merge when GitHub says it can merge, else open. A merged one stays until you switch branches; a closed one is hidden
 - Links the pull request to the failing check, the checks page, or the pull request itself, whichever you'd open next
 - Asks with `gh`'s active account, then with the other github.com accounts signed in to `gh` (`gh auth login` adds one), and remembers the one that could see the repo
+- Sends 24-bit color when `COLORTERM` is `truecolor` or `24bit`, so a terminal theme that restyles the 256-color palette can't mute or merge its colors; elsewhere it sends 256-color codes
 - If `gh` can't read a pull request's checks, as with a fine-grained token without Checks access, it shows the rest
 - Computes prompt cache warmth from `expires_at` against the clock rather than trusting the `warm` flag, which can lag when Claude Code re-runs the statusline at the moment of expiry
 - Keeps each session's model name from showing in another session (works around a [Claude Code bug](https://github.com/anthropics/claude-code/issues/19570))
