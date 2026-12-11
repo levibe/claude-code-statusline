@@ -140,6 +140,7 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
         env::var("COLORTERM").as_deref(),
         Ok("truecolor" | "24bit")
     ));
+    render::use_rex(env::var("TERM_PROGRAM").as_deref() == Ok("rex"));
     let hide = Names::from_env("CLAUDE_STATUSLINE_HIDE");
     let show = Names::from_env("CLAUDE_STATUSLINE_SHOW");
     let now_s = now
