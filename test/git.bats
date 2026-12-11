@@ -78,6 +78,29 @@ load 'helpers'
   [[ "$(plain)" != *"feature feature"* ]] || false
 }
 
+@test "git: Rex gets an extra space after the worktree glyph" {
+  make_git_repo
+  make_worktree wt-alpha -b feature
+  export TERM_PROGRAM=rex
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_WORKTREE"
+  [[ "$(plain)" == *"⧉  wt-alpha feature"* ]] || false
+}
+
+@test "git: Rex gets an extra space after the worktree glyph when the folder matches the branch" {
+  make_git_repo
+  make_worktree feature -b feature
+  export TERM_PROGRAM=rex
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_WORKTREE"
+  [[ "$(plain)" == *"⧉  feature"* ]] || false
+}
+
+@test "git: Rex keeps one space after the main-checkout glyph" {
+  make_git_repo
+  export TERM_PROGRAM=rex
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" == *"⌥ main"* ]] || false
+}
+
 @test "git: shows the worktree name alongside the branch when they differ" {
   make_git_repo
   make_worktree wt-alpha -b feature
