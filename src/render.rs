@@ -26,6 +26,7 @@ pub const SEP: &str = "  ";
 // Rendering stays on the thread that calls `use_truecolor`.
 thread_local! {
     static TRUECOLOR: Cell<bool> = const { Cell::new(false) };
+    static REX: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Write colors as 24-bit RGB from here on. Terminal themes may restyle the
@@ -33,6 +34,13 @@ thread_local! {
 /// meet), but they leave RGB alone.
 pub fn use_truecolor(on: bool) {
     TRUECOLOR.set(on);
+}
+
+/// Pad the worktree glyph for Rex. Temporary: Rex draws ⧉ (missing from Menlo
+/// and SF Mono) from a fallback font, wider than its cell, over the space that
+/// follows. Remove (here and in statusline.sh) once Rex fits it to the cell.
+pub fn use_rex(on: bool) {
+    REX.set(on);
 }
 
 /// A foreground color from the xterm 256-color palette, written as that
@@ -164,7 +172,8 @@ pub fn pr(s: &crate::pr::Status) -> String {
 
 pub fn branch(b: &Branch) -> String {
     let (glyph, color) = if b.worktree {
-        ("⧉", Fg::new(182)) // a parallel copy of the repo, in light mauve
+        // A parallel copy of the repo, in light mauve
+        (if REX.get() { "⧉ " } else { "⧉" }, Fg::new(182))
     } else {
         ("⌥", Fg::new(116)) // main checkout, cyan
     };

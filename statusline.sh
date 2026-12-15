@@ -443,6 +443,10 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
       case "$gd" in --*) gd="" ;; esac
       if [ -n "$gd" ] && [ "$gd" != "$gcd" ]; then
         branch_glyph="⧉"                # worktree = a parallel copy of the repo
+        # Temporary: Rex draws ⧉ (missing from Menlo and SF Mono) from a
+        # fallback font, wider than its cell, over the space that follows.
+        # Remove (here and in src/render.rs) once Rex fits it to the cell.
+        [ "${TERM_PROGRAM:-}" = rex ] && branch_glyph="⧉ "
         branch_color=$mauve # light mauve, distinct from the cyan main checkout
         # Worktree name = folder name of the worktree root (third rev-parse
         # output, --show-toplevel). Not the git-dir basename: that goes stale

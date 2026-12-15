@@ -6,6 +6,12 @@
 
 - Show a capped line count as `+10k+` instead of `⚠ +10000`
 
+## 1.14.2
+
+### Fixed
+
+- Keep a space between the worktree glyph and its name in Rex
+
 ## 1.14.1
 
 ### Fixed
