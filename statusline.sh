@@ -1,5 +1,5 @@
 #!/bin/sh
-# Line 1: ⌂ name (opt-in)  dir/ (opt-in)  ⌥ branch ↑N ↓N  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN (opt-in)
+# Line 1: @host (opt-in)  ⌂ name (opt-in)  dir/ (opt-in)  ⌥ branch ↑N ↓N  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN (opt-in)
 # Line 2: 5h N% XhYm  7d N% XdYh  cache Nm   (rate limits shown when on pace / ≥75%; cache when ≤15m left or cold)
 
 TPM_WINDOW_MS=300000     # 5 minutes
@@ -207,8 +207,8 @@ safe_id=$(printf '%s' "$session_id" | tr -dc 'a-zA-Z0-9_-')
 # Indicators to hide, from CLAUDE_STATUSLINE_HIDE: a comma-separated list of
 # names (branch, diff, model, context, tpm, limits, cache). Spaces are
 # tolerated and unknown names are ignored. A hidden indicator also skips the
-# work behind it. Opt-in indicators (session, dir, cost) are listed the same way in
-# CLAUDE_STATUSLINE_SHOW.
+# work behind it. Opt-in indicators (host, session, dir, cost) are listed the same
+# way in CLAUDE_STATUSLINE_SHOW.
 hide_list=",$(printf '%s' "${CLAUDE_STATUSLINE_HIDE:-}" | tr -d ' '),"
 show_list=",$(printf '%s' "${CLAUDE_STATUSLINE_SHOW:-}" | tr -d ' '),"
 hidden() {
@@ -648,6 +648,34 @@ if ! hidden cache && [ -n "$cache_expires" ]; then
   fi
 fi
 
+# This machine's name, to tell sessions on different machines apart: the one
+# set in CLAUDE_STATUSLINE_HOST, else the Tailscale name, which is the one you
+# connect to and is unique on the tailnet, else the system's own hostname. The
+# Mac app's command-line tool isn't on PATH unless the user adds it;
+# TAILSCALE_BE_CLI keeps it from opening the app. Rex can join the tailnet
+# itself, on a machine without Tailscale, and is asked only inside Rex, where
+# its server is already running.
+host_label() {
+  _label=${1%%.*}
+  printf '%s' "$_label" | tr -dc 'a-zA-Z0-9_-'
+}
+host_name=""
+if shown host && ! hidden host; then
+  host_name=$(host_label "${CLAUDE_STATUSLINE_HOST:-}")
+  if [ -z "$host_name" ]; then
+    tailscale=tailscale
+    command -v tailscale >/dev/null 2>&1 || tailscale=/Applications/Tailscale.app/Contents/MacOS/Tailscale
+    host_name=$(host_label "$(TAILSCALE_BE_CLI=1 "$tailscale" status --json --peers=false 2>/dev/null </dev/null |
+      jq -r '.Self.DNSName | strings' 2>/dev/null)")
+  fi
+  if [ -z "$host_name" ] && [ -n "${REX_SERVER:-}" ]; then
+    host_name=$(host_label "$(rex whoami --json 2>/dev/null </dev/null |
+      jq -r '.tailscale.dns_name | strings' 2>/dev/null)")
+  fi
+  [ -n "$host_name" ] || host_name=$(host_label "$(uname -n 2>/dev/null)")
+  host_name=$(middle_truncate "$host_name")
+fi
+
 # Session name, e.g. "extension-69". Claude Code's statusline JSON only carries
 # a name the user set or the AI generated, not the default one that peer
 # messaging uses, so read it from the session registry. It can change on
@@ -692,7 +720,7 @@ else
   dir_name=""
 fi
 
-# ─── Line 1: name, dir, branch, diff, model, context, tpm, cost ───
+# ─── Line 1: host, name, dir, branch, diff, model, context, tpm, cost ───
 
 # emit FORMAT [ARG...]: print one segment, separated from the previous one
 line1_empty=1
@@ -701,6 +729,9 @@ emit() {
   printf "$@"
 }
 
+if [ -n "$host_name" ]; then
+  emit "${dim}@%s${reset}" "$host_name"
+fi
 if [ -n "$session_name" ]; then
   emit "${dim}⌂ %s${reset}" "$session_name"
 fi

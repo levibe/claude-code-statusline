@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Show this machine's name (`@build-box`) first on line 1, opt-in with `CLAUDE_STATUSLINE_SHOW=host`; `CLAUDE_STATUSLINE_HOST` sets a name of your own
+
 ## 1.14.3
 
 ### Fixed
