@@ -161,7 +161,7 @@ To work on it, you also need the tools in [Development](#development).
 ## How it works
 
 - Tracks text diffs, untracked files, and binary file changes (binary files count as +1 added or -1 removed)
-- Counts untracked lines up to 10k, then marks the count with ⚠, so huge untracked files don't slow it down
+- Counts untracked lines up to 10k, then shows the total as a floor (`+10k+`), so huge untracked files don't slow it down
 - Throughput counts tokens added to the conversation plus model output over the last 5 minutes of the transcript, subagents included; re-reading or re-caching existing context is not new work and does not count
 - Shows short SHA on detached HEAD; falls back to symbolic ref in empty repos
 - Counts commits to push and pull against the branch's upstream as of the last fetch; it never fetches, so `↓` updates when you or your editor do

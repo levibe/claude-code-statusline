@@ -548,7 +548,8 @@ EOF
       if [ "$added" -gt 0 ] || [ "$removed" -gt 0 ]; then
         diff_stat=""
         if [ "$untracked_capped" -eq 1 ]; then
-          diff_stat="${diff_stat}${yellow}⚠ +${added}${reset}"
+          # Counting stopped at the cap, so the true count is at least this
+          diff_stat="${diff_stat}${green}+$((added / 1000))k+${reset}"
         elif [ "$added" -gt 0 ]; then
           diff_stat="${diff_stat}${green}+${added}${reset}"
         fi

@@ -15,7 +15,7 @@ use std::thread;
 
 use crate::render::middle_truncate;
 
-/// Untracked text lines are counted up to this many, then shown with a ⚠.
+/// Untracked text lines are counted up to this many, then shown as a floor.
 const UNTRACKED_LINE_CAP: u64 = 10_000;
 /// Bytes inspected for a NUL when deciding whether a file is binary (git's
 /// own heuristic, so untracked files are judged the way tracked ones are).

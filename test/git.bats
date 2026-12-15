@@ -359,11 +359,22 @@ SH
   [[ "$(plain)" == *" +1 -1 "* ]] || false
 }
 
-@test "git: untracked lines past 10000 are capped with a warning" {
+@test "git: untracked lines past 10000 show as a floor" {
   make_git_repo
   seq 1 10001 > "$TEST_GIT_REPO/big.txt"
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
-  [[ "$(plain)" == *"⚠ +10000 "* ]] || false
+  [[ "$(plain)" == *" +10k+ "* ]] || false
+}
+
+@test "git: a capped count keeps tracked deletions" {
+  make_git_repo
+  printf 'line1\nline2\n' > "$TEST_GIT_REPO/file.txt"
+  git -C "$TEST_GIT_REPO" add file.txt
+  git -C "$TEST_GIT_REPO" -c user.name=test -c user.email=test@test commit -m "add file" >/dev/null 2>&1
+  printf 'changed\nline2\nnew\n' > "$TEST_GIT_REPO/file.txt"
+  seq 1 10001 > "$TEST_GIT_REPO/big.txt"
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$(plain)" == *" +10k+ -1 "* ]] || false
 }
 
 @test "git: exactly 10000 untracked lines aren't capped" {
@@ -371,7 +382,7 @@ SH
   seq 1 10000 > "$TEST_GIT_REPO/big.txt"
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
   [[ "$(plain)" == *" +10000 "* ]] || false
-  [[ "$(plain)" != *"⚠"* ]] || false
+  [[ "$(plain)" != *"k+"* ]] || false
 }
 
 # ─── Ahead / behind upstream ───

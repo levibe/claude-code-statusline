@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Show a capped line count as `+10k+` instead of `⚠ +10000`
+
 ## 1.14.2
 
 ### Fixed
