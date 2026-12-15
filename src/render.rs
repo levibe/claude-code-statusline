@@ -178,7 +178,8 @@ pub fn branch(b: &Branch) -> String {
 pub fn diff(d: &Diff) -> Option<String> {
     let mut s = String::new();
     if d.capped {
-        s += &format!("{YELLOW}⚠ +{}{RESET}", d.added);
+        // Counting stopped at the cap, so the true count is at least this
+        s += &format!("{GREEN}+{}k+{RESET}", d.added / 1000);
     } else if d.added > 0 {
         s += &format!("{GREEN}+{}{RESET}", d.added);
     }
