@@ -7,7 +7,7 @@ bats test/
 cargo build --release && STATUSLINE_BIN=target/release/claude-code-statusline bats test/
 ```
 
-Three differences are deliberate: only the binary shows the update note and the pull request, and only the binary truncates wide names by display width (#55). Where a test expects different output from each, branch on `STATUSLINE_BIN`.
+Four differences are deliberate: only the binary shows the update note and the pull request, serves Codex's status line (`--codex`, tested in `test/codex.bats`), and truncates wide names by display width (#55). Where a test expects different output from each, branch on `STATUSLINE_BIN`.
 
 Before pushing, run what `.github/workflows/ci.yml` runs.
 

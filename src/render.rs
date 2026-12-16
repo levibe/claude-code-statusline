@@ -150,9 +150,13 @@ pub fn ahead_behind(ahead: u64, behind: u64) -> Option<String> {
 
 /// The PR number and where it stands, colored by state and linked to where
 /// you'd go next (OSC 8, as Claude Code's statusline docs write it).
-pub fn pr(s: &crate::pr::Status) -> String {
+pub fn pr(s: &crate::pr::Status, codex: bool) -> String {
     use crate::pr::State;
     let (color, reason) = match &s.state {
+        // Bound display-width truncation just as for Codex thread names.
+        State::CheckFailed(name) if codex && name.len() > crate::codex::TEXT_LIMIT => {
+            (RED, "a check failed".to_owned())
+        }
         State::CheckFailed(name) => (RED, format!("{} failed", middle_truncate(name))),
         State::ChecksFailed(n) => (RED, format!("{n} checks failed")),
         State::Conflict => (ORANGE, "merge conflict".to_owned()),
@@ -170,7 +174,16 @@ pub fn pr(s: &crate::pr::Status) -> String {
     )
 }
 
-pub fn branch(b: &Branch) -> String {
+pub fn branch(b: &Branch, codex: bool) -> String {
+    // Only the Codex footer parses our escapes back into styles and links.
+    // Keep the original ref intact for pull request lookups.
+    let label = |s: &str| {
+        if codex {
+            crate::input::printable(s).unwrap_or_default()
+        } else {
+            s.to_owned()
+        }
+    };
     let (glyph, color) = if b.worktree {
         // A parallel copy of the repo, in light mauve
         (if REX.get() { "⧉ " } else { "⧉" }, Fg::new(182))
@@ -179,8 +192,12 @@ pub fn branch(b: &Branch) -> String {
     };
     match &b.pair {
         // Worktree folder leads; the branch trails dimmed
-        Some((folder, branch)) => format!("{color}{glyph} {folder}{RESET} {DIM}{branch}{RESET}"),
-        None => format!("{color}{glyph} {}{RESET}", b.name),
+        Some((folder, branch)) => format!(
+            "{color}{glyph} {}{RESET} {DIM}{}{RESET}",
+            label(folder),
+            label(branch)
+        ),
+        None => format!("{color}{glyph} {}{RESET}", label(&b.name)),
     }
 }
 
@@ -290,13 +307,13 @@ fn usage_color(pct: i64) -> Fg {
     }
 }
 
-pub fn rate_window(label: &str, pct: i64, remaining: i64) -> String {
+pub fn rate_window(label: &str, pct: i64, remaining: Option<i64>) -> String {
     let value_color = if pct >= 50 { usage_color(pct) } else { WHITE };
-    format!(
-        "{}{label} {value_color}{pct}%{RESET} {COUNTDOWN}{}{RESET}",
-        usage_color(pct),
-        fmt_countdown(remaining)
-    )
+    let mut text = format!("{}{label} {value_color}{pct}%{RESET}", usage_color(pct));
+    if let Some(seconds) = remaining {
+        text.push_str(&format!(" {COUNTDOWN}{}{RESET}", fmt_countdown(seconds)));
+    }
+    text
 }
 
 /// The prompt cache countdown, or `cache cold`. Warmth comes from expires_at

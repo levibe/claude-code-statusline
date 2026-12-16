@@ -13,7 +13,7 @@
 //! without them.
 
 use std::fs::{self, File};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, SystemTime};
 
@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 pub const BACKGROUND_FLAG: &str = "--background-pr";
+pub const CODEX_BACKGROUND_FLAG: &str = "--background-codex-pr";
 /// Cache key for the PR number the refresh was asked about (null for the
 /// branch's own), next to gh's fields.
 const ASKED: &str = "asked";
@@ -67,8 +68,10 @@ pub struct Status {
 
 /// The PR status for `branch` in `cwd`, from the cache; starts a refresh in
 /// the background when the cache is stale or about a different PR.
-pub fn status(cwd: &str, branch: &str, payload_pr: Option<i64>) -> Option<Status> {
-    let path = cache_path(cwd, branch)?;
+pub fn status(cwd: &str, branch: &str, payload_pr: Option<i64>, codex: bool) -> Option<Status> {
+    let path = crate::update::cache_dir()?
+        .join("pr")
+        .join(cache_key(cwd, branch, codex));
     let cache = read_cache(&path);
     let status = parse(&cache);
 
@@ -88,7 +91,7 @@ pub fn status(cwd: &str, branch: &str, payload_pr: Option<i64>) -> Option<Status
     // another, refresh at once, but not again while that's in flight
     let new_question = payload_pr != asked(&cache);
     if age.is_none_or(|a| a >= ttl || (new_question && a >= Duration::from_secs(5))) {
-        spawn_refresh(cwd, branch, payload_pr, &path);
+        spawn_refresh(cwd, branch, payload_pr, &path, codex);
     }
     // Until that refresh answers, a cached open PR other than the payload's
     // is stale (merged and closed PRs drop out of the payload). An answer to
@@ -281,7 +284,7 @@ fn token(login: &str) -> Option<String> {
     (out.status.success() && !token.is_empty()).then_some(token)
 }
 
-fn spawn_refresh(cwd: &str, branch: &str, payload_pr: Option<i64>, path: &Path) {
+fn spawn_refresh(cwd: &str, branch: &str, payload_pr: Option<i64>, path: &Path, codex: bool) {
     // Claim the refresh by touching the cache, so the runs that follow find
     // it fresh and don't start their own
     let claimed = path
@@ -293,19 +296,29 @@ fn spawn_refresh(cwd: &str, branch: &str, payload_pr: Option<i64>, path: &Path) 
         return;
     };
     let number = payload_pr.map(|n| n.to_string()).unwrap_or_default();
-    crate::run::spawn_self([BACKGROUND_FLAG, cwd, branch, &number, path]);
+    let flag = if codex {
+        CODEX_BACKGROUND_FLAG
+    } else {
+        BACKGROUND_FLAG
+    };
+    crate::run::spawn_self([flag, cwd, branch, &number, path]);
 }
 
-fn cache_path(cwd: &str, branch: &str) -> Option<PathBuf> {
+/// Codex gets its own cache for the same branch. Claude Code's payload names
+/// the PR it found and Codex's never does, so a shared cache would answer
+/// one question, then the other, refreshing on every switch.
+fn cache_key(cwd: &str, branch: &str, codex: bool) -> String {
     let mut h = Sha256::new();
     h.update(cwd.as_bytes());
     h.update([0]);
     h.update(branch.as_bytes());
-    let key: String = h.finalize()[..8]
+    if codex {
+        h.update(b"\0codex");
+    }
+    h.finalize()[..8]
         .iter()
         .map(|b| format!("{b:02x}"))
-        .collect();
-    Some(crate::update::cache_dir()?.join("pr").join(key))
+        .collect()
 }
 
 fn parse(pr: &Value) -> Option<Status> {
@@ -399,6 +412,19 @@ mod tests {
     use super::*;
 
     const URL: &str = "https://github.com/o/r/pull/57";
+
+    #[test]
+    fn codex_has_its_own_cache() {
+        let claude = cache_key("/r", "main", false);
+        let codex = cache_key("/r", "main", true);
+        assert_ne!(claude, codex);
+        // Claude Code's cache keeps the name it had before Codex support
+        let key: String = Sha256::digest(b"/r\0main")[..8]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert_eq!(claude, key);
+    }
 
     fn merge(mut base: Value, extra: Value) -> Value {
         if let (Some(base), Value::Object(extra)) = (base.as_object_mut(), extra) {

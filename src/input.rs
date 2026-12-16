@@ -12,7 +12,7 @@ pub struct RateWindow {
     /// rounding (2.3 * 10 is 22.999… in binary).
     pub pct: String,
     /// Reset time, epoch seconds.
-    pub resets_at: i64,
+    pub resets_at: Option<i64>,
 }
 
 pub struct Payload {
@@ -23,7 +23,7 @@ pub struct Payload {
     pub session_id: String,
     pub transcript_path: String,
     /// Context usage percentage as Claude Code sends it.
-    pub used: i64,
+    pub used: Option<i64>,
     /// Validated model name, or "unknown".
     pub model: String,
     pub ctx_size: i64,
@@ -39,6 +39,11 @@ pub struct Payload {
     pub cache_expires: Option<i64>,
     /// The open PR Claude Code found for the branch (its footer badge's).
     pub pr_number: Option<i64>,
+}
+
+pub fn cost_cents(usd: Option<f64>) -> i64 {
+    usd.filter(|&usd| usd > 0.0 && usd < 1e9)
+        .map_or(0, |usd| (usd * 100.0 + 0.5).floor() as i64)
 }
 
 impl Payload {
@@ -60,16 +65,13 @@ impl Payload {
             project_dir: text(at(&["workspace", "project_dir"])),
             session_id: text(at(&["session_id"])),
             transcript_path: text(at(&["transcript_path"])),
-            used: floor(at(&["context_window", "used_percentage"])),
+            used: Some(floor(at(&["context_window", "used_percentage"]))),
             model,
             ctx_size: floor(at(&["context_window", "context_window_size"])),
             duration_ms: floor(at(&["cost", "total_duration_ms"])),
             // Rounded to the cent, as statusline.sh rounds it in jq: floor
             // alone would show 0.29 (28.999… cents in binary) as $0.28
-            cost_cents: at(&["cost", "total_cost_usd"])
-                .and_then(Value::as_f64)
-                .filter(|&usd| usd > 0.0 && usd < 1e9)
-                .map_or(0, |usd| (usd * 100.0 + 0.5).floor() as i64),
+            cost_cents: cost_cents(at(&["cost", "total_cost_usd"]).and_then(Value::as_f64)),
             five_hour: rate_window(at(&["rate_limits", "five_hour"])),
             seven_day: rate_window(at(&["rate_limits", "seven_day"])),
             cache_warm: match at(&["prompt_cache", "warm"]) {
@@ -113,7 +115,7 @@ fn rate_window(v: Option<&Value>) -> Option<RateWindow> {
     }
     Some(RateWindow {
         pct,
-        resets_at: parse_digits(&reset)?,
+        resets_at: Some(parse_digits(&reset)?),
     })
 }
 
@@ -171,7 +173,7 @@ pub fn printable(s: &str) -> Option<String> {
 /// Zero-width, bidi, and line-separator characters, which `is_control` lets
 /// through. The zero-width joiner (U+200D) stays: emoji sequences need it.
 /// statusline.sh drops the same set.
-fn is_invisible_format(c: char) -> bool {
+pub(crate) fn is_invisible_format(c: char) -> bool {
     matches!(
         c,
         '\u{00AD}'
@@ -229,7 +231,7 @@ mod tests {
     fn garbage_input_defaults() {
         let p = Payload::parse(b"not json");
         assert_eq!(p.model, "unknown");
-        assert_eq!(p.used, 0);
+        assert_eq!(p.used, Some(0));
         assert!(p.five_hour.is_none());
     }
 
@@ -249,7 +251,7 @@ mod tests {
         );
         let five = p.five_hour.unwrap();
         assert_eq!(five.pct, "80.5");
-        assert_eq!(five.resets_at, 1_700_000_000);
+        assert_eq!(five.resets_at, Some(1_700_000_000));
         assert!(p.seven_day.is_none());
     }
 

@@ -44,6 +44,7 @@ name = "claude-code-statusline"
 version = "1.14.3"
 dependencies = [
  "humantime",
+ "libc",
  "memchr",
  "serde_json",
  "sha2",

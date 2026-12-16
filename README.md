@@ -6,7 +6,7 @@
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
 ![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)
 
-A fast, clean and customizable Claude Code statusline, written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, project folder, and cost.
+A fast, clean and customizable Claude Code statusline, written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, project folder, and cost. The binary also works in the [Codex CLI](#codex-cli).
 
 <img width="685" alt="A calm session: branch, diff, model, context, throughput" src="screenshots/default.png" />
 
@@ -92,11 +92,41 @@ echo '{"model":{"display_name":"Fable 5.2"}}' | ~/.claude/statusline
 ```
 
 
+## Codex CLI
+
+Use the binary with `--codex`. It relies on Codex's experimental custom status line, tested with Codex 0.177.4, so a Codex update can change or remove it. To try it from this checkout, build it first and register it with Codex.
+
+```bash
+cargo build --release
+codex mcp add claude-code-statusline -- "$PWD/target/release/claude-code-statusline" --codex
+```
+
+If **Custom status line** appears in `/experimental`, turn it on. Restart Codex, open a new thread and choose **claude-code-statusline** in [`/statusline`](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/skills/src/assets/samples/create-statusline/SKILL.md#enable-and-verify).
+
+The model includes reasoning effort. Fast mode appears when active. Hide these with `reasoning` and `fast` in `CLAUDE_STATUSLINE_HIDE`.
+
+Set [the usual options](#configuration) and any of these extras in `~/.codex/config.toml`. Restart Codex after editing.
+
+```toml
+[mcp_servers.claude-code-statusline.env]
+CLAUDE_STATUSLINE_SHOW = "session,credits"
+```
+
+| Add to `CLAUDE_STATUSLINE_SHOW` | Shows |
+|---|---|
+| `credits` | Credits used by this thread |
+| `cache-hit` | Share of input tokens read from cache |
+
+`session` shows the thread name. Codex supplies no prompt cache countdown. Fields appear when Codex supplies the data.
+
+The Codex server skips automatic updates. Rebuild the binary and restart Codex to pick up local changes.
+
+
 ## Updates
 
 Each [release](https://github.com/levibe/claude-code-statusline/releases) has the binary for every platform and the matching `statusline.sh`; see the [changelog](CHANGELOG.md) for what changed.
 
-The binary updates itself. Once a day it checks for a new release in the background, verifies it against its published checksum, and swaps it in, without slowing the statusline. For 15 minutes after an update (or a fresh install), line 2 ends with a green `✔ statusline` and the new version. It's a system notice, so `CLAUDE_STATUSLINE_HIDE` doesn't hide it.
+In Claude Code the binary updates itself. Once a day it checks for a new release in the background, verifies it against its published checksum, and swaps it in, without slowing the statusline. For 15 minutes after an update (or a fresh install), line 2 ends with a green `✔ statusline` and the new version. It's a system notice, so `CLAUDE_STATUSLINE_HIDE` doesn't hide it.
 
 - `~/.claude/statusline --update` updates right away
 - `CLAUDE_STATUSLINE_NO_UPDATE=1` turns automatic updates off (set it the same way as `CLAUDE_STATUSLINE_HIDE`, below)
@@ -162,7 +192,9 @@ To work on it, you also need the tools in [Development](#development).
 
 - Tracks text diffs, untracked files, and binary file changes (binary files count as +1 added or -1 removed)
 - Counts untracked lines up to 10k, then shows the total as a floor (`+10k+`), so huge untracked files don't slow it down
-- Throughput counts tokens added to the conversation plus model output over the last 5 minutes of the transcript, subagents included; re-reading or re-caching existing context is not new work and does not count
+- In Claude Code, throughput counts new conversation tokens and model output over the last 5 minutes, including subagents. Reading or caching existing context again adds nothing
+- In Codex, throughput counts uncached input and output over up to 5 minutes, starting with the first reading for each thread. A cache miss can count old context again
+- Codex refreshes Git in the background every 5 seconds while the footer is active. Git details appear after the first scan
 - Shows short SHA on detached HEAD; falls back to symbolic ref in empty repos
 - Counts commits to push and pull against the branch's upstream as of the last fetch; it never fetches, so `↓` updates when you or your editor do
 - Marks a linked git worktree with a distinct icon and color, separating it from the main checkout. When the worktree's folder name differs from its branch, both are shown, each shortened in the middle past 19 columns (characters in the script). Flattened slashes, Claude Code's own `worktree-<name>` branch prefix, and a repo-name folder prefix don't count as a difference
@@ -197,7 +229,7 @@ cargo build --release && STATUSLINE_BIN=target/release/claude-code-statusline ba
 cargo test
 ```
 
-Debug builds never check for updates on their own (`--update` still works); release builds do, including ones you build yourself, so set `CLAUDE_STATUSLINE_NO_UPDATE=1` when testing one. A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform, plus `statusline.sh` and its `.sha256`.
+Debug builds and `--codex` skip automatic updates. When testing a release build with Claude Code, set `CLAUDE_STATUSLINE_NO_UPDATE=1`. A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform, plus `statusline.sh` and its `.sha256`.
 
 Regenerate the README screenshots (needs Chrome or Chromium; set `CHROME=` to point at one if it isn't found):
 

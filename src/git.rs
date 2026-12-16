@@ -11,9 +11,22 @@ use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::thread;
+use std::time::Duration;
 
 use crate::render::middle_truncate;
+use crate::run;
+
+/// How long one git command may run, once set. A Claude Code run that hangs
+/// on git is replaced by the next run, but the Codex server refreshes each
+/// folder from one background job at a time, so a git that never returns
+/// would freeze that folder's branch and diff until Codex restarts.
+static TIMEOUT: OnceLock<Duration> = OnceLock::new();
+
+pub fn set_timeout(limit: Duration) {
+    let _ = TIMEOUT.set(limit);
+}
 
 /// Untracked text lines are counted up to this many, then shown as a floor.
 const UNTRACKED_LINE_CAP: u64 = 10_000;
@@ -21,18 +34,26 @@ const UNTRACKED_LINE_CAP: u64 = 10_000;
 /// own heuristic, so untracked files are judged the way tracked ones are).
 const BINARY_SNIFF_BYTES: u64 = 8000;
 
-/// stdout, whatever the exit status; empty when git can't be run.
+/// stdout, whatever the exit status; empty when git can't be run or runs
+/// past the timeout.
 fn git_stdout(cwd: &str, args: &[&str]) -> Vec<u8> {
-    Command::new("git")
-        .arg("--no-optional-locks")
+    git_stdout_within(cwd, args, TIMEOUT.get().copied())
+}
+
+fn git_stdout_within(cwd: &str, args: &[&str], limit: Option<Duration>) -> Vec<u8> {
+    let mut cmd = Command::new("git");
+    cmd.arg("--no-optional-locks")
         .arg("-C")
         .arg(cwd)
         .args(args)
         .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .map(|out| out.stdout)
-        .unwrap_or_default()
+        .stderr(Stdio::null());
+    match limit {
+        Some(limit) => run::output_within(&mut cmd, limit),
+        None => cmd.output(),
+    }
+    .map(|out| out.stdout)
+    .unwrap_or_default()
 }
 
 /// stdout with trailing newlines removed, whatever the exit status (like a
@@ -305,6 +326,26 @@ fn parse_shortstat(stat: &str) -> (u64, u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hung_git_gives_up_at_the_timeout() {
+        // A shell alias stands in for a git that never returns
+        let started = std::time::Instant::now();
+        let out = git_stdout_within(
+            ".",
+            &["-c", "alias.hang=!sleep 5; echo late", "hang"],
+            Some(Duration::from_millis(300)),
+        );
+        assert!(out.is_empty());
+        assert!(started.elapsed() < Duration::from_secs(3));
+        // Within the limit, output arrives as usual
+        let out = git_stdout_within(
+            ".",
+            &["-c", "alias.quick=!echo done", "quick"],
+            Some(Duration::from_secs(5)),
+        );
+        assert_eq!(out, b"done\n");
+    }
 
     #[test]
     fn shortstat() {

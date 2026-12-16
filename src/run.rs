@@ -4,7 +4,8 @@ use std::env;
 use std::ffi::OsStr;
 use std::io::{self, Read};
 use std::os::unix::process::CommandExt;
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::Mutex;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -13,6 +14,7 @@ use std::time::{Duration, Instant};
 /// fill a pipe and stall it.
 pub fn output_within(cmd: &mut Command, timeout: Duration) -> io::Result<Output> {
     let mut child = cmd
+        .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -21,24 +23,25 @@ pub fn output_within(cmd: &mut Command, timeout: Duration) -> io::Result<Output>
     let stderr = drain(child.stderr.take());
     let deadline = Instant::now() + timeout;
     let status = loop {
-        match child.try_wait()? {
-            Some(status) => break status,
-            None if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
-            None => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(io::Error::new(io::ErrorKind::TimedOut, "timed out"));
-            }
+        // A Git helper can outlive Git and keep the drain threads blocked.
+        // Keep the group leader unreaped until both pipes have closed so
+        // its PID cannot be reused before we signal the group.
+        if stdout.is_finished()
+            && stderr.is_finished()
+            && let Some(status) = child.try_wait()?
+        {
+            break status;
         }
-    };
-    // A grandchild can hold the pipes open after the child exits; don't wait
-    // on it past the deadline either
-    while !(stdout.is_finished() && stderr.is_finished()) {
         if Instant::now() >= deadline {
+            // SAFETY: process_group(0) created a private group with this PID.
+            if unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) } != 0 {
+                let _ = child.kill();
+            }
+            let _ = child.wait();
             return Err(io::Error::new(io::ErrorKind::TimedOut, "timed out"));
         }
-        thread::sleep(Duration::from_millis(5));
-    }
+        thread::sleep(Duration::from_millis(20));
+    };
     Ok(Output {
         status,
         stdout: stdout.join().unwrap_or_default(),
@@ -56,16 +59,67 @@ fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> JoinHandle<Vec<u8>> {
     })
 }
 
+/// Copies started by `spawn_self` that haven't been seen to exit. A Claude
+/// Code statusline run exits right after starting one, so init collects it;
+/// the Codex server lives on, so it collects them itself with `reap`.
+static DETACHED: Mutex<Vec<Child>> = Mutex::new(Vec::new());
+
 /// Start a copy of this binary with `args` and don't wait for it. It gets
 /// its own process group, so Claude Code killing the statusline's group on
 /// exit doesn't cut it short.
 pub fn spawn_self<S: AsRef<OsStr>>(args: impl IntoIterator<Item = S>) {
     let Ok(exe) = env::current_exe() else { return };
-    let _ = Command::new(exe)
+    let child = Command::new(exe)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .process_group(0)
         .spawn();
+    if let (Ok(child), Ok(mut detached)) = (child, DETACHED.lock()) {
+        detached.push(child);
+    }
+}
+
+/// Collect the copies `spawn_self` started that have since exited, so a
+/// long-running process doesn't keep them as zombies.
+pub fn reap() {
+    if let Ok(mut detached) = DETACHED.lock() {
+        detached.retain_mut(|child| matches!(child.try_wait(), Ok(None)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reaps_detached_copies() {
+        // The test executable lists its tests and exits.
+        spawn_self(["--list"]);
+        assert_eq!(DETACHED.lock().unwrap().len(), 1);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !DETACHED.lock().unwrap().is_empty() {
+            assert!(Instant::now() < deadline);
+            reap();
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn timeout_stops_a_helper_holding_the_pipes_open() {
+        let marker = env::current_exe()
+            .unwrap()
+            .with_file_name(format!("helper-{}", std::process::id()));
+        let mut cmd = Command::new("sh");
+        cmd.env("MARKER", &marker)
+            .arg("-c")
+            .arg(r#"(echo started > "$MARKER"; sleep 1; echo late >> "$MARKER") &"#);
+        let error = output_within(&mut cmd, Duration::from_millis(300)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        thread::sleep(Duration::from_secs(1));
+        let result = std::fs::read_to_string(&marker).unwrap();
+        std::fs::remove_file(marker).unwrap();
+        assert_eq!(result, "started\n");
+    }
 }

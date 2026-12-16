@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Show the statusline in the Codex CLI with reasoning effort, Fast mode and optional thread details
+
 ## 1.14.3
 
 ### Fixed
