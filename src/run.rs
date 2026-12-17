@@ -14,12 +14,18 @@ use std::time::{Duration, Instant};
 /// `timeout`. stdout and stderr are read as it runs, so a large answer can't
 /// fill a pipe and stall it.
 pub fn output_within(cmd: &mut Command, timeout: Duration) -> io::Result<Output> {
-    let mut child = cmd
-        .process_group(0)
+    collect_within(spawn_group(cmd)?, timeout)
+}
+
+fn spawn_group(cmd: &mut Command) -> io::Result<Child> {
+    cmd.process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()?;
+        .spawn()
+}
+
+fn collect_within(mut child: Child, timeout: Duration) -> io::Result<Output> {
     let stdout = drain(child.stdout.take());
     let stderr = drain(child.stderr.take());
     let deadline = Instant::now() + timeout;
@@ -124,7 +130,13 @@ mod tests {
         cmd.env("MARKER", &marker)
             .arg("-c")
             .arg(r#"(echo started > "$MARKER"; sleep 1; echo late >> "$MARKER") &"#);
-        let error = output_within(&mut cmd, Duration::from_millis(300)).unwrap_err();
+        let child = spawn_group(&mut cmd).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !marker.exists() {
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(10));
+        }
+        let error = collect_within(child, Duration::from_millis(300)).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
         thread::sleep(Duration::from_secs(1));
         let result = std::fs::read_to_string(&marker).unwrap();

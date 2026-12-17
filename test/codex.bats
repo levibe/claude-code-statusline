@@ -143,10 +143,10 @@ JSON
       sleep 0.05
       # Ignore the temporary file until the child renames it into place.
       if [ -s "$(find "$XDG_CACHE_HOME/claude-code-statusline/pr" -type f ! -name '*.*' 2>/dev/null)" ]; then
-        printf '%s\n' "$request"
         break
       fi
     done
+    printf '%s\n' "$request"
   )
   [[ "$output" == *"⌥ feature / #7 a check failed" ]] || false
   [ "$(cat "$FAKE_GH/calls")" = "active checks" ]

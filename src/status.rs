@@ -153,7 +153,7 @@ impl Repo {
             let ahead = (!hide.has("branch")).then(|| s.spawn(|| git::ahead_behind(cwd)));
             Self {
                 branch: git::branch(cwd, !hide.has("branch")),
-                diff: diff.and_then(|h| h.join().ok()),
+                diff: diff.and_then(|h| h.join().ok()).flatten(),
                 ahead_behind: ahead.and_then(|h| h.join().ok()).flatten(),
             }
         })

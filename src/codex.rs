@@ -79,10 +79,10 @@ fn handle(line: &str, server: &mut Server, now: SystemTime) -> Option<Value> {
     let Ok(request) = serde_json::from_str::<Value>(line) else {
         return Some(error(Value::Null, -32700, "Parse error"));
     };
-    let id = request.get("id")?.clone();
     let Some(method) = request.get("method").and_then(Value::as_str) else {
-        return Some(error(id, -32600, "Invalid request"));
+        return Some(error(request["id"].clone(), -32600, "Invalid request"));
     };
+    let id = request.get("id")?.clone();
     let params = request.get("params").unwrap_or(&Value::Null);
     Some(match respond(method, params, server, now) {
         Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
@@ -335,7 +335,9 @@ impl Meters {
             *meter = fresh();
         }
         meter.samples.push_back((now_ms, work));
-        while meter.samples.len() > 1 && meter.samples[0].0 < now_ms - WINDOW_MS {
+        // Keep the last total at or before the cutoff. The first read after
+        // it already includes work done inside the window.
+        while meter.samples.len() > 1 && meter.samples[1].0 <= now_ms - WINDOW_MS {
             meter.samples.pop_front();
         }
         tpm::rate(work - meter.samples[0].1, now_ms - meter.since_ms)
@@ -370,11 +372,12 @@ mod tests {
         assert_eq!(m.tpm("t", 53_000, 30_000), 3000);
         // Two minutes watched: 6000 over two minutes
         assert_eq!(m.tpm("t", 56_000, 120_000), 3000);
-        // Past five minutes, the first reads fall out of the window
-        assert_eq!(m.tpm("t", 56_000, 400_000), 0);
+        // The 30s total is the baseline at 100s. The 120s delta still counts.
+        assert_eq!(m.tpm("t", 56_000, 400_000), 600);
+        assert_eq!(m.tpm("t", 56_000, 420_000), 0);
         // A drop means the thread started over
-        assert_eq!(m.tpm("t", 10, 401_000), 0);
-        assert_eq!(m.tpm("t", 3010, 431_000), 3000);
+        assert_eq!(m.tpm("t", 10, 421_000), 0);
+        assert_eq!(m.tpm("t", 3010, 451_000), 3000);
     }
 
     #[test]
@@ -430,6 +433,10 @@ mod tests {
         let missing = reply(&mut m, r#"{"jsonrpc":"2.0","id":2,"method":"nope"}"#).unwrap();
         assert_eq!(missing["error"]["code"], -32601);
         assert_eq!(reply(&mut m, "{").unwrap()["error"]["code"], -32700);
+        assert_eq!(
+            reply(&mut m, "{}"),
+            Some(error(Value::Null, -32600, "Invalid request"))
+        );
     }
 
     #[test]

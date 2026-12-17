@@ -46,8 +46,16 @@ impl Repos {
         });
         entry.last_read = now;
         if let Some(job) = entry.job.take_if(|j| j.is_finished())
-            && let Ok(repo) = job.join()
+            && let Ok(mut repo) = job.join()
         {
+            // A timed-out scan says nothing about whether the tree is clean.
+            if repo.diff.is_none()
+                && let (Some(old), Some(new)) = (&entry.repo.branch, &repo.branch)
+                && old.name == new.name
+                && old.detached == new.detached
+            {
+                repo.diff = entry.repo.diff;
+            }
             entry.repo = repo;
         }
         if entry.job.is_none()
@@ -112,12 +120,20 @@ mod tests {
 
     #[test]
     fn refresh_serves_previous_result_and_reuses_completed_scan() {
+        let branch = || crate::git::Branch {
+            name: "feature".into(),
+            detached: false,
+            worktree: false,
+            folder: None,
+            project: None,
+        };
         let mut cache = Repos::default();
         let hide = Names::default();
         let (tx, rx) = mpsc::channel();
         let job = thread::spawn(move || {
             rx.recv_timeout(Duration::from_secs(2)).unwrap();
             Repo {
+                branch: Some(branch()),
                 ahead_behind: Some((2, 0)),
                 ..Repo::default()
             }
@@ -126,8 +142,13 @@ mod tests {
             "/repo".into(),
             Entry {
                 repo: Repo {
+                    branch: Some(branch()),
+                    diff: Some(crate::git::Diff {
+                        added: 7,
+                        removed: 0,
+                        capped: false,
+                    }),
                     ahead_behind: Some((1, 0)),
-                    ..Repo::default()
                 },
                 last_read: Instant::now(),
                 started: Some(Instant::now()),
@@ -150,6 +171,7 @@ mod tests {
                 Some((2, 0))
             );
             assert!(cache.0["/repo"].job.is_none());
+            assert_eq!(cache.0["/repo"].repo.diff.unwrap().added, 7);
         }
     }
 }

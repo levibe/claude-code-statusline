@@ -9,6 +9,7 @@ use std::ffi::OsStr;
 use std::fs::File;
 use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
@@ -33,13 +34,16 @@ const UNTRACKED_LINE_CAP: u64 = 10_000;
 /// own heuristic, so untracked files are judged the way tracked ones are).
 const BINARY_SNIFF_BYTES: u64 = 8000;
 
-/// stdout, whatever the exit status; empty when git can't be run or runs
-/// past the timeout.
-fn git_stdout(cwd: &str, args: &[&str]) -> Vec<u8> {
+/// Keep empty output distinct from a command that couldn't finish.
+fn git_stdout(cwd: &str, args: &[&str]) -> std::io::Result<Vec<u8>> {
     git_stdout_within(cwd, args, TIMEOUT.get().copied())
 }
 
-fn git_stdout_within(cwd: &str, args: &[&str], limit: Option<Duration>) -> Vec<u8> {
+fn git_stdout_within(
+    cwd: &str,
+    args: &[&str],
+    limit: Option<Duration>,
+) -> std::io::Result<Vec<u8>> {
     let mut cmd = Command::new("git");
     cmd.arg("--no-optional-locks")
         .arg("-C")
@@ -52,14 +56,13 @@ fn git_stdout_within(cwd: &str, args: &[&str], limit: Option<Duration>) -> Vec<u
         None => cmd.output(),
     }
     .map(|out| out.stdout)
-    .unwrap_or_default()
 }
 
 /// stdout with trailing newlines removed, whatever the exit status (like a
 /// shell `$(…)`): `rev-parse --abbrev-ref HEAD` in an empty repo fails but
 /// still prints HEAD.
 fn git(cwd: &str, args: &[&str]) -> String {
-    String::from_utf8_lossy(&git_stdout(cwd, args))
+    String::from_utf8_lossy(&git_stdout(cwd, args).unwrap_or_default())
         .trim_end_matches('\n')
         .to_owned()
 }
@@ -234,30 +237,31 @@ pub struct Diff {
 }
 
 /// Uncommitted changes against HEAD plus untracked files. A binary file
-/// counts as one line added or removed.
-pub fn diff(cwd: &str) -> Diff {
+/// counts as one line added or removed. Discard partial counts on timeout.
+pub fn diff(cwd: &str) -> Option<Diff> {
     // Against HEAD, so in a repo with no commits these fail and print
     // nothing; the -- keeps git from reading HEAD as a path when it isn't a
     // revision. Binary files show in --numstat as "-".
-    let binary = |filter: &str| {
-        git(cwd, &["diff", filter, "--numstat", "HEAD", "--"])
-            .lines()
-            .filter(|l| l.starts_with('-'))
-            .count() as u64
+    let binary = |filter: &str| -> std::io::Result<u64> {
+        let out = git_stdout(cwd, &["diff", filter, "--numstat", "HEAD", "--"])?;
+        Ok(out
+            .split(|&b| b == b'\n')
+            .filter(|l| l.starts_with(b"-"))
+            .count() as u64)
     };
     let (stat, binary_added, binary_removed, listing) = thread::scope(|s| {
-        let stat = s.spawn(|| git(cwd, &["diff", "--shortstat", "HEAD", "--"]));
+        let stat = s.spawn(|| git_stdout(cwd, &["diff", "--shortstat", "HEAD", "--"]));
         let added = s.spawn(|| binary("--diff-filter=AM"));
         let removed = s.spawn(|| binary("--diff-filter=D"));
         let listing = git_stdout(cwd, &["ls-files", "--others", "--exclude-standard", "-z"]);
-        (
-            stat.join().unwrap_or_default(),
-            added.join().unwrap_or(0),
-            removed.join().unwrap_or(0),
-            listing,
-        )
-    });
-    let (added, removed) = parse_shortstat(&stat);
+        Some((
+            stat.join().unwrap().ok()?,
+            added.join().unwrap().ok()?,
+            removed.join().unwrap().ok()?,
+            listing.ok()?,
+        ))
+    })?;
+    let (added, removed) = parse_shortstat(&String::from_utf8_lossy(&stat));
     let mut d = Diff {
         added: added + binary_added,
         removed: removed + binary_removed,
@@ -278,7 +282,7 @@ pub fn diff(cwd: &str) -> Diff {
         lines = UNTRACKED_LINE_CAP;
     }
     d.added += lines;
-    d
+    Some(d)
 }
 
 /// Lines in a text file, counting an unterminated last line, and stopping
@@ -289,7 +293,15 @@ fn count_text_lines(path: &Path, budget: u64) -> Option<u64> {
     if !std::fs::metadata(path).is_ok_and(|m| m.is_file()) {
         return None;
     }
-    let mut file = File::open(path).ok()?;
+    // A file can be replaced by a FIFO between metadata and open.
+    let mut file = File::options()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(path)
+        .ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
     let mut head = Vec::new();
     file.by_ref()
         .take(BINARY_SNIFF_BYTES)
@@ -335,7 +347,7 @@ mod tests {
             &["-c", "alias.hang=!sleep 5; echo late", "hang"],
             Some(Duration::from_millis(300)),
         );
-        assert!(out.is_empty());
+        assert_eq!(out.unwrap_err().kind(), std::io::ErrorKind::TimedOut);
         assert!(started.elapsed() < Duration::from_secs(3));
         // Within the limit, output arrives as usual
         let out = git_stdout_within(
@@ -343,7 +355,7 @@ mod tests {
             &["-c", "alias.quick=!echo done", "quick"],
             Some(Duration::from_secs(5)),
         );
-        assert_eq!(out, b"done\n");
+        assert_eq!(out.unwrap(), b"done\n");
     }
 
     #[test]
