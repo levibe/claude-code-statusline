@@ -48,10 +48,20 @@ register=no
 if [ -n "$mode" ]; then
   # Re-adding a server drops its configured environment and other settings.
   if current=$(codex mcp get "$server" 2>/dev/null); then
-    path=$(printf '%s\n' "$current" | sed -n 's/^  command: //p')
-    args=$(printf '%s\n' "$current" | sed -n 's/^  args: //p')
-    [ "$path" = "$installed" ] && [ "$args" = "--codex --auto-update" ] ||
-      fail "Codex already has a different $server entry. Keep it or run 'codex mcp remove $server' before reinstalling."
+    conflict="Codex already has a different $server entry. Keep it or run 'codex mcp remove $server' before reinstalling."
+    if [ "$current" = "$server (disabled)" ]; then
+      # Only the JSON output includes the command for a disabled entry.
+      command -v jq >/dev/null 2>&1 ||
+        fail "Enable $server in Codex or install jq to check its path before reinstalling."
+      codex mcp get "$server" --json | jq -e --arg path "$installed" '
+        .transport | .type == "stdio" and .command == $path and .args == ["--codex", "--auto-update"]
+      ' >/dev/null || fail "$conflict"
+      register=disabled
+    else
+      path=$(printf '%s\n' "$current" | sed -n 's/^  command: //p')
+      args=$(printf '%s\n' "$current" | sed -n 's/^  args: //p')
+      [ "$path" = "$installed" ] && [ "$args" = "--codex --auto-update" ] || fail "$conflict"
+    fi
   else
     register=yes
     if [ -z "${CLAUDE_STATUSLINE_INSTALL:-}" ] && { [ -e "$dest" ] || [ -L "$dest" ]; }; then
@@ -119,7 +129,11 @@ if [ -n "$mode" ]; then
     codex mcp add "$server" -- "$installed" --codex --auto-update </dev/null ||
       fail "Couldn't register the binary with Codex. Fix the Codex error and rerun with CLAUDE_STATUSLINE_INSTALL set to $installed."
   fi
-  printf '\nRestart Codex and select %s in /statusline.\n' "$server"
+  if [ "$register" = disabled ]; then
+    printf '\n%s is still disabled. Enable it in Codex before using /statusline.\n' "$server"
+  else
+    printf '\nRestart Codex and select %s in /statusline.\n' "$server"
+  fi
   [ "$mode" = --both ] || exit 0
 fi
 

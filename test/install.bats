@@ -28,7 +28,9 @@ SH
 set -eu
 [ "$1" = mcp ] && [ "$3" = claude-code-statusline ] || exit 1
 case "$2" in
-  get) cat "$CODEX_HOME/registered" ;;
+  get)
+    if [ "${4:-}" = --json ]; then cat "$CODEX_HOME/entry.json"
+    else cat "$CODEX_HOME/registered"; fi ;;
   add)
     [ "$#" = 7 ] && [ "$4" = -- ] && [ -x "$5" ] &&
       [ "$6" = --codex ] && [ "$7" = --auto-update ] || exit 2
@@ -67,6 +69,20 @@ SH
   run sh "$installer" --both
   [ "$status" -eq 0 ]
   [ "$(cat "$CODEX_HOME/calls")" = add ]
+}
+
+@test "install: reinstall keeps a disabled Codex entry and checks its path" {
+  echo 'claude-code-statusline (disabled)' > "$CODEX_HOME/registered"
+  jq -n --arg path "$shared" '{enabled:false,transport:{type:"stdio",command:$path,args:["--codex","--auto-update"]}}' > "$CODEX_HOME/entry.json"
+  run sh "$installer" --codex
+  [ "$status" -eq 0 ]
+  cmp "$ASSET" "$shared"
+  [[ "$output" == *"still disabled"* ]] || false
+  export CLAUDE_STATUSLINE_INSTALL="$HOME/other"
+  run sh "$installer" --codex
+  [ "$status" -ne 0 ]
+  [ ! -e "$HOME/other" ]
+  [ ! -e "$CODEX_HOME/calls" ]
 }
 
 @test "install: both keep a custom symlink and quote a path with spaces" {

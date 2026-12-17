@@ -76,7 +76,7 @@ Follow the steps for [Claude Code](#claude-code), [Codex CLI](#codex-cli), or bo
 
 ## Claude Code
 
-Add the `statusLine` entry printed by the installer to `~/.claude/settings.json`. For a new file with the default Claude Code install, use the example below. For `--both`, change the command to `~/.local/bin/statusline`.
+Add the `statusLine` entry printed by the installer to `~/.claude/settings.json`. The example uses the default Claude Code path. For `--both` or a custom path, use the command printed by the installer.
 
 ```json
 {
@@ -243,7 +243,7 @@ To try a local build in Codex, run `cargo build --release`, then register it and
 codex mcp add statusline-dev -- "$PWD/target/release/claude-code-statusline" --codex
 ```
 
-Choose **statusline-dev** in `/statusline`. Rebuild and restart Codex to pick up changes. Plain `--codex` keeps local builds pinned. The installer adds `--auto-update`. Debug builds skip automatic updates. When testing a release build with Claude Code, set `CLAUDE_STATUSLINE_NO_UPDATE=1`.
+Choose **statusline-dev** in `/statusline` and put its options under `[mcp_servers.statusline-dev.env]`. Rebuild and restart Codex to pick up changes. Plain `--codex` keeps local builds pinned. The installer adds `--auto-update`. Debug builds skip automatic updates. When testing a release build with Claude Code, set `CLAUDE_STATUSLINE_NO_UPDATE=1`.
 
 A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform, plus `statusline.sh` and its `.sha256`.
 
