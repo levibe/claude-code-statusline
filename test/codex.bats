@@ -62,7 +62,9 @@ JSON
 {"thread":{"model":{"display_name":"Fable 5"},"usage":{"context":{"used_tokens":420000,"context_window_size":1000000},"cost":{"total_cost_usd":1.23}}},"account":{"rate_limits":[{"limit_id":"codex","primary_limit":{"used_percent":80,"window_minutes":300,"resets_at":1}}]}}
 JSON
   [ "$status" -eq 0 ]
-  [ "$output" = "1 ${claude/$'\n'/ \/ }" ]
+  # Bash 3.2 keeps the backslash when a slash is escaped inline.
+  local separator=' / '
+  [ "$output" = "1 ${claude/$'\n'/$separator}" ]
 }
 
 @test "codex: throughput follows the displayed thread across reads" {
