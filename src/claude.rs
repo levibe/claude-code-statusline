@@ -109,8 +109,12 @@ fn rate_window(v: Option<&Value>) -> Option<RateWindow> {
     if !pct_ok {
         return None;
     }
+    // Match the shell's first decimal digit without rounding string inputs.
+    let (whole, fraction) = pct.split_once('.').unwrap_or((&pct, ""));
+    let whole = whole.parse::<i64>().unwrap_or(0);
+    let tenth = fraction.bytes().next().map_or(0, |b| i64::from(b - b'0'));
     Some(RateWindow {
-        pct,
+        used_tenths: whole.saturating_mul(10).saturating_add(tenth),
         resets_at: Some(parse_digits(&reset)?),
     })
 }
@@ -249,9 +253,15 @@ mod tests {
                 "seven_day":{"used_percentage":10,"resets_at":"soon"}}}"#,
         );
         let five = p.five_hour.unwrap();
-        assert_eq!(five.pct, "80.5");
+        assert_eq!(five.used_tenths, 805);
         assert_eq!(five.resets_at, Some(1_700_000_000));
         assert!(p.seven_day.is_none());
+    }
+
+    #[test]
+    fn percentage_keeps_only_the_first_decimal() {
+        let value = serde_json::json!({"used_percentage":"074.99999999999999999","resets_at":123});
+        assert_eq!(rate_window(Some(&value)).unwrap().used_tenths, 749);
     }
 
     #[test]

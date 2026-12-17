@@ -288,9 +288,8 @@ fn rate_windows(limits: Option<&Value>) -> (Option<RateWindow>, Option<RateWindo
 fn rate_window(window: &Value) -> Option<RateWindow> {
     let pct = window.get("used_percent")?.as_f64()?.max(0.0);
     // Cut to a tenth rather than rounded, so 74.96% doesn't reach 75%
-    let tenths = (pct * 10.0).floor() as i64;
     Some(RateWindow {
-        pct: format!("{}.{}", tenths / 10, tenths % 10),
+        used_tenths: (pct * 10.0).floor() as i64,
         resets_at: window.get("resets_at").and_then(Value::as_i64),
     })
 }
@@ -358,8 +357,8 @@ mod tests {
         ]);
         let (five, seven) = rate_windows(Some(&limits));
         let (five, seven) = (five.unwrap(), seven.unwrap());
-        assert_eq!((five.pct.as_str(), five.resets_at), ("12.0", Some(100)));
-        assert_eq!((seven.pct.as_str(), seven.resets_at), ("74.9", Some(500)));
+        assert_eq!((five.used_tenths, five.resets_at), (120, Some(100)));
+        assert_eq!((seven.used_tenths, seven.resets_at), (749, Some(500)));
         assert!(rate_windows(Some(&json!([]))).0.is_none());
     }
 
