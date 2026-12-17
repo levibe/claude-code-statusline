@@ -15,7 +15,11 @@ setup() {
 #!/bin/sh
 set -eu
 case "$2" in
-  -o) cp "$ASSET" "$3" ;;
+  -o)
+    cp "$ASSET" "$3"
+    if [ -f "$CODEX_HOME/during-download" ]; then
+      cp "$CODEX_HOME/during-download" "$CODEX_HOME/registered"
+    fi ;;
   *.sha256)
     if [ -n "${BAD_CHECKSUM:-}" ]; then echo bad
     elif command -v sha256sum >/dev/null; then sha256sum "$ASSET"
@@ -29,12 +33,21 @@ set -eu
 [ "$1" = mcp ] && [ "$3" = claude-code-statusline ] || exit 1
 case "$2" in
   get)
+    if [ -f "$CODEX_HOME/lookup-error" ]; then
+      echo 'failed to load configuration' >&2
+      exit 1
+    fi
+    if [ ! -f "$CODEX_HOME/registered" ]; then
+      echo "Error: No MCP server named '$3' found." >&2
+      exit 1
+    fi
     if [ "${4:-}" = --json ]; then cat "$CODEX_HOME/entry.json"
     else cat "$CODEX_HOME/registered"; fi ;;
   add)
     [ "$#" = 7 ] && [ "$4" = -- ] && [ -x "$5" ] &&
       [ "$6" = --codex ] && [ "$7" = --auto-update ] || exit 2
     echo add >> "$CODEX_HOME/calls"
+    [ ! -f "$CODEX_HOME/add-error" ] || exit 1
     printf '  command: %s\n  args: %s %s\n' "$5" "$6" "$7" > "$CODEX_HOME/registered"
     ;;
   *) exit 1 ;;
@@ -104,6 +117,61 @@ SH
   [ "$status" -ne 0 ]
   [ ! -e "$shared" ]
   [ ! -e "$CODEX_HOME/calls" ]
+}
+
+@test "install: a lookup error preserves the binary and existing Codex options" {
+  export CLAUDE_STATUSLINE_INSTALL="$HOME/custom"
+  echo original > "$CLAUDE_STATUSLINE_INSTALL"
+  echo '  env: CLAUDE_STATUSLINE_SHOW=session' > "$CODEX_HOME/registered"
+  touch "$CODEX_HOME/lookup-error"
+  run sh "$installer" --both
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"failed to load configuration"* ]] || false
+  [ "$(cat "$CLAUDE_STATUSLINE_INSTALL")" = original ]
+  grep -Fx '  env: CLAUDE_STATUSLINE_SHOW=session' "$CODEX_HOME/registered"
+  [ ! -e "$CODEX_HOME/calls" ]
+}
+
+@test "install: a lookup error leaves a fresh install untouched" {
+  touch "$CODEX_HOME/lookup-error"
+  run sh "$installer" --codex
+  [ "$status" -ne 0 ]
+  [ ! -e "$shared" ]
+  [ ! -e "$CODEX_HOME/calls" ]
+}
+
+@test "install: a provider added during download is left alone" {
+  printf '  command: /other\n  args: --codex\n' > "$CODEX_HOME/during-download"
+  run sh "$installer" --codex
+  [ "$status" -ne 0 ]
+  cmp "$CODEX_HOME/during-download" "$CODEX_HOME/registered"
+  [ ! -e "$shared" ]
+  [ ! -e "$CODEX_HOME/calls" ]
+}
+
+@test "install: failed registration allows a normal retry" {
+  touch "$CODEX_HOME/add-error"
+  run sh "$installer" --codex
+  [ "$status" -ne 0 ]
+  [ ! -e "$shared" ]
+  rm "$CODEX_HOME/add-error"
+  run sh "$installer" --codex
+  [ "$status" -eq 0 ]
+  cmp "$ASSET" "$shared"
+  grep -Fx "  command: $shared" "$CODEX_HOME/registered"
+}
+
+@test "install: failed registration restores an existing Claude binary" {
+  export CLAUDE_STATUSLINE_INSTALL="$HOME/.claude/statusline"
+  mkdir -p "$HOME/.claude"
+  echo original > "$CLAUDE_STATUSLINE_INSTALL"
+  chmod +x "$CLAUDE_STATUSLINE_INSTALL"
+  touch "$CODEX_HOME/add-error"
+  run sh "$installer" --both
+  [ "$status" -ne 0 ]
+  [ -x "$CLAUDE_STATUSLINE_INSTALL" ]
+  [ "$(cat "$CLAUDE_STATUSLINE_INSTALL")" = original ]
+  [ ! -e "$CODEX_HOME/registered" ]
 }
 
 @test "install: bad checksum never replaces a binary or registers a server" {

@@ -44,16 +44,17 @@ dest="${CLAUDE_STATUSLINE_INSTALL:-$default}"
 case "$dest" in /*) ;; *) dest="$PWD/$dest" ;; esac
 installed=$dest
 server=claude-code-statusline
-register=no
-if [ -n "$mode" ]; then
+check_registration() {
+  register=no
   # Re-adding a server drops its configured environment and other settings.
-  if current=$(codex mcp get "$server" 2>/dev/null); then
+  if current=$(codex mcp get "$server" 2>&1); then
     conflict="Codex already has a different $server entry. Keep it or run 'codex mcp remove $server' before reinstalling."
     if [ "$current" = "$server (disabled)" ]; then
       # Only the JSON output includes the command for a disabled entry.
       command -v jq >/dev/null 2>&1 ||
         fail "Enable $server in Codex or install jq to check its path before reinstalling."
-      codex mcp get "$server" --json | jq -e --arg path "$installed" '
+      entry=$(codex mcp get "$server" --json) || fail "Couldn't check the disabled $server entry."
+      printf '%s\n' "$entry" | jq -e --arg path "$installed" '
         .transport | .type == "stdio" and .command == $path and .args == ["--codex", "--auto-update"]
       ' >/dev/null || fail "$conflict"
       register=disabled
@@ -63,11 +64,20 @@ if [ -n "$mode" ]; then
       [ "$path" = "$installed" ] && [ "$args" = "--codex --auto-update" ] || fail "$conflict"
     fi
   else
+    # Missing entries and configuration errors both exit with status 1.
+    if [ "$current" != "Error: No MCP server named '$server' found." ]; then
+      printf '%s\n' "$current" >&2
+      fail "Couldn't check the Codex registration. Fix the Codex error and retry."
+    fi
     register=yes
     if [ -z "${CLAUDE_STATUSLINE_INSTALL:-}" ] && { [ -e "$dest" ] || [ -L "$dest" ]; }; then
       fail "$dest already exists. Set CLAUDE_STATUSLINE_INSTALL to choose the file to install or replace."
     fi
   fi
+}
+register=no
+if [ -n "$mode" ]; then
+  check_registration
 fi
 # The path settings.json should run: the one asked for, even when it's a
 # link. Shortened to ~/... when it's plain; quoted whole when the shell would
@@ -120,15 +130,36 @@ if [ -n "$mode" ]; then
     *) fail "$version doesn't provide a Codex status line. Wait for a compatible release." ;;
   esac
 fi
-mv -f "$staged" "$dest"
+# A user may have configured the provider while the download was running.
+if [ "$register" = yes ]; then
+  check_registration
+fi
+
+# Keep the previous inode until Codex accepts the new registration.
+previous=
+if [ "$register" = yes ] && [ -e "$dest" ]; then
+  ln "$dest" "$staged.previous" || fail "Couldn't back up $dest."
+  previous=$staged.previous
+fi
+if ! mv -f "$staged" "$dest"; then
+  if [ -n "$previous" ]; then rm -f "$previous"; fi
+  fail "Couldn't install to $dest."
+fi
+if [ "$register" = yes ]; then
+  if ! codex mcp add "$server" -- "$installed" --codex --auto-update </dev/null; then
+    if [ -n "$previous" ]; then
+      mv -f "$previous" "$dest" || fail "Couldn't restore $dest. The previous file is at $previous."
+    else
+      rm -f "$dest"
+    fi
+    fail "Couldn't register the binary with Codex. Fix the Codex error and retry."
+  fi
+  if [ -n "$previous" ]; then rm -f "$previous"; fi
+fi
 
 echo "Installed $version to $dest"
 
 if [ -n "$mode" ]; then
-  if [ "$register" = yes ]; then
-    codex mcp add "$server" -- "$installed" --codex --auto-update </dev/null ||
-      fail "Couldn't register the binary with Codex. Fix the Codex error and rerun with CLAUDE_STATUSLINE_INSTALL set to $installed."
-  fi
   if [ "$register" = disabled ]; then
     printf '\n%s is still disabled. Enable it in Codex before using /statusline.\n' "$server"
   else

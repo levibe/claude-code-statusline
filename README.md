@@ -109,7 +109,9 @@ curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/cl
 
 After installing with `--codex` or `--both`, restart Codex and choose **claude-code-statusline** in `/statusline`. On older versions, first enable **Custom status line** in `/experimental` if listed.
 
-Check the registration with `codex mcp get claude-code-statusline`. Reinstalling at the same path keeps your settings. If you already registered a different copy, save its options before removing it with `codex mcp remove claude-code-statusline`.
+Check the registration with `codex mcp get claude-code-statusline`. Reinstalling at the same path keeps your settings. If the provider is disabled, install `jq` to keep it disabled or enable it before reinstalling.
+
+If the installer can't read your Codex settings, fix the reported error and rerun the same command. If you registered a different copy, save its options before removing it with `codex mcp remove claude-code-statusline`.
 
 The model includes reasoning effort. Fast mode appears when active. Hide these with `reasoning` and `fast` in `CLAUDE_STATUSLINE_HIDE`.
 
@@ -187,7 +189,7 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 To run it:
 
 - `git`: branch and diff information
-- [`jq`](https://jqlang.github.io/jq/): JSON parsing, for the shell script only
+- [`jq`](https://jqlang.github.io/jq/): running the shell script or reinstalling a disabled Codex provider
 - Claude Code 2.1.251 or later for the prompt cache countdown
 - [`gh`](https://cli.github.com), signed in, for the pull request
 
