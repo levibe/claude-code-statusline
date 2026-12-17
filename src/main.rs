@@ -75,10 +75,19 @@ fn main() -> ExitCode {
             let _ = update::run_and_record();
             return ExitCode::SUCCESS;
         }
-        Some("--codex") => return codex::serve(),
+        Some("--codex") => {
+            return match args.get(1).map(String::as_str) {
+                None => codex::serve(false),
+                Some("--auto-update") if args.len() == 2 => codex::serve(true),
+                _ => {
+                    eprintln!("usage: {} --codex [--auto-update]", env!("CARGO_PKG_NAME"));
+                    ExitCode::from(2)
+                }
+            };
+        }
         Some(other) => {
             eprintln!(
-                "unknown argument {other:?}\n\nusage: {} [--version | --update | --codex]\n\
+                "unknown argument {other:?}\n\nusage: {} [--version | --update | --codex [--auto-update]]\n\
                  Reads the Claude Code statusline payload on stdin, or with --codex\n\
                  serves Codex's status line over MCP.",
                 env!("CARGO_PKG_NAME")

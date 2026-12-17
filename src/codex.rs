@@ -36,19 +36,24 @@ pub(crate) const GIT_TIMEOUT: std::time::Duration = std::time::Duration::from_se
 #[derive(Default)]
 struct Server {
     settings: Settings,
+    notice_until: Option<SystemTime>,
     meters: Meters,
     repos: repos::Repos,
 }
 
-pub fn serve() -> ExitCode {
+pub fn serve(auto_update: bool) -> ExitCode {
     // A refresh that never finishes would freeze that folder's Git details
     crate::git::set_timeout(GIT_TIMEOUT);
-    // Keep local provider builds pinned. Only the Claude entry point checks
-    // for releases. A running MCP server would need a restart to switch builds.
     let mut server = Server {
         settings: Settings::from_env(),
+        // An update on disk belongs to the next process. Don't announce the
+        // old version again when the binary is replaced during this session.
+        notice_until: update::notice_until(),
         ..Server::default()
     };
+    if auto_update {
+        update::maybe_spawn();
+    }
     let mut stdout = io::stdout().lock();
     for line in io::stdin().lock().lines() {
         let Ok(line) = line else { break };
@@ -59,7 +64,7 @@ pub fn serve() -> ExitCode {
         {
             break;
         }
-        // Pull request lookups run as detached copies of this binary
+        // PR lookups and the optional startup update run as detached copies.
         run::reap();
     }
     ExitCode::SUCCESS
@@ -154,7 +159,7 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
         context: used.map(|u| u.floor() as i64),
         ctx_size: context("context_window_size").map_or(0, |s| s.floor() as i64),
         cost_cents: cost_cents(number(&["thread", "usage", "cost", "total_cost_usd"])),
-        update: update::recent_update(),
+        update: update::recent_update(server.notice_until, now),
         ..StatusSnapshot::default()
     };
     let total = at(&["thread", "usage", "total"]).filter(|v| v.is_object());

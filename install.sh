@@ -4,12 +4,28 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh
 #
-# Env: CLAUDE_STATUSLINE_INSTALL=/path/to/binary (default ~/.claude/statusline)
+# Add -s -- --codex or -s -- --both to sh to register the Codex provider.
+# Env: CLAUDE_STATUSLINE_INSTALL=/path/to/binary
 #      CLAUDE_CONFIG_DIR, where Claude Code's settings.json is (default ~/.claude)
 
 set -eu
 
 fail() { echo "$*" >&2; exit 1; }
+
+usage='Usage: sh install.sh [--codex | --both]
+  no option  Claude Code (~/.claude/statusline)
+  --codex    Codex CLI (~/.local/bin/statusline)
+  --both     Both apps, one binary (~/.local/bin/statusline)'
+[ "$#" -le 1 ] || fail "$usage"
+mode=${1:-}
+case "$mode" in
+  '') default="$HOME/.claude/statusline" ;;
+  --codex|--both)
+    command -v codex >/dev/null 2>&1 || fail "Install the Codex CLI first."
+    default="$HOME/.local/bin/statusline" ;;
+  -h|--help) printf '%s\n' "$usage"; exit 0 ;;
+  *) fail "$usage" ;;
+esac
 
 case "$(uname -s)" in
   Darwin) os=macos ;;
@@ -24,13 +40,33 @@ esac
 
 asset="claude-code-statusline-$os-$arch"
 base="https://github.com/levibe/claude-code-statusline/releases/latest/download"
-dest="${CLAUDE_STATUSLINE_INSTALL:-$HOME/.claude/statusline}"
+dest="${CLAUDE_STATUSLINE_INSTALL:-$default}"
 case "$dest" in /*) ;; *) dest="$PWD/$dest" ;; esac
+installed=$dest
+server=claude-code-statusline
+register=no
+if [ -n "$mode" ]; then
+  # Re-adding a server drops its configured environment and other settings.
+  if current=$(codex mcp get "$server" 2>/dev/null); then
+    path=$(printf '%s\n' "$current" | sed -n 's/^  command: //p')
+    args=$(printf '%s\n' "$current" | sed -n 's/^  args: //p')
+    [ "$path" = "$installed" ] && [ "$args" = "--codex --auto-update" ] ||
+      fail "Codex already has a different $server entry. Keep it or run 'codex mcp remove $server' before reinstalling."
+  else
+    register=yes
+    if [ -z "${CLAUDE_STATUSLINE_INSTALL:-}" ] && { [ -e "$dest" ] || [ -L "$dest" ]; }; then
+      fail "$dest already exists. Set CLAUDE_STATUSLINE_INSTALL to choose the file to install or replace."
+    fi
+  fi
+fi
 # The path settings.json should run: the one asked for, even when it's a
 # link. Shortened to ~/... when it's plain; quoted whole when the shell would
 # otherwise split or expand it.
 case "$dest" in
-  *[!A-Za-z0-9_./-]*) command="'$dest'" ;;
+  *[!A-Za-z0-9_./-]*)
+    # Quote for the shell first, then escape the command for JSON.
+    command=$(printf '%s\n' "$dest" | sed "s/'/'\\\\''/g")
+    command=$(printf "'%s'\n" "$command" | sed 's/\\/\\\\/g; s/"/\\"/g') ;;
   "$HOME"/*) command="~${dest#"$HOME"}" ;;
   *) command=$dest ;;
 esac
@@ -65,9 +101,27 @@ fi
 
 chmod 755 "$staged"
 version=$("$staged" --version) || fail "The downloaded binary doesn't run on this machine"
+if [ -n "$mode" ]; then
+  # main can have the new installer before the first compatible release.
+  tools=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' |
+    CLAUDE_STATUSLINE_NO_UPDATE=1 "$staged" --codex 2>/dev/null) || tools=
+  case "$tools" in
+    *'"type":"statusline"'*) ;;
+    *) fail "$version doesn't provide a Codex status line. Wait for a compatible release." ;;
+  esac
+fi
 mv -f "$staged" "$dest"
 
 echo "Installed $version to $dest"
+
+if [ -n "$mode" ]; then
+  if [ "$register" = yes ]; then
+    codex mcp add "$server" -- "$installed" --codex --auto-update </dev/null ||
+      fail "Couldn't register the binary with Codex. Fix the Codex error and rerun with CLAUDE_STATUSLINE_INSTALL set to $installed."
+  fi
+  printf '\nRestart Codex and select %s in /statusline.\n' "$server"
+  [ "$mode" = --both ] || exit 0
+fi
 
 # Claude Code's settings, in CLAUDE_CONFIG_DIR when that's set
 settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"

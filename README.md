@@ -6,7 +6,7 @@
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
 ![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)
 
-A fast, clean and customizable Claude Code statusline, written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, project folder, and cost. The binary also works in the [Codex CLI](#codex-cli).
+A fast, customizable statusline for [Claude Code](#claude-code) and the [Codex CLI](#codex-cli), written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, project folder, and cost.
 
 <img width="685" alt="A calm session: branch, diff, model, context, throughput" src="screenshots/default.png" />
 
@@ -24,12 +24,12 @@ A fast, clean and customizable Claude Code statusline, written in Rust. It shows
 |---|---|---|
 | **Branch** | Current git branch, with commits to push (↑) and pull (↓) |  |
 | **Diff** | Uncommitted additions and deletions |  |
-| **Model** | Active Claude model |  |
-| **Context** | Usage bar and percentage, where 100% is autocompact | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
+| **Model** | Active model |  |
+| **Context** | Context usage bar and percentage | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
 | **Throughput** | Tokens per minute | Grey <1k, yellow 1k, orange 5k, red 10k, violet 20k |
 | **Pull request** | The branch's pull request and where it stands, linked | Binary only. Shown while the branch has one. Yellow checks running or awaiting review, red failed, orange conflict or changes requested, green ready to merge, purple merged, grey draft or open |
 | **Rate limits** | 5-hour and 7-day usage, with time to reset | Shown on first use, when on pace to hit the limit, and at 75% and above. Grey <50%, yellow 50%, orange 75%, red 90% |
-| **Prompt cache** | Time until the prompt cache goes cold, then `cache cold` | Shown in the last 15 minutes and once cold. Yellow from 15m, orange under 10m, red under 5m, blue when cold |
+| **Prompt cache** | Claude Code cache countdown, then `cache cold` | Shown in the last 15 minutes and once cold. Yellow from 15m, orange under 10m, red under 5m, blue when cold |
 
 <img width="685" alt="Most indicators at once" src="screenshots/everything.png" />
 
@@ -43,35 +43,40 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 
 | Indicator | Description |
 |---|---|
-| **Session name** | Claude Code session name, first on line 1 |
+| **Session name** | Session or thread name, first on line 1 |
 | **Project** | Project folder name, after the session name |
 | **Cost** | Session cost in US dollars, last on line 1 |
 
 
 ## Install
 
-Choose the binary or the shell script. Both look the same and use the same settings, except that only the binary shows the pull request:
+One binary works with both apps on macOS and Linux (ARM64 or x86-64). Choose one install command. To set a custom path, put `CLAUDE_STATUSLINE_INSTALL=/path/to/file` before `sh`.
 
-- **Binary** (recommended): fast, needs no `jq`, and keeps itself up to date. With a 10 MB transcript, it redraws in about 30 ms, against 200 ms for the script. For macOS and Linux, on ARM or Intel/AMD.
-- **Shell script**: one POSIX script you can read and change. Needs `jq`. Use it on systems the binary doesn't support, or if you'd rather not run a binary.
-
-**1. Download one.**
-
-The binary:
+**Claude Code** installs to `~/.claude/statusline`.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh
 ```
 
-It goes in `~/.claude/statusline`, and the installer prints the settings to add next. To put it somewhere else, change the end of the command to `| CLAUDE_STATUSLINE_INSTALL=/path/to/file sh`.
-
-Or the script:
+**Codex CLI** installs to `~/.local/bin/statusline` and registers it with Codex. Install the Codex CLI first.
 
 ```bash
-curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/claude-code-statusline/releases/latest/download/statusline.sh && chmod +x ~/.claude/statusline.sh
+curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh -s -- --codex
 ```
 
-**2. Turn it on** in `~/.claude/settings.json`: add the `statusLine` entry below inside the file's outer `{ }`, or create the file with exactly this if you don't have one. For the script, make the command `~/.claude/statusline.sh`; for a binary somewhere else, use the path the installer printed.
+**Both apps** share `~/.local/bin/statusline`. The installer registers it with Codex and prints the settings for Claude Code.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh -s -- --both
+```
+
+Already using the Claude Code binary? To keep its path and add Codex, use `| CLAUDE_STATUSLINE_INSTALL="$HOME/.claude/statusline" sh -s -- --both` at the end of the command.
+
+Follow the steps for [Claude Code](#claude-code), [Codex CLI](#codex-cli), or both.
+
+## Claude Code
+
+Add the `statusLine` entry printed by the installer to `~/.claude/settings.json`. For a new file with the default Claude Code install, use the example below. For `--both`, change the command to `~/.local/bin/statusline`.
 
 ```json
 {
@@ -92,16 +97,19 @@ echo '{"model":{"display_name":"Fable 5.2"}}' | ~/.claude/statusline
 ```
 
 
-## Codex CLI
+### Shell script (Claude Code only)
 
-Use the binary with `--codex`. It relies on Codex's experimental custom status line, tested with Codex 0.177.4, so a Codex update can change or remove it. To try it from this checkout, build it first and register it with Codex.
+The POSIX script needs `jq` and omits the pull request and update note. To use it instead of the binary, download it and set the command above to `~/.claude/statusline.sh`.
 
 ```bash
-cargo build --release
-codex mcp add claude-code-statusline -- "$PWD/target/release/claude-code-statusline" --codex
+curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/claude-code-statusline/releases/latest/download/statusline.sh && chmod +x ~/.claude/statusline.sh
 ```
 
-If **Custom status line** appears in `/experimental`, turn it on. Restart Codex, open a new thread and choose **claude-code-statusline** in [`/statusline`](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/skills/src/assets/samples/create-statusline/SKILL.md#enable-and-verify).
+## Codex CLI
+
+After installing with `--codex` or `--both`, restart Codex and choose **claude-code-statusline** in `/statusline`. On older versions, first enable **Custom status line** in `/experimental` if listed.
+
+Check the registration with `codex mcp get claude-code-statusline`. Reinstalling at the same path keeps your settings. If you already registered a different copy, save its options before removing it with `codex mcp remove claude-code-statusline`.
 
 The model includes reasoning effort. Fast mode appears when active. Hide these with `reasoning` and `fast` in `CLAUDE_STATUSLINE_HIDE`.
 
@@ -119,17 +127,17 @@ CLAUDE_STATUSLINE_SHOW = "session,credits"
 
 `session` shows the thread name. Codex supplies no prompt cache countdown. Fields appear when Codex supplies the data.
 
-The Codex server skips automatic updates. Rebuild the binary and restart Codex to pick up local changes.
-
 
 ## Updates
 
 Each [release](https://github.com/levibe/claude-code-statusline/releases) has the binary for every platform and the matching `statusline.sh`; see the [changelog](CHANGELOG.md) for what changed.
 
-In Claude Code the binary updates itself. Once a day it checks for a new release in the background, verifies it against its published checksum, and swaps it in, without slowing the statusline. For 15 minutes after an update (or a fresh install), line 2 ends with a green `✔ statusline` and the new version. It's a system notice, so `CLAUDE_STATUSLINE_HIDE` doesn't hide it.
+The binary checks for updates in the background at most once a day, when Claude Code redraws or the installed Codex provider starts. A failed download can retry after an hour. Both apps share the check when they use the same file. The updater verifies the release checksum before replacing the binary.
 
-- `~/.claude/statusline --update` updates right away
-- `CLAUDE_STATUSLINE_NO_UPDATE=1` turns automatic updates off (set it the same way as `CLAUDE_STATUSLINE_HIDE`, below)
+Claude Code picks up the new version on its next redraw. Restart Codex to load it. For 15 minutes after installation or an update, a green `✔ statusline` shows the version.
+
+- To check now, run `~/.claude/statusline --update` or `~/.local/bin/statusline --update`, using your install path.
+- To turn off automatic checks, set `CLAUDE_STATUSLINE_NO_UPDATE=1` in each app that uses the binary. In Codex, add `CLAUDE_STATUSLINE_NO_UPDATE = "1"` to the server environment above.
 
 The script doesn't update itself: run its download command again to get the latest release. To follow `main` instead, clone the repo and link the script into place, then `git pull` to update:
 
@@ -229,7 +237,15 @@ cargo build --release && STATUSLINE_BIN=target/release/claude-code-statusline ba
 cargo test
 ```
 
-Debug builds and `--codex` skip automatic updates. When testing a release build with Claude Code, set `CLAUDE_STATUSLINE_NO_UPDATE=1`. A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform, plus `statusline.sh` and its `.sha256`.
+To try a local build in Codex, run `cargo build --release`, then register it and follow the [Codex CLI](#codex-cli) steps. Use a separate name to keep an installed copy.
+
+```bash
+codex mcp add statusline-dev -- "$PWD/target/release/claude-code-statusline" --codex
+```
+
+Choose **statusline-dev** in `/statusline`. Rebuild and restart Codex to pick up changes. Plain `--codex` keeps local builds pinned. The installer adds `--auto-update`. Debug builds skip automatic updates. When testing a release build with Claude Code, set `CLAUDE_STATUSLINE_NO_UPDATE=1`.
+
+A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform, plus `statusline.sh` and its `.sha256`.
 
 Regenerate the README screenshots (needs Chrome or Chromium; set `CHROME=` to point at one if it isn't found):
 

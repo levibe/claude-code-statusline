@@ -176,7 +176,7 @@ fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot 
             warm: p.cache_warm,
             remaining: expires.saturating_sub(crate::status::seconds(now)),
         }),
-        update: crate::update::recent_update(),
+        update: crate::update::recent_update(crate::update::notice_until(), now),
         ..StatusSnapshot::default()
     };
     let start = if p.project_dir.is_empty() {

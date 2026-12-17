@@ -4,8 +4,9 @@ use std::env;
 use std::ffi::OsStr;
 use std::io::{self, Read};
 use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -64,11 +65,19 @@ fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> JoinHandle<Vec<u8>> {
 /// the Codex server lives on, so it collects them itself with `reap`.
 static DETACHED: Mutex<Vec<Child>> = Mutex::new(Vec::new());
 
+/// Remember the launch path while it still names the installed binary.
+/// On Linux current_exe() appends " (deleted)" after an atomic update,
+/// which would stop the running provider from starting PR lookups.
+pub fn executable() -> Option<&'static Path> {
+    static EXE: OnceLock<Option<PathBuf>> = OnceLock::new();
+    EXE.get_or_init(|| env::current_exe().ok()).as_deref()
+}
+
 /// Start a copy of this binary with `args` and don't wait for it. It gets
 /// its own process group, so Claude Code killing the statusline's group on
 /// exit doesn't cut it short.
 pub fn spawn_self<S: AsRef<OsStr>>(args: impl IntoIterator<Item = S>) {
-    let Ok(exe) = env::current_exe() else { return };
+    let Some(exe) = executable() else { return };
     let child = Command::new(exe)
         .args(args)
         .stdin(Stdio::null())
