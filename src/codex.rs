@@ -3,10 +3,8 @@
 //! Codex doesn't run a command per redraw. It starts this server once, looks
 //! for a tool whose metadata names a statusline resource, and reads that
 //! resource about once a second, passing a snapshot of the displayed thread
-//! in the request's `_meta`. Each read maps the snapshot onto the Payload
-//! Claude Code's JSON fills, renders the usual lines, and turns their escape
-//! codes into the UI tree Codex draws: text nodes with #RRGGBB colors, and
-//! link nodes where the lines carry OSC 8 links.
+//! in the request's `_meta`. Map that state to a shared status snapshot,
+//! then encode the styled fields directly as UI elements.
 //!
 //! This process outlives each read, so it can measure throughput from the
 //! thread's running token totals and refresh Git in the background.
@@ -21,14 +19,18 @@ use std::time::SystemTime;
 
 use serde_json::{Value, json};
 
-use crate::input::{Payload, RateWindow, cost_cents, printable};
+use crate::input::{cost_cents, printable};
+use crate::limits::RateWindow;
+use crate::status::{Repo, StatusSnapshot};
 use crate::tpm::{self, WINDOW_MS};
-use crate::{Details, Repo, Settings, render, run, update};
+use crate::{Settings, pr, render, run, update};
+
+pub const PR_REFRESH: &str = "--background-codex-pr";
 
 const URI: &str = "ui://claude-code-statusline/footer";
 const TOOL: &str = "statusline";
 const STATE_KEY: &str = "com.openai/codex-statusline-state";
-pub(crate) const TEXT_LIMIT: usize = 16 * 1024;
+const TEXT_LIMIT: usize = 16 * 1024;
 pub(crate) const GIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 #[derive(Default)]
@@ -39,9 +41,6 @@ struct Server {
 }
 
 pub fn serve() -> ExitCode {
-    // Emit RGB for ui::styled to translate into theme and literal colors.
-    render::use_truecolor(true);
-    render::use_rex(std::env::var("TERM_PROGRAM").as_deref() == Ok("rex"));
     // A refresh that never finishes would freeze that folder's Git details
     crate::git::set_timeout(GIT_TIMEOUT);
     // Keep local provider builds pinned. Only the Claude entry point checks
@@ -125,13 +124,8 @@ fn respond(
                 .get("_meta")
                 .and_then(|m| m.get(STATE_KEY))
                 .unwrap_or(&Value::Null);
-            let (payload, details) = snapshot(state, &server.settings, &mut server.meters, now);
-            let empty = Repo::default();
-            let repo = server
-                .repos
-                .get(&payload.cwd, &server.settings.hide)
-                .unwrap_or(&empty);
-            let lines = crate::statusline(&payload, &server.settings, repo, details, now);
+            let status = snapshot(state, server, now);
+            let lines = render::fields(&status, &server.settings);
             Ok(json!({ "contents": [{
                 "uri": URI,
                 "mimeType": "application/json",
@@ -143,14 +137,9 @@ fn respond(
     }
 }
 
-/// The snapshot as a Payload. Codex has no prompt cache expiry to count down
-/// and no pull request number to hint with, so those stay empty.
-fn snapshot(
-    state: &Value,
-    settings: &Settings,
-    meters: &mut Meters,
-    now: SystemTime,
-) -> (Payload, Details) {
+/// Normalize the displayed thread. Leave unavailable indicators absent.
+fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapshot {
+    let settings = &server.settings;
     let at = |path: &[&str]| path.iter().try_fold(state, |v, key| v.get(key));
     let text = |path: &[&str]| at(path).and_then(Value::as_str);
     let number = |path: &[&str]| at(path).and_then(Value::as_f64);
@@ -161,9 +150,12 @@ fn snapshot(
         let size = context("context_window_size").filter(|&s| s > 0.0)?;
         Some(context("used_tokens")? * 100.0 / size)
     });
-    let mut details = Details {
-        codex: true,
-        ..Details::default()
+    let mut status = StatusSnapshot {
+        context: used.map(|u| u.floor() as i64),
+        ctx_size: context("context_window_size").map_or(0, |s| s.floor() as i64),
+        cost_cents: cost_cents(number(&["thread", "usage", "cost", "total_cost_usd"])),
+        update: update::recent_update(),
+        ..StatusSnapshot::default()
     };
     let total = at(&["thread", "usage", "total"]).filter(|v| v.is_object());
     if !settings.hide.has("tpm")
@@ -173,90 +165,94 @@ fn snapshot(
         let now_ms = now
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as i64);
-        details.tpm = meters.tpm(thread, work(total), now_ms);
+        status.tpm = server.meters.tpm(thread, work(total), now_ms);
     }
     if settings.opted_in("session") {
         // Bound the work before display-width truncation. A name can have
         // thousands of zero-width graphemes within the first nine columns.
-        details.name = text(&["thread", "name"])
+        status.name = text(&["thread", "name"])
             .filter(|s| s.len() <= TEXT_LIMIT)
             .and_then(printable);
     }
-    let mut model = text(&["thread", "model", "display_name"])
+    status.model = text(&["thread", "model", "display_name"])
         .and_then(printable)
         .unwrap_or_else(|| "unknown".to_owned());
     if !settings.hide.has("model")
         && !settings.hide.has("reasoning")
         && let Some(level) = text(&["thread", "model", "reasoning_level"]).and_then(printable)
     {
-        model.push(' ');
-        model.push_str(&level);
+        status.model.push(' ');
+        status.model.push_str(&level);
     }
     if !settings.hide.has("fast") {
-        details.speed = speed(&state["thread"]["model"]);
+        status.speed = speed(&state["thread"]["model"]);
     }
     if settings.opted_in("cache-hit") {
-        details.cache_hit = total.and_then(cache_hit);
+        status.cache_hit = total.and_then(cache_hit);
     }
     if settings.opted_in("credits") {
-        details.credits = number(&["thread", "usage", "cost", "total_credits"])
-            .filter(|c| *c > 0.0)
-            .map(credits);
+        status.credits = number(&["thread", "usage", "cost", "total_credits"]).filter(|c| *c > 0.0);
     }
     let (five_hour, seven_day) = rate_windows(at(&["account", "rate_limits"]));
 
-    let payload = Payload {
-        cwd: text(&["thread", "workspace", "cwd"])
-            .filter(|s| s.len() <= TEXT_LIMIT)
-            .unwrap_or_default()
-            .to_owned(),
-        project_dir: String::new(),
-        session_id: thread.to_owned(),
-        transcript_path: String::new(),
-        used: used.map(|u| u.floor() as i64),
-        model,
-        ctx_size: context("context_window_size").map_or(0, |s| s.floor() as i64),
-        duration_ms: 0,
-        cost_cents: cost_cents(number(&["thread", "usage", "cost", "total_cost_usd"])),
-        five_hour,
-        seven_day,
-        cache_warm: false,
-        cache_expires: None,
-        pr_number: None,
-    };
-    (payload, details)
+    status.collect_limits(settings, thread, five_hour, seven_day, now);
+    let cwd = state["thread"]["workspace"]["cwd"]
+        .as_str()
+        .filter(|s| s.len() <= TEXT_LIMIT)
+        .unwrap_or_default();
+    let empty = Repo::default();
+    let repo = server.repos.get(cwd, &settings.hide).unwrap_or(&empty);
+    status.collect_repo(
+        repo,
+        settings,
+        cwd,
+        cwd,
+        pr::Request {
+            number: None,
+            namespace: "codex",
+            refresh_flag: PR_REFRESH,
+        },
+    );
+    prepare_labels(&mut status);
+    status
 }
 
-fn speed(model: &Value) -> Option<String> {
+/// Bound expensive truncation and clean display labels after the PR lookup,
+/// which needs the original Git ref.
+fn prepare_labels(status: &mut StatusSnapshot) {
+    if let Some(pr::Status {
+        state: pr::State::CheckFailed(name),
+        ..
+    }) = &mut status.pr
+        && name.len() > TEXT_LIMIT
+    {
+        *name = "a check".to_owned();
+    }
+    if let Some(branch) = &mut status.branch {
+        branch.name = printable(&branch.name).unwrap_or_default();
+        branch.folder = branch.folder.as_deref().and_then(printable);
+    }
+}
+
+fn speed(model: &Value) -> Option<&'static str> {
     let tier = model["service_tier_display_name"]
         .as_str()
         .or_else(|| model["service_tier"].as_str())?;
     match tier.to_ascii_lowercase().as_str() {
-        "fast" | "priority" => Some("fast".to_owned()),
-        "ultrafast" | "ultra fast" => Some("ultrafast".to_owned()),
+        "fast" | "priority" => Some("fast"),
+        "ultrafast" | "ultra fast" => Some("ultrafast"),
         _ => None,
     }
 }
 
-fn cache_hit(total: &Value) -> Option<String> {
+fn cache_hit(total: &Value) -> Option<u64> {
     let input = total["total_input_tokens"].as_u64()?;
     let read = total["cache_read_input_tokens"].as_u64()?;
     if input == 0 || read > input {
         return None;
     }
     let percent = u128::from(read) * 100 / u128::from(input);
-    Some(format!("{percent}% cached"))
-}
-
-fn credits(value: f64) -> String {
-    let amount = if value < 0.01 {
-        "<0.01".to_owned()
-    } else {
-        format!("{value:.2}")
-    };
-    let amount = amount.trim_end_matches('0').trim_end_matches('.');
-    let unit = if amount == "1" { "credit" } else { "credits" };
-    format!("{amount} {unit}")
+    Some(percent as u64)
 }
 
 /// Only the Codex allowance. Other products can have windows of the same length.
@@ -387,42 +383,26 @@ mod tests {
         let mut server = Server::default();
         server.settings.hide = crate::Names("tpm".into());
         let state = json!({"thread":{"id":"test", "usage":{"total":{"output_tokens":1}}}});
-        snapshot(
-            &state,
-            &server.settings,
-            &mut server.meters,
-            SystemTime::UNIX_EPOCH,
-        );
+        snapshot(&state, &mut server, SystemTime::UNIX_EPOCH);
         assert!(server.meters.0.is_empty());
     }
 
     #[test]
     fn git_labels_cannot_set_styles_or_reorder_text() {
-        let settings = Settings {
-            hide: crate::Names("pr".into()),
-            ..Settings::default()
-        };
-        let mut repo = Repo {
-            branch: Some(crate::git::Branch {
+        let mut status = StatusSnapshot {
+            branch: Some(crate::status::BranchLabel {
                 name: "fix\u{202e}abc".into(),
-                detached: false,
-                worktree: false,
-                pair: None,
-                project: None,
+                worktree: true,
+                folder: Some("dir\x1b[0m".into()),
+                ahead_behind: None,
             }),
-            ..Repo::default()
+            ..StatusSnapshot::default()
         };
-        let footer = |repo: &Repo| {
-            let now = SystemTime::UNIX_EPOCH;
-            let (p, details) = snapshot(&Value::Null, &settings, &mut Meters::default(), now);
-            let lines = crate::statusline(&p, &settings, repo, details, now);
-            ui::tree(&lines)["children"][0]["children"][0]["children"].clone()
-        };
-        assert_eq!(footer(&repo), json!(["⌥ fixabc"]));
-        let b = repo.branch.as_mut().unwrap();
-        b.worktree = true;
-        b.pair = Some(("dir\x1b[0m".into(), b.name.clone()));
-        assert_eq!(footer(&repo), json!(["⧉ dir[0m", " ", "fixabc"]));
+        prepare_labels(&mut status);
+        let rows = render::fields(&status, &Settings::default());
+        let labels = &rows[0][0].spans;
+        assert_eq!(labels[0].text, "⧉ dir[0m");
+        assert_eq!(labels[2].text, "fixabc");
     }
 
     #[test]

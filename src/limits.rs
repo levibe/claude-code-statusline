@@ -2,7 +2,14 @@
 //! 75% and above, and whenever usage is on pace to hit the limit before it
 //! resets.
 
-use crate::input::RateWindow;
+pub struct RateWindow {
+    /// `used_percentage` as written in the payload (digits and at most one
+    /// dot), kept as text so its first decimal can be read without float
+    /// rounding (2.3 * 10 is 22.999… in binary).
+    pub pct: String,
+    /// Reset time, epoch seconds.
+    pub resets_at: Option<i64>,
+}
 
 pub const FIVE_HOUR_S: i64 = 18_000;
 pub const SEVEN_DAY_S: i64 = 604_800;

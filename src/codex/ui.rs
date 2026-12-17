@@ -3,20 +3,18 @@
 use serde_json::{Value, json};
 
 use super::TEXT_LIMIT;
+use crate::render::{Fg, Field, Rows};
 
 /// Wrap between indicators, keeping the two spaces between them on wide
 /// terminals. Omit oversized fields before they can invalidate the footer.
-pub(super) fn tree(lines: &[Vec<String>; 2]) -> Value {
+pub(super) fn tree(lines: &Rows) -> Value {
     let mut budget = TEXT_LIMIT;
     let mut rows = Vec::new();
     for row in lines {
         let mut fields = Vec::new();
         for field in row {
-            // The link destination is a prop with its own limit, not leaf text.
-            let bytes = field
-                .strip_prefix("\x1b]8;;")
-                .and_then(|s| s.split_once('\x07'))
-                .map_or(field.len(), |(_, label)| label.len());
+            // Only visible text counts. Link targets have their own limit.
+            let bytes: usize = field.spans.iter().map(|span| span.text.len()).sum();
             if bytes <= budget {
                 budget -= bytes;
                 fields.push(styled(field));
@@ -92,109 +90,41 @@ fn web_link(url: &str) -> bool {
     })
 }
 
-fn styled(ansi: &str) -> Value {
-    let mut children: Vec<Value> = Vec::new();
-    let mut link_children: Vec<Value> = Vec::new();
-    let mut link: Option<String> = None;
-    let mut style = Style::default();
-    let mut rest = ansi;
-
-    let close_link = |link: &Option<String>, runs: &mut Vec<Value>, out: &mut Vec<Value>| {
-        if runs.is_empty() {
-            return;
+fn styled(field: &Field) -> Value {
+    let mut children = Vec::new();
+    for span in &field.spans {
+        let text: String = span.text.chars().filter(|c| !c.is_control()).collect();
+        if text.is_empty() {
+            continue;
         }
-        match link {
-            Some(href) => out.push(json!({
-                "type": "link", "props": { "href": href }, "children": std::mem::take(runs),
-            })),
-            None => out.append(runs),
-        }
-    };
-
-    while !rest.is_empty() {
-        if let Some(after) = rest.strip_prefix("\x1b[") {
-            let end = after.find('m').unwrap_or(after.len());
-            style.apply(&after[..end]);
-            rest = after.get(end + 1..).unwrap_or_default();
-        } else if let Some(after) = rest.strip_prefix("\x1b]8;;") {
-            let end = after.find('\x07').unwrap_or(after.len());
-            close_link(&link, &mut link_children, &mut children);
-            // Codex refuses the whole tree over a bad link, so only web links
-            link = Some(&after[..end])
-                .filter(|u| web_link(u))
-                .map(str::to_owned);
-            rest = after.get(end + 1..).unwrap_or_default();
-        } else {
-            // Past the first character, which may be a lone escape
-            let first = rest.chars().next().map_or(1, char::len_utf8);
-            let end = rest[first..].find('\x1b').map_or(rest.len(), |i| i + first);
-            let text: String = rest[..end].chars().filter(|c| !c.is_control()).collect();
-            if !text.is_empty() {
-                link_children.push(match style.color() {
-                    Some(color) => {
-                        json!({ "type": "text", "props": { "color": color }, "children": [text] })
-                    }
-                    None => Value::String(text),
-                });
+        children.push(match span.fg.and_then(color) {
+            Some(color) => {
+                json!({ "type": "text", "props": { "color": color }, "children": [text] })
             }
-            rest = &rest[end..];
-        }
+            None => Value::String(text),
+        });
     }
-    close_link(&link, &mut link_children, &mut children);
+    // An invalid destination would invalidate the entire footer.
+    if let Some(href) = field.link.as_deref().filter(|url| web_link(url)) {
+        children = vec![json!({ "type": "link", "props": { "href": href }, "children": children })];
+    }
     json!({ "type": "text", "props": { "preserveWhitespace": true }, "children": children })
 }
 
-/// The SGR state the renderer uses: a 24-bit foreground, possibly faint.
-#[derive(Default)]
-struct Style {
-    rgb: Option<(u8, u8, u8)>,
-    faint: bool,
-}
-
-impl Style {
-    fn apply(&mut self, params: &str) {
-        let mut params = params.split(';');
-        while let Some(p) = params.next() {
-            match p {
-                "" | "0" => *self = Style::default(),
-                "2" => self.faint = true,
-                "22" => self.faint = false,
-                "39" => self.rgb = None,
-                "38" => match params.next() {
-                    Some("2") => {
-                        let mut channel = || params.next().and_then(|c| c.parse().ok());
-                        self.rgb = match (channel(), channel(), channel()) {
-                            (Some(r), Some(g), Some(b)) => Some((r, g, b)),
-                            _ => None,
-                        };
-                    }
-                    // Palette colors don't arise with truecolor on
-                    _ => {
-                        params.next();
-                        self.rgb = None;
-                    }
-                },
-                _ => {}
+fn color(fg: Fg) -> Option<String> {
+    let (r, g, b) = fg.rgb()?;
+    // Use theme colors for neutral text and preserve warning and branch hues.
+    if r == g && g == b {
+        return Some(
+            if fg.faint || r < 200 {
+                "status-metadata"
+            } else {
+                "primary"
             }
-        }
+            .to_owned(),
+        );
     }
-
-    fn color(&self) -> Option<String> {
-        let (r, g, b) = self.rgb?;
-        // Follow the terminal theme for neutral text. Preserve the shared
-        // renderer's warning colors and distinct worktree and branch hues.
-        if r == g && g == b {
-            return Some(
-                if self.faint || r < 200 {
-                    "status-metadata"
-                } else {
-                    "primary"
-                }
-                .to_owned(),
-            );
-        }
-        Some(format!("#{r:02x}{g:02x}{b:02x}"))
-    }
+    Some(format!("#{r:02x}{g:02x}{b:02x}"))
 }
 
 #[cfg(test)]
@@ -204,9 +134,14 @@ mod tests {
     #[test]
     fn styled_fields_wrap_without_blank_rows() {
         let rows = [
-            vec!["\x1b[38;2;135;215;215m⌥ main\x1b[0m".into(), "\x1b[38;2;95;215;135m+3\x1b[0m".into()],
-            vec!["\x1b]8;;https://github.com/o/r/pull/7\x07\x1b[38;2;255;215;0m#7 draft\x1b[0m\x1b]8;;\x07".into(),
-                 "\x1b[2;38;2;178;178;178m2h 5m\x1b[0m".into()],
+            vec![
+                Field::colored(Fg::new(116), "⌥ main"),
+                Field::colored(Fg::new(78), "+3"),
+            ],
+            vec![
+                Field::colored(Fg::new(220), "#7 draft").linked("https://github.com/o/r/pull/7"),
+                Field::colored(Fg::faint(249), "2h 5m"),
+            ],
         ];
         let out = tree(&rows);
         assert_eq!(out["type"], "col");
@@ -235,8 +170,21 @@ mod tests {
     #[test]
     fn empty_lines_clear_the_footer() {
         assert_eq!(tree(&[vec![], vec![]]), Value::Null);
-        let out = tree(&[vec!["x".repeat(16385), "ok".into()], vec![]]);
+        let out = tree(&[
+            vec![Field::plain("x".repeat(16385)), Field::plain("ok")],
+            vec![],
+        ]);
         assert_eq!(out["children"][0]["children"][0]["children"], json!(["ok"]));
+    }
+
+    #[test]
+    fn text_cannot_inject_styles_or_links() {
+        let field = Field::plain("\x1b[31mred\x1b]8;;https://example.org\x07link");
+        let out = styled(&field);
+        assert_eq!(
+            out["children"],
+            json!(["[31mred]8;;https://example.orglink"])
+        );
     }
 
     #[test]
@@ -258,7 +206,7 @@ mod tests {
             "https://example.org/check#\u{2066}run",
             &format!("https://a/{}", "x".repeat(8192)),
         ] {
-            let out = styled(&format!("\x1b]8;;{url}\x07x\x1b]8;;\x07"));
+            let out = styled(&Field::plain("x").linked(url));
             assert_eq!(out["children"], json!(["x"]), "{url}");
         }
         assert!(web_link("https://example.org:8080/path?test=1#L3"));

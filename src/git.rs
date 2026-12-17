@@ -15,7 +15,6 @@ use std::sync::OnceLock;
 use std::thread;
 use std::time::Duration;
 
-use crate::render::middle_truncate;
 use crate::run;
 
 /// How long one git command may run, once set. A Claude Code run that hangs
@@ -71,9 +70,8 @@ pub struct Branch {
     pub detached: bool,
     /// cwd is in a linked worktree rather than the main checkout.
     pub worktree: bool,
-    /// (worktree folder, branch), both middle-truncated, when the folder name
-    /// says something the branch doesn't.
-    pub pair: Option<(String, String)>,
+    /// Worktree folder when its name adds something to the branch name.
+    pub folder: Option<String>,
     /// In a linked worktree, where its main checkout is.
     pub project: Option<Project>,
 }
@@ -155,7 +153,7 @@ fn name(cwd: &str) -> Option<Branch> {
         name,
         detached,
         worktree: false,
-        pair: None,
+        folder: None,
         project: None,
     })
 }
@@ -182,7 +180,7 @@ fn with_worktree(mut branch: Branch, paths: Option<&str>) -> Branch {
     // goes stale after `git worktree move` and gains suffixes on collisions.
     let folder = toplevel.rsplit('/').next().unwrap_or("");
     if !folder.is_empty() && !folder_matches_branch(folder, &branch.name, common_dir) {
-        branch.pair = Some((middle_truncate(folder), middle_truncate(&branch.name)));
+        branch.folder = Some(folder.to_owned());
     }
     let checkout = repo_path(common_dir);
     branch.project = (!repo_name(common_dir).is_empty() && !toplevel.is_empty()).then(|| Project {
@@ -227,6 +225,7 @@ fn repo_path(common_dir: &str) -> &str {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct Diff {
     pub added: u64,
     pub removed: u64,

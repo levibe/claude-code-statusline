@@ -9,6 +9,8 @@
 //!
 //! With --codex it runs as Codex's status line provider instead (codex.rs).
 
+mod ansi;
+mod claude;
 mod codex;
 mod git;
 mod input;
@@ -17,16 +19,14 @@ mod pr;
 mod render;
 mod run;
 mod session;
+mod status;
 mod tpm;
 mod update;
 
 use std::env;
 use std::io::{self, Read, Write};
 use std::process::ExitCode;
-use std::thread;
 use std::time::SystemTime;
-
-use input::Payload;
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -60,11 +60,11 @@ fn main() -> ExitCode {
                 }
             };
         }
-        Some(flag @ (pr::BACKGROUND_FLAG | pr::CODEX_BACKGROUND_FLAG)) => {
+        Some(flag @ (claude::PR_REFRESH | codex::PR_REFRESH)) => {
             if let [_, cwd, branch, number, path] = args.as_slice() {
                 // This process verifies the branch after gh returns. It
                 // doesn't inherit the server's Git timeout across exec.
-                if flag == pr::CODEX_BACKGROUND_FLAG {
+                if flag == codex::PR_REFRESH {
                     git::set_timeout(codex::GIT_TIMEOUT);
                 }
                 pr::refresh(cwd, branch, number, path);
@@ -93,12 +93,8 @@ fn main() -> ExitCode {
 
     let mut raw = Vec::new();
     let _ = io::stdin().read_to_end(&mut raw);
-    render::use_truecolor(matches!(
-        env::var("COLORTERM").as_deref(),
-        Ok("truecolor" | "24bit")
-    ));
-    render::use_rex(env::var("TERM_PROGRAM").as_deref() == Ok("rex"));
-    let out = claude(Payload::parse(&raw), SystemTime::now());
+    let truecolor = matches!(env::var("COLORTERM").as_deref(), Ok("truecolor" | "24bit"));
+    let out = claude::statusline(&raw, &Settings::from_env(), SystemTime::now(), truecolor);
     let mut stdout = io::stdout().lock();
     let _ = stdout.write_all(out.as_bytes());
     let _ = stdout.flush();
@@ -133,28 +129,11 @@ impl Names {
     }
 }
 
-/// The folder `dir` names, given where Claude Code started. Git reports
-/// physical paths, so the start and home are resolved before comparing.
-fn dir_name(start: &str, branch: Option<&git::Branch>) -> Option<String> {
-    let home = env::var("HOME").unwrap_or_default();
-    let physical = |p: &str| {
-        std::fs::canonicalize(p)
-            .ok()
-            .and_then(|p| p.to_str().map(str::to_owned))
-            .unwrap_or_else(|| p.to_owned())
-    };
-    match branch.and_then(|b| b.project.as_ref()) {
-        Some(project) if project.contains(&physical(start)) => {
-            input::folder(&project.checkout, &physical(&home))
-        }
-        _ => input::folder(start, &home),
-    }
-}
-
 #[derive(Default)]
 struct Settings {
     hide: Names,
     show: Names,
+    pad_worktree: bool,
 }
 
 impl Settings {
@@ -162,178 +141,12 @@ impl Settings {
         Self {
             hide: Names::from_env("CLAUDE_STATUSLINE_HIDE"),
             show: Names::from_env("CLAUDE_STATUSLINE_SHOW"),
+            // Rex draws the worktree glyph wider than its cell.
+            pad_worktree: env::var("TERM_PROGRAM").as_deref() == Ok("rex"),
         }
     }
 
     fn opted_in(&self, name: &str) -> bool {
         self.show.has(name) && !self.hide.has(name)
     }
-}
-
-/// All the Git commands for one refresh. Codex runs these in the background.
-#[derive(Default)]
-struct Repo {
-    branch: Option<git::Branch>,
-    diff: Option<git::Diff>,
-    ahead_behind: Option<(u64, u64)>,
-}
-
-impl Repo {
-    fn needed(cwd: &str, hide: &Names) -> bool {
-        !cwd.is_empty() && ["branch", "diff", "pr"].iter().any(|n| !hide.has(n))
-    }
-
-    fn read(cwd: &str, hide: &Names) -> Self {
-        if !Self::needed(cwd, hide) {
-            return Self::default();
-        }
-        thread::scope(|s| {
-            let diff = (!hide.has("diff")).then(|| s.spawn(|| git::diff(cwd)));
-            let ahead = (!hide.has("branch")).then(|| s.spawn(|| git::ahead_behind(cwd)));
-            Self {
-                branch: git::branch(cwd, !hide.has("branch")),
-                diff: diff.and_then(|h| h.join().ok()),
-                ahead_behind: ahead.and_then(|h| h.join().ok()).flatten(),
-            }
-        })
-    }
-}
-
-/// Values resolved separately by each host before rendering.
-#[derive(Default)]
-struct Details {
-    codex: bool,
-    name: Option<String>,
-    tpm: i64,
-    speed: Option<String>,
-    cache_hit: Option<String>,
-    credits: Option<String>,
-}
-
-fn claude(mut p: Payload, now: SystemTime) -> String {
-    let settings = Settings::from_env();
-    let (repo, tpm) = thread::scope(|s| {
-        let tpm = (!settings.hide.has("tpm"))
-            .then(|| s.spawn(|| tpm::tokens_per_minute(&p.transcript_path, p.duration_ms, now)));
-        let repo = Repo::read(&p.cwd, &settings.hide);
-        (repo, tpm.and_then(|h| h.join().ok()).unwrap_or(0))
-    });
-    (p.model, p.ctx_size) = session::resolve_model(
-        &session::safe_id(&p.session_id),
-        &p.model,
-        p.ctx_size,
-        p.duration_ms,
-    );
-    let details = Details {
-        name: settings
-            .opted_in("session")
-            .then(|| session::name(&p.session_id))
-            .flatten(),
-        tpm,
-        ..Details::default()
-    };
-    statusline(&p, &settings, &repo, details, now)
-        .into_iter()
-        .filter(|row| !row.is_empty())
-        .map(|row| row.join(render::SEP))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// Keep each field separate so a narrow Codex footer can wrap between them.
-fn statusline(
-    p: &Payload,
-    settings: &Settings,
-    repo: &Repo,
-    details: Details,
-    now: SystemTime,
-) -> [Vec<String>; 2] {
-    let hide = &settings.hide;
-    let now_s = now
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64);
-    let branch = repo.branch.as_ref();
-    let mut line1 = Vec::new();
-    if let Some(name) = details.name {
-        line1.push(render::session_name(&name));
-    }
-    // The project's folder: where Claude Code started, or when it started in
-    // a linked worktree the main checkout, since the branch names the worktree
-    let start = if p.project_dir.is_empty() {
-        &p.cwd
-    } else {
-        &p.project_dir
-    };
-    if settings.opted_in("dir")
-        && let Some(name) = dir_name(start, branch)
-    {
-        line1.push(render::dir(&name));
-    }
-    if let Some(b) = branch {
-        if !hide.has("branch") {
-            let marks = repo
-                .ahead_behind
-                .and_then(|(ahead, behind)| render::ahead_behind(ahead, behind));
-            line1.push(render::branch(b, details.codex) + &marks.unwrap_or_default());
-        }
-        // The diff ran alongside the branch lookup; it shows only in a repo
-        if let Some(d) = repo.diff.as_ref().and_then(render::diff) {
-            line1.push(d);
-        }
-    }
-    if !hide.has("model") {
-        line1.push(render::model(&p.model, p.ctx_size));
-    }
-    line1.extend(details.speed);
-    if !hide.has("context")
-        && let Some(used) = p.used
-    {
-        line1.push(render::context(used.clamp(0, 100)));
-    }
-    line1.extend(details.cache_hit);
-    line1.extend(render::tpm(details.tpm));
-    if settings.opted_in("cost") {
-        line1.extend(render::cost(p.cost_cents));
-    }
-
-    // ─── Line 2: pull request, rate limits, prompt cache ───
-    let mut line2 = Vec::new();
-    if !hide.has("pr")
-        && let Some(b) = branch.filter(|b| !b.detached)
-        && let Some(status) = pr::status(&p.cwd, &b.name, p.pr_number, details.codex)
-    {
-        line2.push(render::pr(&status, details.codex));
-    }
-    if !hide.has("limits") && (p.five_hour.is_some() || p.seven_day.is_some()) {
-        let usage = session::UsageState::load(&session::safe_id(&p.session_id), now_s);
-        let before = line2.len();
-        let windows = [
-            ("5h", &p.five_hour, limits::FIVE_HOUR_S),
-            ("7d", &p.seven_day, limits::SEVEN_DAY_S),
-        ];
-        for (label, window, length) in windows {
-            if let Some((pct, remaining)) = window
-                .as_ref()
-                .and_then(|w| limits::visible(w, length, usage.first_usage, now_s))
-            {
-                line2.push(render::rate_window(label, pct, remaining));
-            }
-        }
-        if line2.len() > before {
-            usage.record_shown(now_s);
-        }
-    }
-    if !hide.has("cache")
-        && let Some(expires) = p.cache_expires
-    {
-        line2.extend(render::cache(p.cache_warm, expires, now_s));
-    }
-    line2.extend(details.credits);
-    // Binary only: statusline.sh doesn't update itself
-    // A system notice, not an indicator: CLAUDE_STATUSLINE_HIDE doesn't list it
-    if let Some(version) = update::recent_update() {
-        line2.push(render::updated(version));
-    }
-
-    [line1, line2]
 }

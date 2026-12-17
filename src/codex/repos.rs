@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::{Names, Repo};
+use crate::Names;
+use crate::status::Repo;
 
 const REFRESH: Duration = Duration::from_secs(5);
 const MAX_WORKSPACES: usize = 8;

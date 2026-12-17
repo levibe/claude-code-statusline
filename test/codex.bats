@@ -48,6 +48,23 @@ JSON
     .[3].error.code == -32602 and .[4].error.code == -32602' <<<"$output"
 }
 
+@test "codex: equivalent Claude and Codex data give the same two rows" {
+  export CLAUDE_STATUSLINE_SHOW=cost
+  run sh "$SCRIPT" <<'JSON'
+{"model":{"display_name":"Fable 5"},"context_window":{"used_percentage":42,"context_window_size":1000000},"cost":{"total_cost_usd":1.23},"rate_limits":{"five_hour":{"used_percentage":80,"resets_at":1}}}
+JSON
+  [ "$status" -eq 0 ]
+  local claude
+  claude=$(plain)
+  [ "$claude" = $'✦ Fable 5 1M  ██░░░ 42%  $1.23\n5h 80% 0s' ]
+
+  run read_footer <<'JSON'
+{"thread":{"model":{"display_name":"Fable 5"},"usage":{"context":{"used_tokens":420000,"context_window_size":1000000},"cost":{"total_cost_usd":1.23}}},"account":{"rate_limits":[{"limit_id":"codex","primary_limit":{"used_percent":80,"window_minutes":300,"resets_at":1}}]}}
+JSON
+  [ "$status" -eq 0 ]
+  [ "$output" = "1 ${claude/$'\n'/ \/ }" ]
+}
+
 @test "codex: throughput follows the displayed thread across reads" {
   export CLAUDE_STATUSLINE_HIDE=model
   run read_footer <<'JSON'
