@@ -26,7 +26,7 @@ pub const SEP: &str = "  ";
 // Rendering stays on the thread that calls `use_truecolor`.
 thread_local! {
     static TRUECOLOR: Cell<bool> = const { Cell::new(false) };
-    static REX: Cell<bool> = const { Cell::new(false) };
+    static GLYPHS: Cell<&'static Glyphs> = const { Cell::new(&PLAIN) };
 }
 
 /// Write colors as 24-bit RGB from here on. Terminal themes may restyle the
@@ -36,11 +36,67 @@ pub fn use_truecolor(on: bool) {
     TRUECOLOR.set(on);
 }
 
-/// Pad the worktree glyph for Rex. Temporary: Rex draws ⧉ (missing from Menlo
-/// and SF Mono) from a fallback font, wider than its cell, over the space that
-/// follows. Remove (here and in statusline.sh) once Rex fits it to the cell.
-pub fn use_rex(on: bool) {
-    REX.set(on);
+/// Draw line 1's glyphs as Nerd Font icons from here on, or as plain text
+/// symbols fitted to Rex.
+pub fn use_glyphs(nerd: bool, rex: bool) {
+    GLYPHS.set(match (nerd, rex) {
+        (true, _) => &NERD,
+        (false, true) => &PLAIN_REX,
+        (false, false) => &PLAIN,
+    });
+}
+
+/// Line 1's glyphs. `folder` leads the folder's name and `folder_mark`
+/// follows it.
+struct Glyphs {
+    host: &'static str,
+    folder: &'static str,
+    folder_mark: &'static str,
+    main: &'static str,
+    worktree: &'static str,
+    model: &'static str,
+    tpm: &'static str,
+}
+
+const PLAIN: Glyphs = Glyphs {
+    host: "⌂",
+    folder: "",
+    folder_mark: "/", // as ls -F marks folders
+    main: "⌥",
+    worktree: "⧉",
+    model: "✦",
+    tpm: "ϟ",
+};
+
+/// Temporary: Rex draws ⧉ (missing from Menlo and SF Mono) from a fallback
+/// font, wider than its cell, over the space that follows. Remove (here and in
+/// statusline.sh) once Rex fits it to the cell.
+const PLAIN_REX: Glyphs = Glyphs {
+    worktree: "⧉ ",
+    ..PLAIN
+};
+
+/// Material Design icons, which need Nerd Fonts 3.0 or later.
+const NERD: Glyphs = Glyphs {
+    host: if cfg!(target_os = "macos") {
+        "\u{F0035}" // md-apple
+    } else if cfg!(target_os = "linux") {
+        "\u{F033D}" // md-linux
+    } else if cfg!(windows) {
+        "\u{F05B3}" // md-microsoft_windows
+    } else {
+        "\u{F0379}" // md-monitor
+    },
+    folder: "\u{F0256} ", // md-folder_outline
+    folder_mark: "",
+    main: "\u{F062C}",     // md-source_branch
+    worktree: "\u{F0CCF}", // md-source_repository
+    model: "\u{F0AE2}",    // md-star_four_points
+    tpm: "\u{F140B}",      // md-lightning_bolt
+};
+
+fn glyphs() -> &'static Glyphs {
+    GLYPHS.get()
 }
 
 /// A foreground color from the xterm 256-color palette, written as that
@@ -133,15 +189,21 @@ pub fn session_name(name: &str) -> String {
 }
 
 /// The machine's name, dim like the session name: the house the session
-/// lives in.
+/// lives in, or with Nerd Font icons its OS's logo.
 pub fn host(name: &str) -> String {
-    format!("{DIM}⌂ {}{RESET}", middle_truncate(name))
+    format!("{DIM}{} {}{RESET}", glyphs().host, middle_truncate(name))
 }
 
-/// The project's folder name, dim like the session name, with a trailing
-/// slash as `ls -F` marks folders. Truncated first, so the slash always shows.
+/// The project's folder name, dim like the session name, marked as a folder.
+/// Truncated first, so the mark always shows.
 pub fn dir(name: &str) -> String {
-    format!("{DIM}{}/{RESET}", middle_truncate(name))
+    let g = glyphs();
+    format!(
+        "{DIM}{}{}{}{RESET}",
+        g.folder,
+        middle_truncate(name),
+        g.folder_mark
+    )
 }
 
 /// Commits not pushed (↑) and not pulled (↓), dim, joined to the branch.
@@ -177,11 +239,11 @@ pub fn pr(s: &crate::pr::Status) -> String {
 }
 
 pub fn branch(b: &Branch) -> String {
+    let g = glyphs();
     let (glyph, color) = if b.worktree {
-        // A parallel copy of the repo, in light mauve
-        (if REX.get() { "⧉ " } else { "⧉" }, Fg::new(182))
+        (g.worktree, Fg::new(182)) // a parallel copy of the repo, light mauve
     } else {
-        ("⌥", Fg::new(116)) // main checkout, cyan
+        (g.main, Fg::new(116)) // main checkout, cyan
     };
     match &b.pair {
         // Worktree folder leads; the branch trails dimmed
@@ -213,7 +275,7 @@ pub fn model(name: &str, ctx_size: i64) -> String {
     } else {
         String::new()
     };
-    format!("{LIGHT}✦ {name}{RESET}{one_m}")
+    format!("{LIGHT}{} {name}{RESET}{one_m}", glyphs().model)
 }
 
 /// A 5-character bar in 4 shades (░▒▓█), 20 visual steps.
@@ -261,9 +323,10 @@ pub fn tpm(tpm: i64) -> Option<String> {
         1000.. => Some(YELLOW),
         _ => None,
     };
+    let glyph = glyphs().tpm;
     let bolt = match bolt_color {
-        Some(c) => format!("{c}ϟ{DIM}"),
-        None => "ϟ".to_owned(),
+        Some(c) => format!("{c}{glyph}{DIM}"),
+        None => glyph.to_owned(),
     };
     Some(format!("{DIM}{bolt} {display} tpm{RESET}"))
 }

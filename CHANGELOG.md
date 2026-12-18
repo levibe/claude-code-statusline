@@ -5,6 +5,7 @@
 ### Added
 
 - Show this machine's name (`⌂ studio`) after the session name, opt-in with `CLAUDE_STATUSLINE_SHOW=host`; `CLAUDE_STATUSLINE_HOST` sets a name of your own
+- Show Nerd Font icons with `CLAUDE_STATUSLINE_ICONS=nerd`, including your OS's logo before the host; on by default in Rex
 
 ### Changed
 

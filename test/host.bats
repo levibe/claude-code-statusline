@@ -9,8 +9,9 @@ setup() {
 
 # Sets $name to what the statusline should show for this machine, found without
 # its code: macOS's computer name, else the pretty hostname, else the hostname up
-# to its first dot. Skips the test for a name this can't predict: quoting,
-# invisible characters, or a width the binary would shorten.
+# to its first dot, cut to 9 characters each side past 19. Skips the test for a
+# name this can't predict: one outside printable ASCII, or a pretty hostname
+# with escapes or inner quotes.
 machine_name() {
   name=""
   [ -x /usr/sbin/scutil ] && name=$(/usr/sbin/scutil --get ComputerName 2>/dev/null)
@@ -18,20 +19,18 @@ machine_name() {
     name=$(sed -n 's/^[[:space:]]*PRETTY_HOSTNAME=//p' /etc/machine-info | tail -n 1)
     name=${name#[\"\']}
     name=${name%[\"\']}
+    case $name in
+      *[\\\"\']*) skip "this machine's pretty hostname has quoting the test can't predict: $name" ;;
+    esac
   fi
   if [ -z "$name" ]; then
     name=$(uname -n)
     name=${name%%.*}
   fi
-  case $name in
-    *[!A-Za-z0-9\ ._-]*) skip "this machine's name has characters the test can't predict: $name" ;;
-  esac
-  [ "${#name}" -le 19 ] || skip "this machine's name is long enough to be shortened"
-}
-
-# The statusline for a session in folder $1
-run_in() {
-  make_json "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$1" | sh "$SCRIPT"
+  if LC_ALL=C grep -q '[^ -~]' <<<"$name"; then
+    skip "this machine's name has characters the test can't predict: $name"
+  fi
+  [ "${#name}" -le 19 ] || name="${name:0:9}…${name: -9}"
 }
 
 # Only the script runs scutil and uname: the binary reads the same names from
@@ -82,7 +81,7 @@ fake() {
 @test "host: follows the session name and leads the folder" {
   make_registry "$TEST_SID" extension-69
   make_git_repo
-  CLAUDE_STATUSLINE_HOST=studio CLAUDE_STATUSLINE_SHOW=dir,host,session run run_in "$TEST_GIT_REPO"
+  CLAUDE_STATUSLINE_HOST=studio CLAUDE_STATUSLINE_SHOW=dir,host,session run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
   [ "$(plain)" = "@extension-69  ⌂ studio  $(basename "$TEST_GIT_REPO")/  ⌥ main  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 

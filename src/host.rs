@@ -46,7 +46,7 @@ fn hostname() -> Option<String> {
 /// in the System dictionary.
 #[cfg(any(target_os = "macos", test))]
 fn computer_name(plist: &str) -> Option<String> {
-    let rest = &plist[plist.find("<key>ComputerName</key>")? + 23..];
+    let (_, rest) = plist.split_once("<key>ComputerName</key>")?;
     let rest = rest.trim_start().strip_prefix("<string>")?;
     printable(&unescape_xml(&rest[..rest.find("</string>")?]))
 }

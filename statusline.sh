@@ -16,6 +16,38 @@ CACHE_SHOW_S=900         # show the prompt cache countdown at or below this many
 # meet), but they leave RGB alone.
 case "${COLORTERM:-}" in truecolor|24bit) truecolor=1 ;; *) truecolor="" ;; esac
 
+# Line 1's glyphs, as printf format text like the colors: Nerd Font icons
+# with CLAUDE_STATUSLINE_ICONS=nerd and by default in Rex, which ships the
+# font; plain Unicode otherwise, or with CLAUDE_STATUSLINE_ICONS=plain. The
+# icons are Material Design's (Nerd Fonts 3.0 or later), written as UTF-8
+# bytes since few editors can show them.
+case "${CLAUDE_STATUSLINE_ICONS:-}" in
+  nerd) nerd=1 ;;
+  plain) nerd="" ;;
+  *) nerd=""; [ "${TERM_PROGRAM:-}" = rex ] && nerd=1 ;;
+esac
+if [ -n "$nerd" ]; then
+  host_glyph=''                      # the OS's logo, picked with the host's name
+  folder_glyph='\363\260\211\226 '   # md-folder_outline, before the name
+  folder_mark=''
+  main_glyph='\363\260\230\254'      # md-source_branch
+  worktree_glyph='\363\260\263\217'  # md-source_repository
+  model_glyph='\363\260\253\242'     # md-star_four_points
+  tpm_glyph='\363\261\220\213'       # md-lightning_bolt
+else
+  host_glyph='⌂'
+  folder_glyph=''
+  folder_mark='/'                    # after the name, as ls -F marks folders
+  main_glyph='⌥'
+  worktree_glyph='⧉'
+  # Temporary: Rex draws ⧉ (missing from Menlo and SF Mono) from a fallback
+  # font, wider than its cell, over the space that follows. Remove (here and
+  # in src/render.rs) once Rex fits it to the cell.
+  [ "${TERM_PROGRAM:-}" = rex ] && worktree_glyph='⧉ '
+  model_glyph='✦'
+  tpm_glyph='ϟ'
+fi
+
 # def_color name index [faint]: set $name to the escape for a foreground
 # color, as printf format text. Assigns rather than prints so the palette
 # costs no subshells. The 6x6x6 cube starts at 16, the gray ramp at 232.
@@ -144,19 +176,26 @@ strip_zeros() {
 
 input=$(cat)
 
+# jq's printable, prefixed to each jq program that reads a name: control,
+# zero-width, and bidi characters are dropped so a name can't move the
+# cursor, recolor the line, or reverse what follows (the zero-width joiner
+# stays, since emoji sequences need it), and a name with nothing visible left
+# gives no output. src/input.rs drops the same set.
+jq_printable='def printable: gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | select(test("\\S"));'
+
 # Single jq call to extract all fields. Each path is read through get, so a
 # parent of the wrong type reads as null, and each value is coerced to a
 # string or a whole number before @sh, so a field of the wrong type falls
 # back to its default instead of failing the whole extraction (or, for an
 # array, quoting as several words that eval would run as a command). printf,
 # not echo: sh's echo interprets backslash escapes inside the JSON.
-eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" '
+eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" "$jq_printable"'
   ($home | sub("/+$"; "")) as $home |
   def get(f): try f catch null;
   def str: if type == "string" or type == "number" then tostring else "" end;
   def int: if type == "number" then floor else 0 end;
   "cwd=\(get(.cwd) | str | @sh)",
-  "dir_name=\((get(.workspace.project_dir) | str) as $p | if $p != "" then $p else get(.cwd) | str end | if $home != "" and sub("/+$"; "") == $home then "~" else split("/") | map(select(. != "")) | last // "" end | gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | if test("\\S") then . else "" end | @sh)",
+  "dir_name=\((get(.workspace.project_dir) | str) as $p | if $p != "" then $p else get(.cwd) | str end | if $home != "" and sub("/+$"; "") == $home then "~" else split("/") | map(select(. != "")) | last // "" end | (printable // "") | @sh)",
   "start_dir=\((get(.workspace.project_dir) | str) as $p | if $p != "" then $p else get(.cwd) | str end | @sh)",
   "session_id=\(get(.session_id) | str | @sh)",
   "transcript_path=\(get(.transcript_path) | str | @sh)",
@@ -228,28 +267,28 @@ shown() {
 # spell out a UTF-8 character ourselves: one non-continuation byte followed
 # by its continuation bytes (octal 200-277).
 middle_truncate() {
+  # Fewer than 20 bytes is fewer than 20 characters: nothing to cut
+  [ "${#1}" -lt 20 ] && { printf '%s' "$1"; return; }
   utf8_char=$(printf '[^\200-\277][\200-\277]*')
   printf '%s' "$1" | LC_ALL=C sed -E "s/^((${utf8_char}){9})(${utf8_char}){2,}((${utf8_char}){9})\$/\\1…\\4/"
 }
 
-# $1 made safe to print, as the session name below: control, zero-width, and
-# bidi characters dropped. Empty when nothing visible is left.
+# $1 made safe to print, with jq's printable above
 printable() {
-  printf '%s' "$1" |
-    jq -Rrs 'gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | select(test("\\S"))' 2>/dev/null
+  printf '%s' "$1" | jq -Rrs "$jq_printable printable" 2>/dev/null
 }
 
 # PRETTY_HOSTNAME from a shell-style KEY=value file on stdin, as the binary
-# reads it: the last assignment wins (indented or not), single quotes are literal, and elsewhere
-# a backslash keeps the next character
+# reads it: the last assignment wins (indented or not), single quotes are
+# literal, and elsewhere a backslash keeps the next character
 pretty_hostname() {
-  _value=$(sed -n 's/^[[:space:]]*PRETTY_HOSTNAME=//p' | tail -n 1)
+  _value=$(sed -n '/^[[:space:]]*PRETTY_HOSTNAME=/{s///;h;};${g;p;}')
   case $_value in
-    \'*\') _value=${_value#\'} && printf '%s' "${_value%\'}" ;;
-    \"*\") _value=${_value#\"} && printf '%s' "${_value%\"}" | LC_ALL=C sed 's/\\\(.\)/\1/g' ;;
-    \'* | \"*) ;;
-    *) printf '%s' "$_value" | LC_ALL=C sed 's/\\\(.\)/\1/g' ;;
+    \'*\') _value=${_value#\'}; printf '%s' "${_value%\'}"; return ;;
+    \"*\") _value=${_value#\"}; _value=${_value%\"} ;;
+    \'* | \"*) return ;;
   esac
+  printf '%s' "$_value" | LC_ALL=C sed 's/\\\(.\)/\1/g'
 }
 
 # Temp file cleanup (set once, covers all temp files created below)
@@ -438,7 +477,7 @@ worktree_root=""          # in a worktree, its root
 worktree_display=""       # worktree name as rendered beside the branch (may be truncated)
 branch_display=""         # branch as rendered beside the worktree name (may be truncated)
 ahead_behind=""           # commits not pushed (↑N) and not pulled (↓N)
-branch_glyph="⌥"          # main checkout
+branch_glyph=$main_glyph  # main checkout
 branch_color=$cyan # cyan
 if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
   branch=$(git --no-optional-locks -C "$cwd" rev-parse --abbrev-ref HEAD 2>/dev/null)
@@ -462,11 +501,7 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
       # Git before 2.31 doesn't know --path-format and echoes it back
       case "$gd" in --*) gd="" ;; esac
       if [ -n "$gd" ] && [ "$gd" != "$gcd" ]; then
-        branch_glyph="⧉"                # worktree = a parallel copy of the repo
-        # Temporary: Rex draws ⧉ (missing from Menlo and SF Mono) from a
-        # fallback font, wider than its cell, over the space that follows.
-        # Remove (here and in src/render.rs) once Rex fits it to the cell.
-        [ "${TERM_PROGRAM:-}" = rex ] && branch_glyph="⧉ "
+        branch_glyph=$worktree_glyph    # worktree = a parallel copy of the repo
         branch_color=$mauve # light mauve, distinct from the cyan main checkout
         # Worktree name = folder name of the worktree root (third rev-parse
         # output, --show-toplevel). Not the git-dir basename: that goes stale
@@ -674,9 +709,11 @@ fi
 # dot. The binary reads the same names without running a program.
 host_name=""
 if shown host && ! hidden host; then
-  host_name=$(printable "${CLAUDE_STATUSLINE_HOST:-}")
+  host_os=""
+  command -v scutil >/dev/null 2>&1 && host_os=Darwin
+  [ -n "${CLAUDE_STATUSLINE_HOST:-}" ] && host_name=$(printable "$CLAUDE_STATUSLINE_HOST")
   if [ -z "$host_name" ]; then
-    if command -v scutil >/dev/null 2>&1; then
+    if [ "$host_os" = Darwin ]; then
       host_name=$(printable "$(scutil --get ComputerName 2>/dev/null </dev/null)")
     elif [ -r /etc/machine-info ]; then
       host_name=$(printable "$(pretty_hostname </etc/machine-info)")
@@ -687,6 +724,16 @@ if shown host && ! hidden host; then
     host_name=$(printable "${host_name%%.*}")
   fi
   host_name=$(middle_truncate "$host_name")
+  # The OS's logo, as the binary picks it when it's built
+  if [ -n "$nerd" ]; then
+    [ -n "$host_os" ] || host_os=$(uname -s 2>/dev/null)
+    case $host_os in
+      Darwin) host_glyph='\363\260\200\265' ;;                   # md-apple
+      Linux) host_glyph='\363\260\214\275' ;;                    # md-linux
+      MINGW* | MSYS* | CYGWIN*) host_glyph='\363\260\226\263' ;; # md-microsoft_windows
+      *) host_glyph='\363\260\215\271' ;;                        # md-monitor
+    esac
+  fi
 fi
 
 # Session name, e.g. "extension-69". Claude Code's statusline JSON only carries
@@ -697,14 +744,11 @@ fi
 # record is skipped rather than hiding the name. A crashed pid's leftover
 # record can share the id with a resumed one, so the newest numeric updatedAt
 # wins, and on a tie the last file in byte order (as the binary does).
-# Control, zero-width, and bidi characters are dropped so a name can't move
-# the cursor, recolor the line, or reverse what follows; the zero-width joiner
-# stays, since emoji sequences need it.
 session_name=""
 if shown session && ! hidden session && [ -n "$session_id" ] && [ -n "${CLAUDE_CONFIG_DIR:-$HOME}" ]; then
   session_name=$(grep -l -F -- "$session_id" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/sessions/*.json 2>/dev/null |
     LC_ALL=C sort | while IFS= read -r f; do { tr -d '\n' < "$f"; } 2>/dev/null; echo; done |
-    jq -Rrn --arg id "$session_id" '[inputs | fromjson? | objects | select(.sessionId == $id)] | max_by(.updatedAt | numbers // null) | .name | strings | gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | select(test("\\S"))' 2>/dev/null)
+    jq -Rrn --arg id "$session_id" "$jq_printable"'[inputs | fromjson? | objects | select(.sessionId == $id)] | max_by(.updatedAt | numbers // null) | .name | strings | printable' 2>/dev/null)
   session_name=$(middle_truncate "$session_name")
 fi
 
@@ -719,10 +763,10 @@ if shown dir && ! hidden dir; then
     case "$start_phys" in
       "$worktree_root" | "$worktree_root"/*)
         home_phys=$(CDPATH= cd -- "${HOME:-/nonexistent}" 2>/dev/null && pwd -P) || home_phys=""
-        dir_name=$(jq -nr --arg p "$worktree_project" --arg home "$home_phys" '
+        dir_name=$(jq -nr --arg p "$worktree_project" --arg home "$home_phys" "$jq_printable"'
           ($home | sub("/+$"; "")) as $home | $p
           | if $home != "" and sub("/+$"; "") == $home then "~" else split("/") | map(select(. != "")) | last // "" end
-          | gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | select(test("\\S"))' 2>/dev/null)
+          | printable' 2>/dev/null)
         ;;
     esac
   fi
@@ -746,10 +790,10 @@ if [ -n "$session_name" ]; then
   emit "${dim}@%s${reset}" "$session_name"
 fi
 if [ -n "$host_name" ]; then
-  emit "${dim}⌂ %s${reset}" "$host_name"
+  emit "${dim}${host_glyph} %s${reset}" "$host_name"
 fi
 if [ -n "$dir_name" ]; then
-  emit "${dim}%s/${reset}" "$dir_name"
+  emit "${dim}${folder_glyph}%s${folder_mark}${reset}" "$dir_name"
 fi
 if ! hidden branch && [ -n "$branch" ]; then
   if [ -n "$worktree_name" ]; then
@@ -766,7 +810,7 @@ if [ -n "$diff_stat" ]; then
   emit '%b' "$diff_stat"
 fi
 if ! hidden model; then
-  emit "${light}✦ %s${reset}" "$model"
+  emit "${light}${model_glyph} %s${reset}" "$model"
   if [ "$ctx_size" -ge 1000000 ] 2>/dev/null; then
     printf " ${light}1M${reset}"
   fi
@@ -787,19 +831,20 @@ if [ "$tpm" -gt 0 ]; then
     tpm_display="$tpm"
   fi
   if [ "$tpm" -ge 1000000 ]; then
-    bolt="${pink}ϟ${dim}"  # hot pink — ludicrous tier, likely a measurement glitch
+    bolt_color=$pink    # hot pink: ludicrous, likely a measurement glitch
   elif [ "$tpm" -ge 20000 ]; then
-    bolt="${violet}ϟ${dim}"   # deep violet
+    bolt_color=$violet  # deep violet
   elif [ "$tpm" -ge 10000 ]; then
-    bolt="${red}ϟ${dim}"  # red
+    bolt_color=$red
   elif [ "$tpm" -ge 5000 ]; then
-    bolt="${orange}ϟ${dim}"  # orange
+    bolt_color=$orange
   elif [ "$tpm" -ge 1000 ]; then
-    bolt="${yellow}ϟ${dim}"  # yellow
+    bolt_color=$yellow
   else
-    bolt="ϟ"
+    bolt_color=""
   fi
-  emit "${dim}${bolt} %s tpm${reset}" "$tpm_display"
+  # Back to dim after a colored bolt
+  emit "${dim}${bolt_color}${tpm_glyph}${bolt_color:+$dim} %s tpm${reset}" "$tpm_display"
 fi
 # Session cost: dollars and cents under $1000, then rounded to the nearest dollar
 if shown cost && ! hidden cost && [ "$cost_cents" -gt 0 ]; then
