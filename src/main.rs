@@ -1,13 +1,14 @@
 //! A fast, clean and customizable Claude Code statusline.
 //!
 //! Reads Claude Code's statusline payload on stdin and prints up to two lines:
-//!   ⌂ name  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
+//!   @name  ⌂ host  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
 //!   #N reason  5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 //! Rate limits show on first use, when on pace, or at 75%+; the cache
 //! countdown in its last 15 minutes and once cold; the binary's version for 15
 //! minutes after it's installed or updates itself. Indicators without data are hidden.
 
 mod git;
+mod host;
 mod input;
 mod limits;
 mod pr;
@@ -93,7 +94,7 @@ fn main() -> ExitCode {
 
 /// Indicator names from an environment variable: CLAUDE_STATUSLINE_HIDE
 /// (branch, diff, model, context, tpm, pr, limits, cache) or the opt-in
-/// CLAUDE_STATUSLINE_SHOW (session, dir, cost). A comma-separated list; spaces are
+/// CLAUDE_STATUSLINE_SHOW (session, host, dir, cost). A comma-separated list; spaces are
 /// tolerated and unknown names ignored. A hidden indicator also skips the work
 /// behind it.
 struct Names(String);
@@ -174,13 +175,19 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
     // the clamp keeps a malformed payload from widening line 1
     let used = p.used.clamp(0, 100);
 
-    // ─── Line 1: name, dir, branch, diff, model, context, tpm, cost ───
+    // ─── Line 1: name, host, dir, branch, diff, model, context, tpm, cost ───
     let mut line1 = Vec::new();
     if show.has("session")
         && !hide.has("session")
         && let Some(name) = session::name(&p.session_id)
     {
         line1.push(render::session_name(&name));
+    }
+    if show.has("host")
+        && !hide.has("host")
+        && let Some(name) = host::name()
+    {
+        line1.push(render::host(&name));
     }
     // The project's folder: where Claude Code started, or when it started in
     // a linked worktree the main checkout, since the branch names the worktree

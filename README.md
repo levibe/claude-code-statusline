@@ -6,7 +6,7 @@
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
 ![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)
 
-A fast, clean and customizable Claude Code statusline, written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, project folder, and cost.
+A fast, clean and customizable Claude Code statusline, written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, machine name, project folder, and cost.
 
 <img width="685" alt="A calm session: branch, diff, model, context, throughput" src="screenshots/default.png" />
 
@@ -44,7 +44,8 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 | Indicator | Description |
 |---|---|
 | **Session name** | Claude Code session name, first on line 1 |
-| **Project** | Project folder name, after the session name |
+| **Host** | This machine's name, after the session name |
+| **Project** | Project folder name, after the host |
 | **Cost** | Session cost in US dollars, last on line 1 |
 
 
@@ -140,7 +141,8 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 | Name | Shows |
 |---|---|
 | `session` | Session name, first on line 1. Read from Claude Code's undocumented session files |
-| `dir` | Folder Claude Code started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the session name |
+| `host` | This machine's name, after the session name: its computer name on macOS, its pretty hostname on Linux if set, else its hostname. Set `CLAUDE_STATUSLINE_HOST` to show a name of your own, such as `studio` |
+| `dir` | Folder Claude Code started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the host |
 | `cost` | Session cost, last on line 1. Claude Code's estimate at API prices, not what a subscription bills |
 
 

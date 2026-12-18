@@ -11,6 +11,7 @@ repository = "https://github.com/levibe/claude-code-statusline"
 
 [dependencies]
 humantime = "2.4.0"
+libc = "0.2.191"
 memchr = "2.8.3"
 # float_roundtrip parses decimals exactly, as jq does, so a half-cent cost
 # rounds the same way in both builds

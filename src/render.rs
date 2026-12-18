@@ -1,6 +1,6 @@
 //! Segment formatting and colors.
 //!
-//! Line 1: ⌂ name  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
+//! Line 1: @name  ⌂ host  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
 //! Line 2: 5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 
 use std::cell::Cell;
@@ -127,8 +127,14 @@ pub fn middle_truncate(s: &str) -> String {
 }
 
 /// The session's name, dim, so it labels the terminal without competing with
-/// the branch.
+/// the branch. Marked with @, as Claude Code marks sessions.
 pub fn session_name(name: &str) -> String {
+    format!("{DIM}@{}{RESET}", middle_truncate(name))
+}
+
+/// The machine's name, dim like the session name: the house the session
+/// lives in.
+pub fn host(name: &str) -> String {
     format!("{DIM}⌂ {}{RESET}", middle_truncate(name))
 }
 

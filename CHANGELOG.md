@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Show this machine's name (`⌂ studio`) after the session name, opt-in with `CLAUDE_STATUSLINE_SHOW=host`; `CLAUDE_STATUSLINE_HOST` sets a name of your own
+
+### Changed
+
+- Mark the session name with `@`, as Claude Code does
+
 ## 1.14.3
 
 ### Fixed
