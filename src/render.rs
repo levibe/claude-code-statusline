@@ -1,6 +1,6 @@
 //! Segment formatting and colors.
 //!
-//! Line 1: ⌂ name  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
+//! Line 1: @name  ⌂ host  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
 //! Line 2: 5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 
 use unicode_segmentation::UnicodeSegmentation;
@@ -18,6 +18,73 @@ const GREEN: Fg = Fg::new(114);
 const WHITE: Fg = Fg::new(255);
 const LIGHT: Fg = Fg::new(252);
 const COUNTDOWN: Fg = Fg::faint(249);
+
+/// Line 1's glyphs. `folder` leads the folder's name and `folder_mark`
+/// follows it.
+#[derive(Clone, Copy)]
+pub struct Glyphs {
+    host: &'static str,
+    folder: &'static str,
+    folder_mark: &'static str,
+    main: &'static str,
+    worktree: &'static str,
+    model: &'static str,
+    tpm: &'static str,
+}
+
+impl Glyphs {
+    /// Nerd Font icons, or plain text symbols fitted to Rex.
+    pub fn pick(nerd: bool, rex: bool) -> Self {
+        match (nerd, rex) {
+            (true, _) => NERD,
+            (false, true) => PLAIN_REX,
+            (false, false) => PLAIN,
+        }
+    }
+}
+
+impl Default for Glyphs {
+    fn default() -> Self {
+        PLAIN
+    }
+}
+
+const PLAIN: Glyphs = Glyphs {
+    host: "⌂",
+    folder: "",
+    folder_mark: "/", // as ls -F marks folders
+    main: "⌥",
+    worktree: "⧉",
+    model: "✦",
+    tpm: "ϟ",
+};
+
+/// Temporary: Rex draws ⧉ (missing from Menlo and SF Mono) from a fallback
+/// font, wider than its cell, over the space that follows. Remove (here and in
+/// statusline.sh) once Rex fits it to the cell.
+const PLAIN_REX: Glyphs = Glyphs {
+    worktree: "⧉ ",
+    ..PLAIN
+};
+
+/// Material Design icons, which need Nerd Fonts 3.0 or later.
+const NERD: Glyphs = Glyphs {
+    host: if cfg!(target_os = "macos") {
+        "\u{F0035}" // md-apple
+    } else if cfg!(target_os = "linux") {
+        "\u{F033D}" // md-linux
+    } else if cfg!(windows) {
+        "\u{F05B3}" // md-microsoft_windows
+    } else {
+        "\u{F0379}" // md-monitor
+    },
+    folder: "\u{F0256} ", // md-folder_outline
+    folder_mark: "",
+    main: "\u{F062C}",     // md-source_branch
+    worktree: "\u{F0CCF}", // md-source_repository
+    model: "\u{F0AE2}",    // md-star_four_points
+    tpm: "\u{F140B}",      // md-lightning_bolt
+};
 
 pub type Rows = [Vec<Field>; 2];
 
@@ -148,18 +215,31 @@ pub fn fields(status: &StatusSnapshot, settings: &Settings) -> Rows {
     let mut first = Vec::new();
     let mut second = Vec::new();
 
+    let g = &settings.glyphs;
+    // Marked with @, as Claude Code marks sessions
     if let Some(name) = &status.name {
-        first.push(Field::colored(DIM, format!("⌂ {}", middle_truncate(name))));
+        first.push(Field::colored(DIM, format!("@{}", middle_truncate(name))));
     }
+    // The house the session lives in, or with Nerd Font icons its OS's logo
+    if let Some(host) = &status.host {
+        first.push(Field::colored(
+            DIM,
+            format!("{} {}", g.host, middle_truncate(host)),
+        ));
+    }
+    // Truncated first, so the folder mark always shows
     if let Some(dir) = &status.dir {
-        first.push(Field::colored(DIM, format!("{}/", middle_truncate(dir))));
+        first.push(Field::colored(
+            DIM,
+            format!("{}{}{}", g.folder, middle_truncate(dir), g.folder_mark),
+        ));
     }
     if let Some(label) = &status.branch {
-        first.push(branch(label, settings.pad_worktree));
+        first.push(branch(label, g));
     }
     first.extend(status.diff.as_ref().and_then(diff));
     if !settings.hide.has("model") {
-        first.push(model(&status.model, status.ctx_size));
+        first.push(model(g, &status.model, status.ctx_size));
     }
     if let Some(speed) = status.speed {
         first.push(Field::plain(speed));
@@ -172,7 +252,7 @@ pub fn fields(status: &StatusSnapshot, settings: &Settings) -> Rows {
     if let Some(percent) = status.cache_hit {
         first.push(Field::plain(format!("{percent}% cached")));
     }
-    first.extend(tpm(status.tpm));
+    first.extend(tpm(g, status.tpm));
     if settings.opted_in("cost") {
         first.extend(cost(status.cost_cents));
     }
@@ -223,11 +303,11 @@ fn pr(s: &crate::pr::Status) -> Field {
     Field::colored(color, format!("#{} {reason}", s.number)).linked(&s.link)
 }
 
-fn branch(b: &BranchLabel, pad_worktree: bool) -> Field {
+fn branch(b: &BranchLabel, g: &Glyphs) -> Field {
     let (glyph, color) = if b.worktree {
-        (if pad_worktree { "⧉ " } else { "⧉" }, Fg::new(182))
+        (g.worktree, Fg::new(182)) // a parallel copy of the repo, light mauve
     } else {
-        ("⌥", Fg::new(116))
+        (g.main, Fg::new(116)) // main checkout, cyan
     };
     let mut field = if let Some(folder) = &b.folder {
         let mut pair = Field::colored(color, format!("{glyph} {}", middle_truncate(folder)));
@@ -262,8 +342,8 @@ fn diff(d: &Diff) -> Option<Field> {
     (!field.spans.is_empty()).then_some(field)
 }
 
-fn model(name: &str, ctx_size: i64) -> Field {
-    let mut field = Field::colored(LIGHT, format!("✦ {name}"));
+fn model(g: &Glyphs, name: &str, ctx_size: i64) -> Field {
+    let mut field = Field::colored(LIGHT, format!("{} {name}", g.model));
     if ctx_size >= 1_000_000 {
         field.append(LIGHT, "1M");
     }
@@ -290,7 +370,7 @@ fn context(used: i64) -> Field {
     Field::colored(color, format!("{bar} {used}%"))
 }
 
-fn tpm(tpm: i64) -> Option<Field> {
+fn tpm(g: &Glyphs, tpm: i64) -> Option<Field> {
     if tpm <= 0 {
         return None;
     }
@@ -313,11 +393,11 @@ fn tpm(tpm: i64) -> Option<Field> {
         Some(color) => {
             // Match the shell's initial dim style even when the bolt overrides it.
             let mut field = Field::colored(DIM, "");
-            field.push(Some(color), "ϟ");
+            field.push(Some(color), g.tpm);
             field.push(Some(DIM), format!(" {display} tpm"));
             field
         }
-        None => Field::colored(DIM, format!("ϟ {display} tpm")),
+        None => Field::colored(DIM, format!("{} {display} tpm", g.tpm)),
     })
 }
 
@@ -511,8 +591,8 @@ mod tests {
 
     #[test]
     fn tpm_display() {
-        let plain = |n| tpm(n).map(text);
-        assert_eq!(tpm(0), None);
+        let plain = |n| tpm(&PLAIN, n).map(text);
+        assert_eq!(tpm(&PLAIN, 0), None);
         assert!(plain(999).unwrap().ends_with("999 tpm"));
         assert!(plain(12_345).unwrap().ends_with("12.3k tpm"));
         assert!(plain(123_456).unwrap().ends_with("123k tpm"));

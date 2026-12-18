@@ -51,7 +51,7 @@ run_dir() {
   make_registry "$TEST_SID" extension-69
   make_git_repo
   CLAUDE_STATUSLINE_SHOW=session,dir run run_dir "$TEST_GIT_REPO"
-  [ "$(plain)" = "⌂ extension-69  $(basename "$TEST_GIT_REPO")/  ⌥ main  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@extension-69  $(basename "$TEST_GIT_REPO")/  ⌥ main  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "dir: in a worktree, the main checkout's folder, as the branch names the worktree" {

@@ -11,7 +11,7 @@ load 'helpers'
 @test "name: SHOW tolerates spaces and ignores unknown names" {
   make_registry "$TEST_SID" extension-69
   CLAUDE_STATUSLINE_SHOW="nope, session" run run_sl
-  [ "$(plain)" = "⌂ extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
   CLAUDE_STATUSLINE_SHOW=sessionx run run_sl
   [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%" ]
 }
@@ -20,16 +20,16 @@ load 'helpers'
   make_registry "other-session" decoy 0 200
   make_registry "$TEST_SID" extension-69 1 100
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "name: reads the registry fresh on every run" {
   make_registry "$TEST_SID" extension-69
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
   make_registry "$TEST_SID" renamed
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ renamed  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@renamed  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "name: no matching registry file shows nothing" {
@@ -49,10 +49,10 @@ load 'helpers'
   make_registry "$TEST_SID" stale 1 100
   make_registry "$TEST_SID" resumed 2 200
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ resumed  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@resumed  ✦ Opus 4.6  █░░░░ 25%" ]
   make_registry "$TEST_SID" stale 1 300
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ stale  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@stale  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "name: no match never reads files from the working directory" {
@@ -69,13 +69,13 @@ load 'helpers'
   make_registry "$TEST_SID" extension-69 1 100
   make_registry "$TEST_SID" spaced 2 200
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ spaced  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@spaced  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "name: a long name is middle-truncated" {
   make_registry "$TEST_SID" abcdefghijklmnopqrstuvwxyz
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ abcdefghi…rstuvwxyz  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@abcdefghi…rstuvwxyz  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "name: a record with spaces around its colons still matches" {
@@ -83,14 +83,14 @@ load 'helpers'
   printf '{"sessionId" : "%s", "name" : "spaced-out", "updatedAt" : 1}' "$TEST_SID" \
     > "$CLAUDE_CONFIG_DIR/sessions/1.json"
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ spaced-out  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@spaced-out  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "name: a malformed record from another session doesn't hide the name" {
   make_registry "$TEST_SID" extension-69 1 100
   printf '{"sessionId":"other","name":' > "$CLAUDE_CONFIG_DIR/sessions/2.json"
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "name: control characters are dropped" {
@@ -99,7 +99,7 @@ load 'helpers'
     > "$CLAUDE_CONFIG_DIR/sessions/1.json"
   CLAUDE_STATUSLINE_SHOW=session run run_sl
   # An escape that survived would stay in plain(), which strips only colors
-  [ "$(plain)" = "⌂ a[2Jbcd  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@a[2Jbcd  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "name: a name that isn't a string shows nothing" {
@@ -113,7 +113,7 @@ load 'helpers'
   make_registry "$TEST_SID" extension-69 1 100
   printf '{"sessionId":"%s","name":' "$TEST_SID" > "$CLAUDE_CONFIG_DIR/sessions/2.json"
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "name: a pretty-printed record still resolves" {
@@ -121,21 +121,21 @@ load 'helpers'
   printf '{\n  "sessionId": "%s",\n  "name": "pretty",\n  "updatedAt": 1\n}\n' "$TEST_SID" \
     > "$CLAUDE_CONFIG_DIR/sessions/1.json"
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ pretty  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@pretty  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "name: on an updatedAt tie the last file by name wins" {
   make_registry "$TEST_SID" stale 1 100
   make_registry "$TEST_SID" resumed 2 100
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ resumed  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@resumed  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "name: an updatedAt that isn't a number ranks lowest" {
   make_registry "$TEST_SID" numeric 1 5
   printf '{"sessionId":"%s","name":"text","updatedAt":"6"}' "$TEST_SID" > "$CLAUDE_CONFIG_DIR/sessions/2.json"
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ numeric  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@numeric  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "name: zero-width and bidi characters are dropped" {
@@ -143,7 +143,7 @@ load 'helpers'
   printf '{"sessionId":"%s","name":"a\\u202eb\\u200bc\\u2066d\\u061ce\\u2060f\\ufeffg\\u2028h\\u00adi","updatedAt":1}' "$TEST_SID" \
     > "$CLAUDE_CONFIG_DIR/sessions/1.json"
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ abcdefghi  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@abcdefghi  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "name: a name that's only whitespace shows nothing" {
@@ -161,22 +161,22 @@ load 'helpers'
 @test "name: the zero-width joiner in an emoji sequence is kept" {
   make_registry "$TEST_SID" "$(printf 'dev-\342\200\215x')"
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "$(printf '⌂ dev-\342\200\215x  ✦ Opus 4.6  █░░░░ 25%%')" ]
+  [ "$(plain)" = "$(printf '@dev-\342\200\215x  ✦ Opus 4.6  █░░░░ 25%%')" ]
 }
 
 @test "name: a hidden .json file is ignored, as the script's glob skips it" {
   make_registry "$TEST_SID" extension-69 1 100
   printf '{"sessionId":"%s","name":"hidden","updatedAt":200}' "$TEST_SID" > "$CLAUDE_CONFIG_DIR/sessions/.2.json"
   CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "⌂ extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "name: a wide name is cut by columns in the binary, characters in the script" {
   make_registry "$TEST_SID" 日本語のブランチ名です
   CLAUDE_STATUSLINE_SHOW=session run run_sl
   if [ -n "${STATUSLINE_BIN:-}" ]; then
-    [ "$(plain)" = "⌂ 日本語の…チ名です  ✦ Opus 4.6  █░░░░ 25%" ]
+    [ "$(plain)" = "@日本語の…チ名です  ✦ Opus 4.6  █░░░░ 25%" ]
   else
-    [ "$(plain)" = "⌂ 日本語のブランチ名です  ✦ Opus 4.6  █░░░░ 25%" ]
+    [ "$(plain)" = "@日本語のブランチ名です  ✦ Opus 4.6  █░░░░ 25%" ]
   fi
 }

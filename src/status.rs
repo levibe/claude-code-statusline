@@ -11,6 +11,7 @@ use crate::{Names, Settings, git, input, limits, pr, session};
 #[derive(Default)]
 pub struct StatusSnapshot {
     pub name: Option<String>,
+    pub host: Option<String>,
     pub dir: Option<String>,
     pub branch: Option<BranchLabel>,
     pub diff: Option<git::Diff>,

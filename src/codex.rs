@@ -36,6 +36,8 @@ pub(crate) const GIT_TIMEOUT: std::time::Duration = std::time::Duration::from_se
 #[derive(Default)]
 struct Server {
     settings: Settings,
+    /// Read once: the machine's name doesn't change within a session
+    host: Option<String>,
     notice_until: Option<SystemTime>,
     meters: Meters,
     repos: repos::Repos,
@@ -44,8 +46,10 @@ struct Server {
 pub fn serve(auto_update: bool) -> ExitCode {
     // A refresh that never finishes would freeze that folder's Git details
     crate::git::set_timeout(GIT_TIMEOUT);
+    let settings = Settings::from_env();
     let mut server = Server {
-        settings: Settings::from_env(),
+        host: settings.opted_in("host").then(crate::host::name).flatten(),
+        settings,
         // An update on disk belongs to the next process. Don't announce the
         // old version again when the binary is replaced during this session.
         notice_until: update::notice_until(),
@@ -158,6 +162,7 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
     let mut status = StatusSnapshot {
         context: used.map(|u| u.floor() as i64),
         ctx_size: context("context_window_size").map_or(0, |s| s.floor() as i64),
+        host: server.host.clone(),
         cost_cents: cost_cents(number(&["thread", "usage", "cost", "total_cost_usd"])),
         update: update::recent_update(server.notice_until, now),
         ..StatusSnapshot::default()

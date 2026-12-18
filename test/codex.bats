@@ -117,7 +117,25 @@ JSON
 @test "codex: strip controls from thread names and skip oversized names before truncation" {
   export CLAUDE_STATUSLINE_SHOW=session
   run read_footer < <(jq -cn '("my\u001b[0m\u202ethread", ("x" * 16385)) | {thread:{name:.,model:{display_name:"gpt-test"}}}')
-  [ "$output" = $'1 ⌂ my[0mthread  ✦ gpt-test\n2 ✦ gpt-test' ]
+  [ "$output" = $'1 @my[0mthread  ✦ gpt-test\n2 ✦ gpt-test' ]
+}
+
+@test "codex: show the host after the thread name" {
+  export CLAUDE_STATUSLINE_SHOW=session,host CLAUDE_STATUSLINE_HOST=studio
+  run read_footer <<<'{"thread":{"name":"fix","model":{"display_name":"gpt-test"}}}'
+  [ "$output" = '1 @fix  ⌂ studio  ✦ gpt-test' ]
+}
+
+@test "codex: draw Nerd Font icons when asked" {
+  export CLAUDE_STATUSLINE_ICONS=nerd CLAUDE_STATUSLINE_SHOW=host CLAUDE_STATUSLINE_HOST=studio
+  run read_footer <<<'{"thread":{"model":{"display_name":"gpt-test"}}}'
+  local logo model
+  case $(uname -s) in
+    Darwin) logo=$(printf '\363\260\200\265') ;; # md-apple
+    *) logo=$(printf '\363\260\214\275') ;;      # md-linux
+  esac
+  model=$(printf '\363\260\253\242') # md-star_four_points
+  [ "$output" = "1 $logo studio  $model gpt-test" ]
 }
 
 @test "codex: skip oversized workspace paths before truncation" {

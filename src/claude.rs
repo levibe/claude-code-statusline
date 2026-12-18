@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::input::{cost_cents, is_digits, parse_digits};
 use crate::limits::RateWindow;
 use crate::status::{PromptCache, Repo, StatusSnapshot};
-use crate::{Settings, ansi, pr, render, session, tpm};
+use crate::{Settings, ansi, host, pr, render, session, tpm};
 
 pub const PR_REFRESH: &str = "--background-pr";
 
@@ -171,6 +171,7 @@ fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot 
             .opted_in("session")
             .then(|| session::name(&p.session_id))
             .flatten(),
+        host: settings.opted_in("host").then(host::name).flatten(),
         model,
         ctx_size,
         context: Some(p.used),

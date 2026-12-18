@@ -1,7 +1,7 @@
 //! A fast, clean and customizable Claude Code statusline.
 //!
 //! Reads Claude Code's statusline payload on stdin and prints up to two lines:
-//!   ⌂ name  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
+//!   @name  ⌂ host  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
 //!   #N reason  5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 //! Rate limits show on first use, when on pace, or at 75%+; the cache
 //! countdown in its last 15 minutes and once cold; the binary's version for 15
@@ -13,6 +13,7 @@ mod ansi;
 mod claude;
 mod codex;
 mod git;
+mod host;
 mod input;
 mod limits;
 mod pr;
@@ -113,7 +114,7 @@ fn main() -> ExitCode {
 
 /// Indicator names from an environment variable: CLAUDE_STATUSLINE_HIDE
 /// (branch, diff, model, context, tpm, pr, limits, cache) or the opt-in
-/// CLAUDE_STATUSLINE_SHOW (session, dir, cost). A comma-separated list; spaces are
+/// CLAUDE_STATUSLINE_SHOW (session, host, dir, cost). A comma-separated list; spaces are
 /// tolerated and unknown names ignored. A hidden indicator also skips the work
 /// behind it.
 #[derive(Clone, Default)]
@@ -142,16 +143,25 @@ impl Names {
 struct Settings {
     hide: Names,
     show: Names,
-    pad_worktree: bool,
+    glyphs: render::Glyphs,
 }
 
 impl Settings {
     fn from_env() -> Self {
+        // Codex passes MCP servers a short list of variables without
+        // TERM_PROGRAM, so there Rex's default needs CLAUDE_STATUSLINE_ICONS.
+        let rex = env::var("TERM_PROGRAM").as_deref() == Ok("rex");
+        // Nerd Font icons when asked for, and by default in Rex, which ships
+        // the font
+        let nerd = match env::var("CLAUDE_STATUSLINE_ICONS").as_deref() {
+            Ok("nerd") => true,
+            Ok("plain") => false,
+            _ => rex,
+        };
         Self {
             hide: Names::from_env("CLAUDE_STATUSLINE_HIDE"),
             show: Names::from_env("CLAUDE_STATUSLINE_SHOW"),
-            // Rex draws the worktree glyph wider than its cell.
-            pad_worktree: env::var("TERM_PROGRAM").as_deref() == Ok("rex"),
+            glyphs: render::Glyphs::pick(nerd, rex),
         }
     }
 
