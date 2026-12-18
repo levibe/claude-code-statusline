@@ -33,6 +33,7 @@ set -eu
 [ "$1" = mcp ] && [ "$3" = claude-code-statusline ] || exit 1
 case "$2" in
   get)
+    if [ -f "$CODEX_HOME/warning" ]; then echo 'warning: a deprecated setting' >&2; fi
     if [ -f "$CODEX_HOME/lookup-error" ]; then
       echo 'failed to load configuration' >&2
       exit 1
@@ -209,4 +210,14 @@ SH
   [ "$status" -ne 0 ]
   [ "$(cat "$shared")" = original ]
   [ ! -e "$CODEX_HOME/calls" ]
+}
+
+@test "install: Codex warnings on stderr don't block registration or reinstall" {
+  touch "$CODEX_HOME/warning"
+  run sh "$installer" --codex
+  [ "$status" -eq 0 ]
+  grep -Fx "  command: $shared" "$CODEX_HOME/registered"
+  run sh "$installer" --codex
+  [ "$status" -eq 0 ]
+  [ "$(grep -c add "$CODEX_HOME/calls")" -eq 1 ]
 }

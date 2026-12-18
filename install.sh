@@ -46,8 +46,13 @@ installed=$dest
 server=claude-code-statusline
 check_registration() {
   register=no
+  # Codex can warn on stderr, so read its answer and its errors apart.
+  errors=$(mktemp) || fail "Couldn't create a temporary file."
+  if current=$(codex mcp get "$server" 2>"$errors"); then found=yes; else found=no; fi
+  error=$(cat "$errors")
+  rm -f "$errors"
   # Re-adding a server drops its configured environment and other settings.
-  if current=$(codex mcp get "$server" 2>&1); then
+  if [ "$found" = yes ]; then
     conflict="Codex already has a different $server entry. Keep it or run 'codex mcp remove $server' before reinstalling."
     if [ "$current" = "$server (disabled)" ]; then
       # Only the JSON output includes the command for a disabled entry.
@@ -65,10 +70,12 @@ check_registration() {
     fi
   else
     # Missing entries and configuration errors both exit with status 1.
-    if [ "$current" != "Error: No MCP server named '$server' found." ]; then
-      printf '%s\n' "$current" >&2
-      fail "Couldn't check the Codex registration. Fix the Codex error and retry."
-    fi
+    case "$error" in
+      *"No MCP server named '$server'"*) ;;
+      *)
+        printf '%s\n' "$error" >&2
+        fail "Couldn't check the Codex registration. Fix the Codex error and retry." ;;
+    esac
     register=yes
     if [ -z "${CLAUDE_STATUSLINE_INSTALL:-}" ] && { [ -e "$dest" ] || [ -L "$dest" ]; }; then
       fail "$dest already exists. Set CLAUDE_STATUSLINE_INSTALL to choose the file to install or replace."
