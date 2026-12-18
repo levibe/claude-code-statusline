@@ -831,19 +831,20 @@ if [ "$tpm" -gt 0 ]; then
     tpm_display="$tpm"
   fi
   if [ "$tpm" -ge 1000000 ]; then
-    bolt="${pink}${tpm_glyph}${dim}"  # hot pink — ludicrous tier, likely a measurement glitch
+    bolt_color=$pink    # hot pink: ludicrous, likely a measurement glitch
   elif [ "$tpm" -ge 20000 ]; then
-    bolt="${violet}${tpm_glyph}${dim}"   # deep violet
+    bolt_color=$violet  # deep violet
   elif [ "$tpm" -ge 10000 ]; then
-    bolt="${red}${tpm_glyph}${dim}"  # red
+    bolt_color=$red
   elif [ "$tpm" -ge 5000 ]; then
-    bolt="${orange}${tpm_glyph}${dim}"  # orange
+    bolt_color=$orange
   elif [ "$tpm" -ge 1000 ]; then
-    bolt="${yellow}${tpm_glyph}${dim}"  # yellow
+    bolt_color=$yellow
   else
-    bolt=$tpm_glyph
+    bolt_color=""
   fi
-  emit "${dim}${bolt} %s tpm${reset}" "$tpm_display"
+  # Back to dim after a colored bolt
+  emit "${dim}${bolt_color}${tpm_glyph}${bolt_color:+$dim} %s tpm${reset}" "$tpm_display"
 fi
 # Session cost: dollars and cents under $1000, then rounded to the nearest dollar
 if shown cost && ! hidden cost && [ "$cost_cents" -gt 0 ]; then
