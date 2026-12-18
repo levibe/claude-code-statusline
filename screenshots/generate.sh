@@ -184,8 +184,9 @@ render() {
   .prompt { padding: 8px 0 8px 1px; line-height: 17px; color: #999; }
   /* A Nerd Font icon is wider than a cell; Ghostty-based terminals let it run
      into the space after it, so take that much back. (An inline-block cell
-     makes Chrome drop the Apple logo.) */
-  .nf { font-style: normal; font-size: 0.85em; letter-spacing: -0.3em; }
+     makes Chrome drop the Apple logo.) Terminals center it in the cell, where
+     the browser would sit it on the baseline. */
+  .nf { font-style: normal; font-size: 0.85em; letter-spacing: -0.3em; vertical-align: 0.15em; }
   .cursor { display: inline-block; width: 8px; height: 17px; vertical-align: -4px; background: #e4e4e4; }
   .status { margin: 0; padding: 6px 0 0 20px; white-space: pre; font: inherit; }
   /* Context bar cells, masked with the xterm.js shade patterns at device pixels (2x). */
