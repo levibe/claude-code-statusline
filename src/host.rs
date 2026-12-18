@@ -90,14 +90,14 @@ fn unescape_xml(s: &str) -> String {
 }
 
 /// PRETTY_HOSTNAME from /etc/machine-info, a shell-style KEY=value file: the
-/// last assignment wins, single quotes are literal, and elsewhere a backslash
+/// last assignment wins (indented or not), single quotes are literal, and elsewhere a backslash
 /// keeps the next character (a trailing one stays, as statusline.sh's sed
 /// leaves it).
 #[cfg(any(not(target_os = "macos"), test))]
 fn pretty_hostname(info: &str) -> Option<String> {
     let value = info
         .lines()
-        .filter_map(|line| line.strip_prefix("PRETTY_HOSTNAME="))
+        .filter_map(|line| line.trim_start().strip_prefix("PRETTY_HOSTNAME="))
         .next_back()?;
     if let Some(quoted) = value.strip_prefix('\'') {
         return printable(quoted.strip_suffix('\'')?);
@@ -178,7 +178,7 @@ mod tests {
             Some("build box")
         );
         assert_eq!(
-            pretty_hostname("PRETTY_HOSTNAME=old\nCHASSIS=laptop\nPRETTY_HOSTNAME=new\n")
+            pretty_hostname("PRETTY_HOSTNAME=old\nCHASSIS=laptop\n  PRETTY_HOSTNAME=new\n")
                 .as_deref(),
             Some("new")
         );

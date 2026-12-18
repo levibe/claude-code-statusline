@@ -240,10 +240,10 @@ printable() {
 }
 
 # PRETTY_HOSTNAME from a shell-style KEY=value file on stdin, as the binary
-# reads it: the last assignment wins, single quotes are literal, and elsewhere
+# reads it: the last assignment wins (indented or not), single quotes are literal, and elsewhere
 # a backslash keeps the next character
 pretty_hostname() {
-  _value=$(sed -n 's/^PRETTY_HOSTNAME=//p' | tail -n 1)
+  _value=$(sed -n 's/^[[:space:]]*PRETTY_HOSTNAME=//p' | tail -n 1)
   case $_value in
     \'*\') _value=${_value#\'} && printf '%s' "${_value%\'}" ;;
     \"*\") _value=${_value#\"} && printf '%s' "${_value%\"}" | LC_ALL=C sed 's/\\\(.\)/\1/g' ;;

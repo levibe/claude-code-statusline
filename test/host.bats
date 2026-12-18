@@ -7,20 +7,26 @@ setup() {
   unset CLAUDE_STATUSLINE_HOST
 }
 
-# The name the statusline should show for this machine, found without its
-# code: macOS's computer name, else the pretty hostname as a shell reads
-# /etc/machine-info, else the hostname up to its first dot
+# Sets $name to what the statusline should show for this machine, found without
+# its code: macOS's computer name, else the pretty hostname, else the hostname up
+# to its first dot. Skips the test for a name this can't predict: quoting,
+# invisible characters, or a width the binary would shorten.
 machine_name() {
   name=""
   [ -x /usr/sbin/scutil ] && name=$(/usr/sbin/scutil --get ComputerName 2>/dev/null)
   if [ -z "$name" ] && [ -r /etc/machine-info ]; then
-    name=$(. /etc/machine-info && printf '%s' "${PRETTY_HOSTNAME:-}")
+    name=$(sed -n 's/^[[:space:]]*PRETTY_HOSTNAME=//p' /etc/machine-info | tail -n 1)
+    name=${name#[\"\']}
+    name=${name%[\"\']}
   fi
   if [ -z "$name" ]; then
     name=$(uname -n)
     name=${name%%.*}
   fi
-  printf '%s' "$name"
+  case $name in
+    *[!A-Za-z0-9\ ._-]*) skip "this machine's name has characters the test can't predict: $name" ;;
+  esac
+  [ "${#name}" -le 19 ] || skip "this machine's name is long enough to be shortened"
 }
 
 # The statusline for a session in folder $1
@@ -42,8 +48,7 @@ fake() {
 }
 
 @test "host: shows this machine's name" {
-  name=$(machine_name)
-  [ "${#name}" -le 19 ] || skip "this machine's name is long enough to be shortened"
+  machine_name
   CLAUDE_STATUSLINE_SHOW=host run run_sl
   [ "$(plain)" = "⌂ $name  ✦ Opus 4.6  █░░░░ 25%" ]
 }
@@ -54,8 +59,7 @@ fake() {
 }
 
 @test "host: a blank CLAUDE_STATUSLINE_HOST falls back to the machine's name" {
-  name=$(machine_name)
-  [ "${#name}" -le 19 ] || skip "this machine's name is long enough to be shortened"
+  machine_name
   CLAUDE_STATUSLINE_HOST=" " CLAUDE_STATUSLINE_SHOW=host run run_sl
   [ "$(plain)" = "⌂ $name  ✦ Opus 4.6  █░░░░ 25%" ]
 }
