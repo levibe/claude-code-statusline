@@ -142,14 +142,14 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
         Ok("truecolor" | "24bit")
     ));
     let rex = env::var("TERM_PROGRAM").as_deref() == Ok("rex");
-    render::use_rex(rex);
     // Nerd Font icons when asked for, and by default in Rex, which ships the
     // font
-    render::use_nerd_icons(match env::var("CLAUDE_STATUSLINE_ICONS").as_deref() {
+    let nerd = match env::var("CLAUDE_STATUSLINE_ICONS").as_deref() {
         Ok("nerd") => true,
         Ok("plain") => false,
         _ => rex,
-    });
+    };
+    render::use_glyphs(nerd, rex);
     let hide = Names::from_env("CLAUDE_STATUSLINE_HIDE");
     let show = Names::from_env("CLAUDE_STATUSLINE_SHOW");
     let now_s = now

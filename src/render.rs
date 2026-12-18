@@ -26,8 +26,7 @@ pub const SEP: &str = "  ";
 // Rendering stays on the thread that calls `use_truecolor`.
 thread_local! {
     static TRUECOLOR: Cell<bool> = const { Cell::new(false) };
-    static REX: Cell<bool> = const { Cell::new(false) };
-    static NERD_ICONS: Cell<bool> = const { Cell::new(false) };
+    static GLYPHS: Cell<&'static Glyphs> = const { Cell::new(&PLAIN) };
 }
 
 /// Write colors as 24-bit RGB from here on. Terminal themes may restyle the
@@ -37,16 +36,14 @@ pub fn use_truecolor(on: bool) {
     TRUECOLOR.set(on);
 }
 
-/// Pad the worktree glyph for Rex. Temporary: Rex draws ⧉ (missing from Menlo
-/// and SF Mono) from a fallback font, wider than its cell, over the space that
-/// follows. Remove (here and in statusline.sh) once Rex fits it to the cell.
-pub fn use_rex(on: bool) {
-    REX.set(on);
-}
-
-/// Draw line 1's glyphs as Nerd Font icons from here on.
-pub fn use_nerd_icons(on: bool) {
-    NERD_ICONS.set(on);
+/// Draw line 1's glyphs as Nerd Font icons from here on, or as plain text
+/// symbols fitted to Rex.
+pub fn use_glyphs(nerd: bool, rex: bool) {
+    GLYPHS.set(match (nerd, rex) {
+        (true, _) => &NERD,
+        (false, true) => &PLAIN_REX,
+        (false, false) => &PLAIN,
+    });
 }
 
 /// Line 1's glyphs. `folder` leads the folder's name and `folder_mark`
@@ -71,6 +68,14 @@ const PLAIN: Glyphs = Glyphs {
     tpm: "ϟ",
 };
 
+/// Temporary: Rex draws ⧉ (missing from Menlo and SF Mono) from a fallback
+/// font, wider than its cell, over the space that follows. Remove (here and in
+/// statusline.sh) once Rex fits it to the cell.
+const PLAIN_REX: Glyphs = Glyphs {
+    worktree: "⧉ ",
+    ..PLAIN
+};
+
 /// Material Design icons, which need Nerd Fonts 3.0 or later.
 const NERD: Glyphs = Glyphs {
     host: if cfg!(target_os = "macos") {
@@ -91,7 +96,7 @@ const NERD: Glyphs = Glyphs {
 };
 
 fn glyphs() -> &'static Glyphs {
-    if NERD_ICONS.get() { &NERD } else { &PLAIN }
+    GLYPHS.get()
 }
 
 /// A foreground color from the xterm 256-color palette, written as that
@@ -236,9 +241,7 @@ pub fn pr(s: &crate::pr::Status) -> String {
 pub fn branch(b: &Branch) -> String {
     let g = glyphs();
     let (glyph, color) = if b.worktree {
-        // A parallel copy of the repo, in light mauve
-        let padded = REX.get() && !NERD_ICONS.get();
-        (if padded { "⧉ " } else { g.worktree }, Fg::new(182))
+        (g.worktree, Fg::new(182)) // a parallel copy of the repo, light mauve
     } else {
         (g.main, Fg::new(116)) // main checkout, cyan
     };

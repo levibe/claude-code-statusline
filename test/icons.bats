@@ -14,6 +14,7 @@ os_logo() {
   case $(uname -s) in
     Darwin) printf '\363\260\200\265' ;;  # md-apple
     Linux) printf '\363\260\214\275' ;;   # md-linux
+    MINGW* | MSYS* | CYGWIN*) printf '\363\260\226\263' ;; # md-microsoft_windows
     *) printf '\363\260\215\271' ;;       # md-monitor
   esac
 }
@@ -46,8 +47,7 @@ os_logo() {
 }
 
 @test "icons: the folder leads its name instead of a trailing slash" {
-  make_json "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 /work/my-project > "$BATS_TEST_TMPDIR/payload.json"
-  CLAUDE_STATUSLINE_ICONS=nerd CLAUDE_STATUSLINE_SHOW=dir run sh "$SCRIPT" < "$BATS_TEST_TMPDIR/payload.json"
+  CLAUDE_STATUSLINE_ICONS=nerd CLAUDE_STATUSLINE_SHOW=dir run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 /work/my-project
   [ "$(plain)" = "$FOLDER my-project  $MODEL Opus 4.6  █░░░░ 25%" ]
 }
 

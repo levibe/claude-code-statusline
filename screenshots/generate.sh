@@ -34,6 +34,11 @@ fi
 
 # ─── Fixtures ───
 
+# What the statusline reads from the environment, so the developer's shell (a
+# 24-bit-color terminal, Rex, their own settings) doesn't leak into the PNGs.
+# Each case sets its own below. Mirrors test/helpers.bash.
+unset CLAUDE_STATUSLINE_HIDE CLAUDE_STATUSLINE_ICONS COLORTERM TERM_PROGRAM
+
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/statusline-screenshots-XXXXXX")
 trap 'rm -rf "$tmp"; rm -f /tmp/claude-code-statusline-*-screenshot-*' EXIT
 
@@ -154,9 +159,9 @@ render() {
   fi
 
   # Run from $cwd like Claude Code does, so untracked paths resolve.
-  ansi=$(cd "$cwd" && printf '%s' "$json" | CLAUDE_STATUSLINE_SHOW="$SHOW" CLAUDE_STATUSLINE_HIDE= \
+  ansi=$(cd "$cwd" && printf '%s' "$json" | CLAUDE_STATUSLINE_SHOW="$SHOW" \
     CLAUDE_STATUSLINE_NO_UPDATE=1 XDG_CACHE_HOME="$tmp/cache" CLAUDE_CONFIG_DIR="$tmp/config" \
-    CLAUDE_STATUSLINE_ICONS="${ICONS:-plain}" CLAUDE_STATUSLINE_HOST="$HOST" TERM_PROGRAM= COLORTERM= statusline)
+    CLAUDE_STATUSLINE_ICONS="${ICONS:-plain}" CLAUDE_STATUSLINE_HOST="$HOST" statusline)
   lines=$(printf '%s\n' "$ansi" | wc -l | tr -d ' ')
   height=$((100 + (lines - 1) * 18))
   html="$tmp/$name.html"
@@ -314,12 +319,10 @@ run_case() {
       git_q -C "$repo" reset -q --soft HEAD~2
       git_q -C "$repo" checkout -q main
       git_q -C "$repo" branch -q -D up 56-search ;;
-    icons-off)    # session, host and folder with plain glyphs
+    icons-off | icons-on) # session, host and folder, with plain glyphs or Nerd Font icons
       reset_case; USED=34; TPM=4800; SESSION=search-fix; HOST=studio; SHOW=session,host,dir
-      render icons-off "$repo" ;;
-    icons-on)     # the same with Nerd Font icons
-      reset_case; USED=34; TPM=4800; SESSION=search-fix; HOST=studio; SHOW=session,host,dir; ICONS=nerd
-      render icons-on "$repo" ;;
+      [ "$1" = icons-on ] && ICONS=nerd
+      render "$1" "$repo" ;;
     *) echo "unknown case: $1" >&2; exit 1 ;;
   esac
 }
