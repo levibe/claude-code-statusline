@@ -134,8 +134,8 @@ mod tests {
     #[test]
     fn computer_name_keeps_spaces() {
         assert_eq!(
-            computer_name(&plist("Sirius A")).as_deref(),
-            Some("Sirius A")
+            computer_name(&plist("Studio A")).as_deref(),
+            Some("Studio A")
         );
     }
 

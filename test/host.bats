@@ -49,8 +49,8 @@ fake() {
 }
 
 @test "host: CLAUDE_STATUSLINE_HOST replaces the name, spaces and dots kept" {
-  CLAUDE_STATUSLINE_HOST="Sirius A.2" CLAUDE_STATUSLINE_SHOW=host run run_sl
-  [ "$(plain)" = "⌂ Sirius A.2  ✦ Opus 4.6  █░░░░ 25%" ]
+  CLAUDE_STATUSLINE_HOST="Build Box.2" CLAUDE_STATUSLINE_SHOW=host run run_sl
+  [ "$(plain)" = "⌂ Build Box.2  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "host: a blank CLAUDE_STATUSLINE_HOST falls back to the machine's name" {
@@ -89,10 +89,10 @@ fake() {
 
 @test "host: the script asks scutil for the computer name, else uses the hostname" {
   [ -z "${STATUSLINE_BIN:-}" ] || skip "the binary reads files, not scutil"
-  fake scutil 'echo "Sirius A"'
+  fake scutil 'echo "Studio A"'
   fake uname 'echo box.local'
   PATH="$BATS_TEST_TMPDIR/bin:$PATH" CLAUDE_STATUSLINE_SHOW=host run run_sl
-  [ "$(plain)" = "⌂ Sirius A  ✦ Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "⌂ Studio A  ✦ Opus 4.6  █░░░░ 25%" ]
   fake scutil 'echo "  ComputerName: not set" >&2; exit 1'
   PATH="$BATS_TEST_TMPDIR/bin:$PATH" CLAUDE_STATUSLINE_SHOW=host run run_sl
   [ "$(plain)" = "⌂ box  ✦ Opus 4.6  █░░░░ 25%" ]
