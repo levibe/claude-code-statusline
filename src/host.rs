@@ -1,72 +1,200 @@
 //! This machine's name, to tell sessions on different machines apart.
 
 use std::env;
-use std::io;
-use std::process::{Command, Output};
-use std::time::Duration;
+use std::fs;
 
-use serde_json::Value;
+use crate::input::printable;
 
-use crate::run;
-
-const TIMEOUT: Duration = Duration::from_secs(1);
-/// The Mac app's command-line tool, which isn't on PATH unless the user adds it.
-const TAILSCALE_APP: &str = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
-
-/// The name set in CLAUDE_STATUSLINE_HOST, else the Tailscale name, which is
-/// the one you connect to and is unique on the tailnet, else the system's own
-/// hostname.
+/// The name set in CLAUDE_STATUSLINE_HOST, else the name people know the
+/// machine by (macOS's computer name, Linux's pretty hostname), else the
+/// hostname up to its first dot. Each comes from a file or the kernel, so no
+/// program runs.
 pub fn name() -> Option<String> {
-    env::var("CLAUDE_STATUSLINE_HOST")
-        .ok()
-        .and_then(|name| label(&name))
-        .or_else(tailscale)
-        .or_else(rex)
-        .or_else(system)
+    // Lossy, as jq reads a stray non-UTF-8 byte in statusline.sh
+    env::var_os("CLAUDE_STATUSLINE_HOST")
+        .and_then(|name| printable(&name.to_string_lossy()))
+        .or_else(pretty)
+        .or_else(hostname)
 }
 
-fn tailscale() -> Option<String> {
-    let status = |program: &str| {
-        run::output_within(
-            Command::new(program)
-                .args(["status", "--json", "--peers=false"])
-                // Keeps the app's binary from opening the app
-                .env("TAILSCALE_BE_CLI", "1"),
-            TIMEOUT,
+/// The computer name from System Settings, as `scutil --get ComputerName`
+/// (which statusline.sh runs) reads it.
+#[cfg(target_os = "macos")]
+fn pretty() -> Option<String> {
+    let plist =
+        fs::read_to_string("/Library/Preferences/SystemConfiguration/preferences.plist").ok()?;
+    computer_name(&plist)
+}
+
+/// The pretty hostname that `hostnamectl set-hostname --pretty` writes.
+#[cfg(not(target_os = "macos"))]
+fn pretty() -> Option<String> {
+    pretty_hostname(&fs::read_to_string("/etc/machine-info").ok()?)
+}
+
+fn hostname() -> Option<String> {
+    let mut buf = [0u8; 256];
+    // SAFETY: gethostname writes at most buf.len() bytes into buf
+    if unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) } != 0 {
+        return None;
+    }
+    let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+    printable(String::from_utf8_lossy(&buf[..end]).split('.').next()?)
+}
+
+/// ComputerName's string in the XML preferences plist. The key appears once,
+/// in the System dictionary.
+#[cfg(any(target_os = "macos", test))]
+fn computer_name(plist: &str) -> Option<String> {
+    let rest = &plist[plist.find("<key>ComputerName</key>")? + 23..];
+    let rest = rest.trim_start().strip_prefix("<string>")?;
+    printable(&unescape_xml(&rest[..rest.find("</string>")?]))
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn unescape_xml(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        rest = &rest[amp..];
+        let decoded = rest.find(';').and_then(|semi| {
+            let c = match &rest[1..semi] {
+                "amp" => '&',
+                "lt" => '<',
+                "gt" => '>',
+                "quot" => '"',
+                "apos" => '\'',
+                entity => {
+                    let code = match entity.strip_prefix("#x") {
+                        Some(hex) => u32::from_str_radix(hex, 16),
+                        None => entity.strip_prefix('#')?.parse(),
+                    };
+                    char::from_u32(code.ok()?)?
+                }
+            };
+            Some((c, semi + 1))
+        });
+        match decoded {
+            Some((c, len)) => {
+                out.push(c);
+                rest = &rest[len..];
+            }
+            None => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out + rest
+}
+
+/// PRETTY_HOSTNAME from /etc/machine-info, a shell-style KEY=value file: the
+/// last assignment wins, single quotes are literal, and elsewhere a backslash
+/// keeps the next character (a trailing one stays, as statusline.sh's sed
+/// leaves it).
+#[cfg(any(not(target_os = "macos"), test))]
+fn pretty_hostname(info: &str) -> Option<String> {
+    let value = info
+        .lines()
+        .filter_map(|line| line.strip_prefix("PRETTY_HOSTNAME="))
+        .next_back()?;
+    if let Some(quoted) = value.strip_prefix('\'') {
+        return printable(quoted.strip_suffix('\'')?);
+    }
+    let value = match value.strip_prefix('"') {
+        Some(quoted) => quoted.strip_suffix('"')?,
+        None => value,
+    };
+    let mut out = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        out.push(if c == '\\' {
+            chars.next().unwrap_or(c)
+        } else {
+            c
+        });
+    }
+    printable(&out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn plist(name: &str) -> String {
+        format!(
+            "<plist><dict><key>System</key><dict><key>System</key><dict>\n\
+             \t<key>ComputerName</key>\n\t<string>{name}</string>\n\
+             \t<key>ComputerNameEncoding</key>\n\t<integer>0</integer>\n\
+             </dict></dict></dict></plist>"
         )
-    };
-    let out = match status("tailscale") {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => status(TAILSCALE_APP),
-        out => out,
-    };
-    json_label(out, "/Self/DNSName")
-}
+    }
 
-/// Rex can join the tailnet itself, on a machine without Tailscale. Asked
-/// only inside Rex, where its server is already running.
-fn rex() -> Option<String> {
-    env::var_os("REX_SERVER").filter(|s| !s.is_empty())?;
-    let out = run::output_within(Command::new("rex").args(["whoami", "--json"]), TIMEOUT);
-    json_label(out, "/tailscale/dns_name")
-}
+    #[test]
+    fn computer_name_keeps_spaces() {
+        assert_eq!(
+            computer_name(&plist("Sirius A")).as_deref(),
+            Some("Sirius A")
+        );
+    }
 
-fn system() -> Option<String> {
-    let out = run::output_within(Command::new("uname").arg("-n"), TIMEOUT).ok()?;
-    label(&String::from_utf8_lossy(&out.stdout))
-}
+    #[test]
+    fn computer_name_decodes_entities() {
+        assert_eq!(
+            computer_name(&plist("Levi&apos;s Mac &amp; &#x2603;&#33; &bogus; &")).as_deref(),
+            Some("Levi's Mac & ☃! &bogus; &")
+        );
+    }
 
-fn json_label(out: io::Result<Output>, pointer: &str) -> Option<String> {
-    let json: Value = serde_json::from_slice(&out.ok()?.stdout).ok()?;
-    label(json.pointer(pointer)?.as_str()?)
-}
+    #[test]
+    fn computer_name_missing_or_blank() {
+        assert_eq!(computer_name("<plist><dict/></plist>"), None);
+        assert_eq!(computer_name(&plist("")), None);
+        assert_eq!(computer_name(&plist("  ")), None);
+        assert_eq!(computer_name("<key>ComputerName</key><string/>"), None);
+    }
 
-/// The first label of a DNS name, reduced to the characters a hostname allows.
-fn label(name: &str) -> Option<String> {
-    let label: String = name
-        .split('.')
-        .next()?
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
-        .collect();
-    (!label.is_empty()).then_some(label)
+    #[test]
+    fn computer_name_drops_control_characters() {
+        assert_eq!(
+            computer_name(&plist("a\u{1b}[2Jb")).as_deref(),
+            Some("a[2Jb")
+        );
+    }
+
+    #[test]
+    fn pretty_hostname_forms() {
+        assert_eq!(
+            pretty_hostname("PRETTY_HOSTNAME=\"Lennart's \\\"Laptop\\\"\"\n").as_deref(),
+            Some("Lennart's \"Laptop\"")
+        );
+        assert_eq!(
+            pretty_hostname("PRETTY_HOSTNAME='a \\ b'").as_deref(),
+            Some("a \\ b")
+        );
+        assert_eq!(
+            pretty_hostname("PRETTY_HOSTNAME=build\\ box").as_deref(),
+            Some("build box")
+        );
+        assert_eq!(
+            pretty_hostname("PRETTY_HOSTNAME=old\nCHASSIS=laptop\nPRETTY_HOSTNAME=new\n")
+                .as_deref(),
+            Some("new")
+        );
+    }
+
+    #[test]
+    fn pretty_hostname_missing_or_blank() {
+        assert_eq!(pretty_hostname("CHASSIS=laptop\n"), None);
+        assert_eq!(pretty_hostname("PRETTY_HOSTNAME=\n"), None);
+        assert_eq!(pretty_hostname("PRETTY_HOSTNAME=\"\"\n"), None);
+        assert_eq!(pretty_hostname("PRETTY_HOSTNAME=\"unclosed\n"), None);
+    }
+
+    #[test]
+    fn hostname_has_no_domain() {
+        let name = hostname().expect("the test machine has a hostname");
+        assert!(!name.contains('.'), "{name}");
+    }
 }

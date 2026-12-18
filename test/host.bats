@@ -2,92 +2,98 @@
 
 load 'helpers'
 
-# Fakes lead PATH, so no test asks the real tailscale, rex, or system. By
-# default Tailscale isn't running and the machine is box.local.
 setup() {
   common_setup
-  FAKES="$BATS_TEST_TMPDIR/bin"
-  mkdir -p "$FAKES"
-  PATH="$FAKES:$PATH"
-  unset REX_SERVER CLAUDE_STATUSLINE_HOST
-  fake tailscale 'exit 1'
-  fake rex 'exit 1'
-  fake uname 'echo box.local'
+  unset CLAUDE_STATUSLINE_HOST
 }
 
-# Put a command named $1 on PATH that runs the shell code $2
+# The name the statusline should show for this machine, found without its
+# code: macOS's computer name, else the pretty hostname as a shell reads
+# /etc/machine-info, else the hostname up to its first dot
+machine_name() {
+  name=""
+  [ -x /usr/sbin/scutil ] && name=$(/usr/sbin/scutil --get ComputerName 2>/dev/null)
+  if [ -z "$name" ] && [ -r /etc/machine-info ]; then
+    name=$(. /etc/machine-info && printf '%s' "${PRETTY_HOSTNAME:-}")
+  fi
+  if [ -z "$name" ]; then
+    name=$(uname -n)
+    name=${name%%.*}
+  fi
+  printf '%s' "$name"
+}
+
+# The statusline for a session in folder $1
+run_in() {
+  make_json "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$1" | sh "$SCRIPT"
+}
+
+# Only the script runs scutil and uname: the binary reads the same names from
+# a file and the kernel, which a test can't stand in for
 fake() {
-  printf '#!/bin/sh\n%s\n' "$2" > "$FAKES/$1"
-  chmod +x "$FAKES/$1"
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/sh\n%s\n' "$2" > "$BATS_TEST_TMPDIR/bin/$1"
+  chmod +x "$BATS_TEST_TMPDIR/bin/$1"
 }
 
-@test "host: off by default, and nothing is asked" {
-  fake tailscale "touch '$BATS_TEST_TMPDIR/asked'"
-  run run_sl
-  [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%" ]
-  [ ! -e "$BATS_TEST_TMPDIR/asked" ]
-}
-
-@test "host: shows the Tailscale name without the tailnet" {
-  fake tailscale 'echo "{\"Self\":{\"HostName\":\"Box\",\"DNSName\":\"build-box.tail1234.ts.net.\"}}"'
-  CLAUDE_STATUSLINE_SHOW=host run run_sl
-  [ "$(plain)" = "@build-box  ✦ Opus 4.6  █░░░░ 25%" ]
-}
-
-@test "host: shows the short hostname when Tailscale isn't running" {
-  CLAUDE_STATUSLINE_SHOW=host run run_sl
-  [ "$(plain)" = "@box  ✦ Opus 4.6  █░░░░ 25%" ]
-}
-
-@test "host: shows the short hostname when Tailscale's answer has no name" {
-  for answer in '' 'not json' '[]' '{}' '{"Self":null}' '{"Self":{"DNSName":""}}' '{"Self":{"DNSName":7}}'; do
-    fake tailscale "echo '$answer'"
-    CLAUDE_STATUSLINE_SHOW=host run run_sl
-    [ "$status" -eq 0 ]
-    [ "$(plain)" = "@box  ✦ Opus 4.6  █░░░░ 25%" ]
-  done
-}
-
-@test "host: asks Rex for its Tailscale name, only inside Rex" {
-  fake rex 'echo "{\"tailscale\":{\"dns_name\":\"studio-rex.tail1234.ts.net\"}}"'
-  CLAUDE_STATUSLINE_SHOW=host run run_sl
-  [ "$(plain)" = "@box  ✦ Opus 4.6  █░░░░ 25%" ]
-  REX_SERVER=unix:///rex.sock CLAUDE_STATUSLINE_SHOW=host run run_sl
-  [ "$(plain)" = "@studio-rex  ✦ Opus 4.6  █░░░░ 25%" ]
-}
-
-@test "host: the machine's own Tailscale name wins over Rex's" {
-  fake tailscale 'echo "{\"Self\":{\"DNSName\":\"studio.tail1234.ts.net.\"}}"'
-  fake rex 'echo "{\"tailscale\":{\"dns_name\":\"studio-rex.tail1234.ts.net\"}}"'
-  REX_SERVER=unix:///rex.sock CLAUDE_STATUSLINE_SHOW=host run run_sl
-  [ "$(plain)" = "@studio  ✦ Opus 4.6  █░░░░ 25%" ]
-}
-
-@test "host: CLAUDE_STATUSLINE_HOST replaces the name, and nothing is asked" {
-  fake tailscale "touch '$BATS_TEST_TMPDIR/asked'"
-  CLAUDE_STATUSLINE_HOST=studio CLAUDE_STATUSLINE_SHOW=host run run_sl
-  [ "$(plain)" = "@studio  ✦ Opus 4.6  █░░░░ 25%" ]
-  [ ! -e "$BATS_TEST_TMPDIR/asked" ]
-  # It names the machine; CLAUDE_STATUSLINE_SHOW still turns it on
+@test "host: off by default" {
   CLAUDE_STATUSLINE_HOST=studio run run_sl
   [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%" ]
-  CLAUDE_STATUSLINE_HOST= CLAUDE_STATUSLINE_SHOW=host run run_sl
-  [ "$(plain)" = "@box  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
-@test "host: leads the session name" {
-  make_registry "$TEST_SID" extension-69
-  CLAUDE_STATUSLINE_SHOW=session,host run run_sl
-  [ "$(plain)" = "@box  ⌂ extension-69  ✦ Opus 4.6  █░░░░ 25%" ]
+@test "host: shows this machine's name" {
+  name=$(machine_name)
+  [ "${#name}" -le 19 ] || skip "this machine's name is long enough to be shortened"
+  CLAUDE_STATUSLINE_SHOW=host run run_sl
+  [ "$(plain)" = "⌂ $name  ✦ Opus 4.6  █░░░░ 25%" ]
+}
+
+@test "host: CLAUDE_STATUSLINE_HOST replaces the name, spaces and dots kept" {
+  CLAUDE_STATUSLINE_HOST="Sirius A.2" CLAUDE_STATUSLINE_SHOW=host run run_sl
+  [ "$(plain)" = "⌂ Sirius A.2  ✦ Opus 4.6  █░░░░ 25%" ]
+}
+
+@test "host: a blank CLAUDE_STATUSLINE_HOST falls back to the machine's name" {
+  name=$(machine_name)
+  [ "${#name}" -le 19 ] || skip "this machine's name is long enough to be shortened"
+  CLAUDE_STATUSLINE_HOST=" " CLAUDE_STATUSLINE_SHOW=host run run_sl
+  [ "$(plain)" = "⌂ $name  ✦ Opus 4.6  █░░░░ 25%" ]
+}
+
+@test "host: control characters are dropped" {
+  CLAUDE_STATUSLINE_HOST="$(printf 'a\033[2Jb\342\200\256c')" CLAUDE_STATUSLINE_SHOW=host run run_sl
+  [ "$(plain)" = "⌂ a[2Jbc  ✦ Opus 4.6  █░░░░ 25%" ]
+}
+
+@test "host: a stray non-UTF-8 byte in CLAUDE_STATUSLINE_HOST shows as �" {
+  CLAUDE_STATUSLINE_HOST="$(printf 'a\377b')" CLAUDE_STATUSLINE_SHOW=host run run_sl
+  [ "$(plain)" = "⌂ a�b  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "host: a long name is middle-truncated" {
-  fake uname 'echo abcdefghijklmnopqrstuvwxyz'
-  CLAUDE_STATUSLINE_SHOW=host run run_sl
-  [ "$(plain)" = "@abcdefghi…rstuvwxyz  ✦ Opus 4.6  █░░░░ 25%" ]
+  CLAUDE_STATUSLINE_HOST=abcdefghijklmnopqrstuvwxyz CLAUDE_STATUSLINE_SHOW=host run run_sl
+  [ "$(plain)" = "⌂ abcdefghi…rstuvwxyz  ✦ Opus 4.6  █░░░░ 25%" ]
+}
+
+@test "host: follows the session name and leads the folder" {
+  make_registry "$TEST_SID" extension-69
+  make_git_repo
+  CLAUDE_STATUSLINE_HOST=studio CLAUDE_STATUSLINE_SHOW=dir,host,session run run_in "$TEST_GIT_REPO"
+  [ "$(plain)" = "@extension-69  ⌂ studio  $(basename "$TEST_GIT_REPO")/  ⌥ main  ✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "host: hidden when also listed in CLAUDE_STATUSLINE_HIDE" {
-  CLAUDE_STATUSLINE_SHOW=host CLAUDE_STATUSLINE_HIDE=host run run_sl
+  CLAUDE_STATUSLINE_HOST=studio CLAUDE_STATUSLINE_SHOW=host CLAUDE_STATUSLINE_HIDE=host run run_sl
   [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%" ]
+}
+
+@test "host: the script asks scutil for the computer name, else uses the hostname" {
+  [ -z "${STATUSLINE_BIN:-}" ] || skip "the binary reads files, not scutil"
+  fake scutil 'echo "Sirius A"'
+  fake uname 'echo box.local'
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" CLAUDE_STATUSLINE_SHOW=host run run_sl
+  [ "$(plain)" = "⌂ Sirius A  ✦ Opus 4.6  █░░░░ 25%" ]
+  fake scutil 'echo "  ComputerName: not set" >&2; exit 1'
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" CLAUDE_STATUSLINE_SHOW=host run run_sl
+  [ "$(plain)" = "⌂ box  ✦ Opus 4.6  █░░░░ 25%" ]
 }

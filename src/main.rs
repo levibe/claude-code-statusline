@@ -1,7 +1,7 @@
 //! A fast, clean and customizable Claude Code statusline.
 //!
 //! Reads Claude Code's statusline payload on stdin and prints up to two lines:
-//!   @host  ⌂ name  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
+//!   @name  ⌂ host  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
 //!   #N reason  5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 //! Rate limits show on first use, when on pace, or at 75%+; the cache
 //! countdown in its last 15 minutes and once cold; the binary's version for 15
@@ -94,7 +94,7 @@ fn main() -> ExitCode {
 
 /// Indicator names from an environment variable: CLAUDE_STATUSLINE_HIDE
 /// (branch, diff, model, context, tpm, pr, limits, cache) or the opt-in
-/// CLAUDE_STATUSLINE_SHOW (host, session, dir, cost). A comma-separated list; spaces are
+/// CLAUDE_STATUSLINE_SHOW (session, host, dir, cost). A comma-separated list; spaces are
 /// tolerated and unknown names ignored. A hidden indicator also skips the work
 /// behind it.
 struct Names(String);
@@ -150,16 +150,15 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
     let sid = session::safe_id(&p.session_id);
     let has_cwd = !p.cwd.is_empty();
 
-    // The transcript scan, the git diff, the upstream count, and the host name
-    // are independent of each other and of the branch lookup, so they run
+    // The transcript scan, the git diff, and the upstream count are
+    // independent of each other and of the branch lookup, so they run
     // alongside it.
-    let (branch, diff, tpm, ahead_behind, host) = thread::scope(|s| {
+    let (branch, diff, tpm, ahead_behind) = thread::scope(|s| {
         let tpm = (!hide.has("tpm"))
             .then(|| s.spawn(|| tpm::tokens_per_minute(&p.transcript_path, p.duration_ms, now)));
         let diff = (has_cwd && !hide.has("diff")).then(|| s.spawn(|| git::diff(&p.cwd)));
         let ahead_behind =
             (has_cwd && !hide.has("branch")).then(|| s.spawn(|| git::ahead_behind(&p.cwd)));
-        let host = (show.has("host") && !hide.has("host")).then(|| s.spawn(host::name));
         let branch = (has_cwd && ["branch", "diff", "pr"].iter().any(|n| !hide.has(n)))
             .then(|| git::branch(&p.cwd, !hide.has("branch")))
             .flatten();
@@ -168,7 +167,6 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
             diff.and_then(|h| h.join().ok()),
             tpm.and_then(|h| h.join().ok()).unwrap_or(0),
             ahead_behind.and_then(|h| h.join().ok()).flatten(),
-            host.and_then(|h| h.join().ok()).flatten(),
         )
     });
 
@@ -177,16 +175,19 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
     // the clamp keeps a malformed payload from widening line 1
     let used = p.used.clamp(0, 100);
 
-    // ─── Line 1: host, name, dir, branch, diff, model, context, tpm, cost ───
+    // ─── Line 1: name, host, dir, branch, diff, model, context, tpm, cost ───
     let mut line1 = Vec::new();
-    if let Some(name) = &host {
-        line1.push(render::host(name));
-    }
     if show.has("session")
         && !hide.has("session")
         && let Some(name) = session::name(&p.session_id)
     {
         line1.push(render::session_name(&name));
+    }
+    if show.has("host")
+        && !hide.has("host")
+        && let Some(name) = host::name()
+    {
+        line1.push(render::host(&name));
     }
     // The project's folder: where Claude Code started, or when it started in
     // a linked worktree the main checkout, since the branch names the worktree

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Line 1: @host (opt-in)  ⌂ name (opt-in)  dir/ (opt-in)  ⌥ branch ↑N ↓N  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN (opt-in)
+# Line 1: @name (opt-in)  ⌂ host (opt-in)  dir/ (opt-in)  ⌥ branch ↑N ↓N  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN (opt-in)
 # Line 2: 5h N% XhYm  7d N% XdYh  cache Nm   (rate limits shown when on pace / ≥75%; cache when ≤15m left or cold)
 
 TPM_WINDOW_MS=300000     # 5 minutes
@@ -207,7 +207,7 @@ safe_id=$(printf '%s' "$session_id" | tr -dc 'a-zA-Z0-9_-')
 # Indicators to hide, from CLAUDE_STATUSLINE_HIDE: a comma-separated list of
 # names (branch, diff, model, context, tpm, limits, cache). Spaces are
 # tolerated and unknown names are ignored. A hidden indicator also skips the
-# work behind it. Opt-in indicators (host, session, dir, cost) are listed the same
+# work behind it. Opt-in indicators (session, host, dir, cost) are listed the same
 # way in CLAUDE_STATUSLINE_SHOW.
 hide_list=",$(printf '%s' "${CLAUDE_STATUSLINE_HIDE:-}" | tr -d ' '),"
 show_list=",$(printf '%s' "${CLAUDE_STATUSLINE_SHOW:-}" | tr -d ' '),"
@@ -230,6 +230,26 @@ shown() {
 middle_truncate() {
   utf8_char=$(printf '[^\200-\277][\200-\277]*')
   printf '%s' "$1" | LC_ALL=C sed -E "s/^((${utf8_char}){9})(${utf8_char}){2,}((${utf8_char}){9})\$/\\1…\\4/"
+}
+
+# $1 made safe to print, as the session name below: control, zero-width, and
+# bidi characters dropped. Empty when nothing visible is left.
+printable() {
+  printf '%s' "$1" |
+    jq -Rrs 'gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"; "") | select(test("\\S"))' 2>/dev/null
+}
+
+# PRETTY_HOSTNAME from a shell-style KEY=value file on stdin, as the binary
+# reads it: the last assignment wins, single quotes are literal, and elsewhere
+# a backslash keeps the next character
+pretty_hostname() {
+  _value=$(sed -n 's/^PRETTY_HOSTNAME=//p' | tail -n 1)
+  case $_value in
+    \'*\') _value=${_value#\'} && printf '%s' "${_value%\'}" ;;
+    \"*\") _value=${_value#\"} && printf '%s' "${_value%\"}" | LC_ALL=C sed 's/\\\(.\)/\1/g' ;;
+    \'* | \"*) ;;
+    *) printf '%s' "$_value" | LC_ALL=C sed 's/\\\(.\)/\1/g' ;;
+  esac
 }
 
 # Temp file cleanup (set once, covers all temp files created below)
@@ -649,30 +669,23 @@ if ! hidden cache && [ -n "$cache_expires" ]; then
 fi
 
 # This machine's name, to tell sessions on different machines apart: the one
-# set in CLAUDE_STATUSLINE_HOST, else the Tailscale name, which is the one you
-# connect to and is unique on the tailnet, else the system's own hostname. The
-# Mac app's command-line tool isn't on PATH unless the user adds it;
-# TAILSCALE_BE_CLI keeps it from opening the app. Rex can join the tailnet
-# itself, on a machine without Tailscale, and is asked only inside Rex, where
-# its server is already running.
-host_label() {
-  _label=${1%%.*}
-  printf '%s' "$_label" | tr -dc 'a-zA-Z0-9_-'
-}
+# set in CLAUDE_STATUSLINE_HOST, else the name people know it by (macOS's
+# computer name, Linux's pretty hostname), else the hostname up to its first
+# dot. The binary reads the same names without running a program.
 host_name=""
 if shown host && ! hidden host; then
-  host_name=$(host_label "${CLAUDE_STATUSLINE_HOST:-}")
+  host_name=$(printable "${CLAUDE_STATUSLINE_HOST:-}")
   if [ -z "$host_name" ]; then
-    tailscale=tailscale
-    command -v tailscale >/dev/null 2>&1 || tailscale=/Applications/Tailscale.app/Contents/MacOS/Tailscale
-    host_name=$(host_label "$(TAILSCALE_BE_CLI=1 "$tailscale" status --json --peers=false 2>/dev/null </dev/null |
-      jq -r '.Self.DNSName | strings' 2>/dev/null)")
+    if command -v scutil >/dev/null 2>&1; then
+      host_name=$(printable "$(scutil --get ComputerName 2>/dev/null </dev/null)")
+    elif [ -r /etc/machine-info ]; then
+      host_name=$(printable "$(pretty_hostname </etc/machine-info)")
+    fi
   fi
-  if [ -z "$host_name" ] && [ -n "${REX_SERVER:-}" ]; then
-    host_name=$(host_label "$(rex whoami --json 2>/dev/null </dev/null |
-      jq -r '.tailscale.dns_name | strings' 2>/dev/null)")
+  if [ -z "$host_name" ]; then
+    host_name=$(uname -n 2>/dev/null)
+    host_name=$(printable "${host_name%%.*}")
   fi
-  [ -n "$host_name" ] || host_name=$(host_label "$(uname -n 2>/dev/null)")
   host_name=$(middle_truncate "$host_name")
 fi
 
@@ -720,7 +733,7 @@ else
   dir_name=""
 fi
 
-# ─── Line 1: host, name, dir, branch, diff, model, context, tpm, cost ───
+# ─── Line 1: name, host, dir, branch, diff, model, context, tpm, cost ───
 
 # emit FORMAT [ARG...]: print one segment, separated from the previous one
 line1_empty=1
@@ -729,11 +742,11 @@ emit() {
   printf "$@"
 }
 
-if [ -n "$host_name" ]; then
-  emit "${dim}@%s${reset}" "$host_name"
-fi
 if [ -n "$session_name" ]; then
-  emit "${dim}⌂ %s${reset}" "$session_name"
+  emit "${dim}@%s${reset}" "$session_name"
+fi
+if [ -n "$host_name" ]; then
+  emit "${dim}⌂ %s${reset}" "$host_name"
 fi
 if [ -n "$dir_name" ]; then
   emit "${dim}%s/${reset}" "$dir_name"

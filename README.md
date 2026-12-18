@@ -6,7 +6,7 @@
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
 ![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)
 
-A fast, clean and customizable Claude Code statusline, written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional machine name, session name, project folder, and cost.
+A fast, clean and customizable Claude Code statusline, written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, machine name, project folder, and cost.
 
 <img width="685" alt="A calm session: branch, diff, model, context, throughput" src="screenshots/default.png" />
 
@@ -43,9 +43,9 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 
 | Indicator | Description |
 |---|---|
-| **Host** | This machine's name, first on line 1 |
-| **Session name** | Claude Code session name, after the host |
-| **Project** | Project folder name, after the session name |
+| **Session name** | Claude Code session name, first on line 1 |
+| **Host** | This machine's name, after the session name |
+| **Project** | Project folder name, after the host |
 | **Cost** | Session cost in US dollars, last on line 1 |
 
 
@@ -140,9 +140,9 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 
 | Name | Shows |
 |---|---|
-| `host` | This machine's Tailscale name, or its hostname without Tailscale. First on line 1. Set `CLAUDE_STATUSLINE_HOST` to show a name of your own, such as `studio` |
-| `session` | Session name, after the host. Read from Claude Code's undocumented session files |
-| `dir` | Folder Claude Code started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the session name |
+| `session` | Session name, first on line 1. Read from Claude Code's undocumented session files |
+| `host` | This machine's name, after the session name: its computer name on macOS, its pretty hostname on Linux if set, else its hostname. Set `CLAUDE_STATUSLINE_HOST` to show a name of your own, such as `studio` |
+| `dir` | Folder Claude Code started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the host |
 | `cost` | Session cost, last on line 1. Claude Code's estimate at API prices, not what a subscription bills |
 
 
@@ -166,7 +166,6 @@ To work on it, you also need the tools in [Development](#development).
 - Counts untracked lines up to 10k, then shows the total as a floor (`+10k+`), so huge untracked files don't slow it down
 - Throughput counts tokens added to the conversation plus model output over the last 5 minutes of the transcript, subagents included; re-reading or re-caching existing context is not new work and does not count
 - Shows short SHA on detached HEAD; falls back to symbolic ref in empty repos
-- Gets the Tailscale name from the `tailscale` command or the Mac app, or inside Rex from Rex's own Tailscale connection
 - Counts commits to push and pull against the branch's upstream as of the last fetch; it never fetches, so `↓` updates when you or your editor do
 - Marks a linked git worktree with a distinct icon and color, separating it from the main checkout. When the worktree's folder name differs from its branch, both are shown, each shortened in the middle past 19 columns (characters in the script). Flattened slashes, Claude Code's own `worktree-<name>` branch prefix, and a repo-name folder prefix don't count as a difference
 - Reads the pull request with `gh` in the background and shows the last answer, so the statusline never waits on GitHub. It asks again every minute, or every 20 seconds while checks run
