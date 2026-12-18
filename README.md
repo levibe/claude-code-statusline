@@ -147,7 +147,7 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 
 ### Icons
 
-<img width="685" alt="The session, host, folder, branch, model and throughput with Nerd Font icons" src="screenshots/icons-on.png" />
+<img width="760" alt="The session, host, folder, branch, model and throughput with Nerd Font icons" src="screenshots/icons-on.png" />
 
 Set `CLAUDE_STATUSLINE_ICONS=nerd`, the same way as `CLAUDE_STATUSLINE_HIDE`, to draw line 1 with Nerd Font icons, including your OS's logo before the host. Rex shows them by default; `CLAUDE_STATUSLINE_ICONS=plain` turns them off.
 
