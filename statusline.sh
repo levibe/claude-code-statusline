@@ -16,6 +16,34 @@ CACHE_SHOW_S=900         # show the prompt cache countdown at or below this many
 # meet), but they leave RGB alone.
 case "${COLORTERM:-}" in truecolor|24bit) truecolor=1 ;; *) truecolor="" ;; esac
 
+# Line 1's glyphs, as printf format text like the colors: Nerd Font icons
+# with CLAUDE_STATUSLINE_ICONS=nerd and by default in Rex, which ships the
+# font; plain Unicode otherwise, or with CLAUDE_STATUSLINE_ICONS=plain. The
+# icons are Material Design's (Nerd Fonts 3.0 or later), written as UTF-8
+# bytes since few editors can show them.
+case "${CLAUDE_STATUSLINE_ICONS:-}" in
+  nerd) nerd=1 ;;
+  plain) nerd="" ;;
+  *) nerd=""; [ "${TERM_PROGRAM:-}" = rex ] && nerd=1 ;;
+esac
+if [ -n "$nerd" ]; then
+  host_glyph='\363\260\215\271'      # md-monitor; the OS logo is picked below
+  folder_glyph='\363\260\211\226 '   # md-folder_outline, before the name
+  folder_mark=''
+  main_glyph='\363\260\230\254'      # md-source_branch
+  worktree_glyph='\363\260\263\217'  # md-source_repository
+  model_glyph='\363\260\253\242'     # md-star_four_points
+  tpm_glyph='\363\261\220\213'       # md-lightning_bolt
+else
+  host_glyph='⌂'
+  folder_glyph=''
+  folder_mark='/'                    # after the name, as ls -F marks folders
+  main_glyph='⌥'
+  worktree_glyph='⧉'
+  model_glyph='✦'
+  tpm_glyph='ϟ'
+fi
+
 # def_color name index [faint]: set $name to the escape for a foreground
 # color, as printf format text. Assigns rather than prints so the palette
 # costs no subshells. The 6x6x6 cube starts at 16, the gray ramp at 232.
@@ -438,7 +466,7 @@ worktree_root=""          # in a worktree, its root
 worktree_display=""       # worktree name as rendered beside the branch (may be truncated)
 branch_display=""         # branch as rendered beside the worktree name (may be truncated)
 ahead_behind=""           # commits not pushed (↑N) and not pulled (↓N)
-branch_glyph="⌥"          # main checkout
+branch_glyph=$main_glyph  # main checkout
 branch_color=$cyan # cyan
 if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
   branch=$(git --no-optional-locks -C "$cwd" rev-parse --abbrev-ref HEAD 2>/dev/null)
@@ -462,11 +490,11 @@ if [ -n "$cwd" ] && { ! hidden branch || ! hidden diff; }; then
       # Git before 2.31 doesn't know --path-format and echoes it back
       case "$gd" in --*) gd="" ;; esac
       if [ -n "$gd" ] && [ "$gd" != "$gcd" ]; then
-        branch_glyph="⧉"                # worktree = a parallel copy of the repo
+        branch_glyph=$worktree_glyph    # worktree = a parallel copy of the repo
         # Temporary: Rex draws ⧉ (missing from Menlo and SF Mono) from a
         # fallback font, wider than its cell, over the space that follows.
         # Remove (here and in src/render.rs) once Rex fits it to the cell.
-        [ "${TERM_PROGRAM:-}" = rex ] && branch_glyph="⧉ "
+        [ -z "$nerd" ] && [ "${TERM_PROGRAM:-}" = rex ] && branch_glyph="⧉ "
         branch_color=$mauve # light mauve, distinct from the cyan main checkout
         # Worktree name = folder name of the worktree root (third rev-parse
         # output, --show-toplevel). Not the git-dir basename: that goes stale
@@ -746,10 +774,17 @@ if [ -n "$session_name" ]; then
   emit "${dim}@%s${reset}" "$session_name"
 fi
 if [ -n "$host_name" ]; then
-  emit "${dim}⌂ %s${reset}" "$host_name"
+  if [ -n "$nerd" ]; then
+    case $(uname -s 2>/dev/null) in
+      Darwin) host_glyph='\363\260\200\265' ;;                # md-apple
+      Linux) host_glyph='\363\260\214\275' ;;                 # md-linux
+      MINGW* | MSYS* | CYGWIN*) host_glyph='\363\260\226\263' ;; # md-microsoft_windows
+    esac
+  fi
+  emit "${dim}${host_glyph} %s${reset}" "$host_name"
 fi
 if [ -n "$dir_name" ]; then
-  emit "${dim}%s/${reset}" "$dir_name"
+  emit "${dim}${folder_glyph}%s${folder_mark}${reset}" "$dir_name"
 fi
 if ! hidden branch && [ -n "$branch" ]; then
   if [ -n "$worktree_name" ]; then
@@ -766,7 +801,7 @@ if [ -n "$diff_stat" ]; then
   emit '%b' "$diff_stat"
 fi
 if ! hidden model; then
-  emit "${light}✦ %s${reset}" "$model"
+  emit "${light}${model_glyph} %s${reset}" "$model"
   if [ "$ctx_size" -ge 1000000 ] 2>/dev/null; then
     printf " ${light}1M${reset}"
   fi
@@ -787,17 +822,17 @@ if [ "$tpm" -gt 0 ]; then
     tpm_display="$tpm"
   fi
   if [ "$tpm" -ge 1000000 ]; then
-    bolt="${pink}ϟ${dim}"  # hot pink — ludicrous tier, likely a measurement glitch
+    bolt="${pink}${tpm_glyph}${dim}"  # hot pink — ludicrous tier, likely a measurement glitch
   elif [ "$tpm" -ge 20000 ]; then
-    bolt="${violet}ϟ${dim}"   # deep violet
+    bolt="${violet}${tpm_glyph}${dim}"   # deep violet
   elif [ "$tpm" -ge 10000 ]; then
-    bolt="${red}ϟ${dim}"  # red
+    bolt="${red}${tpm_glyph}${dim}"  # red
   elif [ "$tpm" -ge 5000 ]; then
-    bolt="${orange}ϟ${dim}"  # orange
+    bolt="${orange}${tpm_glyph}${dim}"  # orange
   elif [ "$tpm" -ge 1000 ]; then
-    bolt="${yellow}ϟ${dim}"  # yellow
+    bolt="${yellow}${tpm_glyph}${dim}"  # yellow
   else
-    bolt="ϟ"
+    bolt=$tpm_glyph
   fi
   emit "${dim}${bolt} %s tpm${reset}" "$tpm_display"
 fi

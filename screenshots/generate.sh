@@ -9,6 +9,8 @@
 #
 # Usage: screenshots/generate.sh [case ...]     (all cases when none given)
 # Env:   CHROME=/path/to/chrome to override browser detection
+#        NERD_FONT=/path/to/SymbolsNerdFontMono-Regular.ttf for the icons-on
+#          case (default: downloaded from the Nerd Fonts releases)
 #        STATUSLINE_BIN=/path/to/binary (default: build target/release/claude-code-statusline)
 
 set -eu
@@ -59,7 +61,7 @@ palette="#242424 #fc6b83 #3fa266 #d2943e #81a1c1 #b48ead #88c0d0 #f0f0f0 \
 #f0f0f099 #fc6b83 #70b489 #f1b467 #87a6c4 #b48ead #88c0d0 #ffffff"
 
 ansi_to_html() {
-  awk -v palette="$palette" '
+  LC_ALL=C awk -v palette="$palette" '
     BEGIN {
       split(palette, PAL, " ")
       re = "\033\\[[0-9;]*m"
@@ -83,6 +85,8 @@ ansi_to_html() {
       gsub("\342\226\222", "<i class=\"b2\"></i>", t)
       gsub("\342\226\223", "<i class=\"b3\"></i>", t)
       gsub("\342\226\210", "<i class=\"b4\"></i>", t)
+      # Nerd Font icons (plane-15 private use), sized to terminal cells
+      gsub("\363[\200-\277][\200-\277][\200-\277]", "<i class=\"nf\">&</i>", t)
       return "<span style=\"color:" (fg == "" ? "#f0f0f0" : fg) (dim ? ";opacity:.5" : "") "\">" t "</span>"
     }
     {
@@ -142,9 +146,17 @@ render() {
     | if $rl7 != "" then .rate_limits.seven_day = { used_percentage: ($rl7 | tonumber), resets_at: ($now + ($rl7_in | tonumber)) } else . end
     | if $cache != "" then .prompt_cache = { warm: ($cache == "warm"), expires_at: ($now + ($cache_in | tonumber)) } else . end')
 
+  # The session's name, from a registry of its own rather than yours
+  mkdir -p "$tmp/config/sessions"
+  rm -f "$tmp/config/sessions/"*.json
+  if [ -n "$SESSION" ]; then
+    printf '{"pid":1,"sessionId":"%s","name":"%s","updatedAt":1}' "$sid" "$SESSION" > "$tmp/config/sessions/1.json"
+  fi
+
   # Run from $cwd like Claude Code does, so untracked paths resolve.
   ansi=$(cd "$cwd" && printf '%s' "$json" | CLAUDE_STATUSLINE_SHOW="$SHOW" CLAUDE_STATUSLINE_HIDE= \
-    CLAUDE_STATUSLINE_NO_UPDATE=1 XDG_CACHE_HOME="$tmp/cache" statusline)
+    CLAUDE_STATUSLINE_NO_UPDATE=1 XDG_CACHE_HOME="$tmp/cache" CLAUDE_CONFIG_DIR="$tmp/config" \
+    CLAUDE_STATUSLINE_ICONS="${ICONS:-plain}" CLAUDE_STATUSLINE_HOST="$HOST" TERM_PROGRAM= COLORTERM= statusline)
   lines=$(printf '%s\n' "$ansi" | wc -l | tr -d ' ')
   height=$((100 + (lines - 1) * 18))
   html="$tmp/$name.html"
@@ -156,9 +168,13 @@ render() {
 <style>
   html, body { margin: 0; background: transparent; }
   .card { box-sizing: border-box; width: 685px; padding: 22px 22px 19px; background: #141414;
-          border-radius: 8px; font: 13px/18px Menlo, Monaco, monospace; color: #f0f0f0; }
+          border-radius: 8px; font: 13px/18px Menlo, "Symbols Nerd Font Mono", Monaco, monospace; color: #f0f0f0; }
   .rule { border-top: 1px solid #808080; }
   .prompt { padding: 8px 0 8px 1px; line-height: 17px; color: #999; }
+  /* A Nerd Font icon is wider than a cell; Ghostty-based terminals let it run
+     into the space after it, so take that much back. (An inline-block cell
+     makes Chrome drop the Apple logo.) */
+  .nf { font-style: normal; font-size: 0.85em; letter-spacing: -0.3em; }
   .cursor { display: inline-block; width: 8px; height: 17px; vertical-align: -4px; background: #e4e4e4; }
   .status { margin: 0; padding: 6px 0 0 20px; white-space: pre; font: inherit; }
   /* Context bar cells, masked with the xterm.js shade patterns at device pixels (2x). */
@@ -174,14 +190,33 @@ render() {
   <div class="rule"></div>
   <div class="prompt">&#10095; <span class="cursor"></span></div>
   <div class="rule"></div>
-  <pre class="status">
 EOF
+    # Before the line, so Chrome lays out its icons with the font loaded
+    if [ -n "$ICONS" ]; then
+      printf '  <style>@font-face { font-family: "Symbols Nerd Font Mono"; src: url(data:font/ttf;base64,'
+      base64 < "$(nerd_font)" | tr -d '\n'
+      printf '); }</style>\n'
+    fi
+    printf '  <pre class="status">\n'
     printf '%s\n' "$ansi" | ansi_to_html
     printf '</pre>\n</div>\n'
   } > "$html"
 
   screenshot "$html" "$out_dir/$name.png" "$height"
   echo "$name.png"
+}
+
+# The Nerd Font for icon cases: $NERD_FONT, else the symbols-only font from
+# the latest Nerd Fonts release, downloaded once
+nerd_font() {
+  if [ -n "${NERD_FONT:-}" ]; then printf '%s' "$NERD_FONT"; return; fi
+  font="$tmp/nerd/SymbolsNerdFontMono-Regular.ttf"
+  if [ ! -s "$font" ]; then
+    mkdir -p "$tmp/nerd"
+    curl -fsSL -o "$tmp/nerd/symbols.zip" https://github.com/ryanoasis/nerd-fonts/releases/latest/download/NerdFontsSymbolsOnly.zip
+    unzip -q -o "$tmp/nerd/symbols.zip" SymbolsNerdFontMono-Regular.ttf -d "$tmp/nerd"
+  fi
+  printf '%s' "$font"
 }
 
 # Headless Chrome reports the write on stderr but does not always exit
@@ -212,7 +247,7 @@ screenshot() {
 reset_case() {
   MODEL="Fable 5.2"; USED=8; CTX=200000; TPM=503
   RL5=""; RL5_IN=0; RL7=""; RL7_IN=0; CACHE=""; CACHE_IN=0; COST=""; SHOW=""
-  BIN=""
+  BIN=""; ICONS=""; SESSION=""; HOST=""
 }
 
 # The case's statusline: the binary when it set BIN, else the script
@@ -279,12 +314,18 @@ run_case() {
       git_q -C "$repo" reset -q --soft HEAD~2
       git_q -C "$repo" checkout -q main
       git_q -C "$repo" branch -q -D up 56-search ;;
+    icons-off)    # session, host and folder with plain glyphs
+      reset_case; USED=34; TPM=4800; SESSION=search-fix; HOST=studio; SHOW=session,host,dir
+      render icons-off "$repo" ;;
+    icons-on)     # the same with Nerd Font icons
+      reset_case; USED=34; TPM=4800; SESSION=search-fix; HOST=studio; SHOW=session,host,dir; ICONS=nerd
+      render icons-on "$repo" ;;
     *) echo "unknown case: $1" >&2; exit 1 ;;
   esac
 }
 
 if [ $# -eq 0 ]; then
-  set -- default context rate-limits cache cache-cold worktree context-1m everything
+  set -- default context rate-limits cache cache-cold worktree context-1m everything icons-off icons-on
 fi
 # Check the binary before any PNG is rewritten
 case " $* " in *" everything "*)

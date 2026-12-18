@@ -145,6 +145,20 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 | `dir` | Folder Claude Code started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the host |
 | `cost` | Session cost, last on line 1. Claude Code's estimate at API prices, not what a subscription bills |
 
+### Icons
+
+<img width="685" alt="The session, host, folder, branch, model and throughput with Nerd Font icons" src="screenshots/icons-on.png" />
+
+Set `CLAUDE_STATUSLINE_ICONS=nerd`, the same way as `CLAUDE_STATUSLINE_HIDE`, to draw line 1 with Nerd Font icons, including your OS's logo before the host. Rex shows them by default; `CLAUDE_STATUSLINE_ICONS=plain` turns them off.
+
+The icons need a Nerd Font, version 3.0 or later:
+
+- **WezTerm, Ghostty and Rex** include one.
+- **VS Code, Cursor and iTerm2:** install the icons alone (`brew install --cask font-symbols-only-nerd-font`, or `NerdFontsSymbolsOnly.zip` from the [Nerd Fonts releases](https://github.com/ryanoasis/nerd-fonts/releases/latest)) and add them after your usual font:
+  - VS Code and Cursor: `"terminal.integrated.fontFamily": "Menlo, 'Symbols Nerd Font Mono'"` in settings
+  - iTerm2: Settings › Profiles › Text › Use a different font for non-ASCII text, then pick Symbols Nerd Font Mono
+- **Terminal.app** can't add a font, so switch to a complete Nerd Font, such as MesloLG Nerd Font Mono (`brew install --cask font-meslo-lg-nerd-font`).
+
 
 ## Requirements
 
