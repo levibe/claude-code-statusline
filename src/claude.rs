@@ -14,8 +14,6 @@ use crate::limits::RateWindow;
 use crate::status::{PromptCache, Repo, StatusSnapshot};
 use crate::{Settings, ansi, host, pr, render, session, tpm};
 
-pub const PR_REFRESH: &str = "--background-pr";
-
 struct Payload {
     cwd: String,
     /// The directory Claude Code was started in, which stays put as `cwd`
@@ -45,7 +43,7 @@ struct Payload {
 impl Payload {
     fn parse(raw: &[u8]) -> Self {
         let root: Value = serde_json::from_slice(raw).unwrap_or(Value::Null);
-        let at = |path: &[&str]| path.iter().try_fold(&root, |v, key| v.get(key));
+        let at = |path: &[&str]| crate::input::at(&root, path);
 
         let model = at(&["model", "display_name"])
             .and_then(Value::as_str)
@@ -150,7 +148,7 @@ fn is_model_name(s: &str) -> bool {
 
 pub fn statusline(raw: &[u8], settings: &Settings, now: SystemTime, truecolor: bool) -> String {
     let snapshot = snapshot(Payload::parse(raw), settings, now);
-    ansi::encode(&render::fields(&snapshot, settings), truecolor)
+    ansi::encode(&render::fields(&snapshot, &settings.glyphs), truecolor)
 }
 
 fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot {
@@ -172,7 +170,7 @@ fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot 
             .then(|| session::name(&p.session_id))
             .flatten(),
         host: settings.opted_in("host").then(host::name).flatten(),
-        model,
+        model: Some(model),
         ctx_size,
         context: Some(p.used),
         tpm,
@@ -196,11 +194,11 @@ fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot 
         start,
         pr::Request {
             number: p.pr_number,
-            namespace: "",
-            refresh_flag: PR_REFRESH,
+            host: pr::Host::Claude,
         },
     );
     status.collect_limits(settings, &p.session_id, p.five_hour, p.seven_day, now);
+    status.keep_visible(settings);
     status
 }
 

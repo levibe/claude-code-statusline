@@ -15,7 +15,7 @@ pub struct StatusSnapshot {
     pub dir: Option<String>,
     pub branch: Option<BranchLabel>,
     pub diff: Option<git::Diff>,
-    pub model: String,
+    pub model: Option<String>,
     pub ctx_size: i64,
     pub speed: Option<&'static str>,
     pub context: Option<i64>,
@@ -52,7 +52,30 @@ pub fn seconds(now: SystemTime) -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
+pub fn millis(now: SystemTime) -> i64 {
+    now.duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
 impl StatusSnapshot {
+    /// Drop what settings hide that the hosts collect anyway, so the layout
+    /// draws whatever is left.
+    pub fn keep_visible(&mut self, settings: &Settings) {
+        let hide = &settings.hide;
+        if hide.has("model") {
+            self.model = None;
+        }
+        if hide.has("context") {
+            self.context = None;
+        }
+        if hide.has("cache") {
+            self.cache = None;
+        }
+        if !settings.opted_in("cost") {
+            self.cost_cents = 0;
+        }
+    }
+
     pub fn collect_repo(
         &mut self,
         repo: &Repo,

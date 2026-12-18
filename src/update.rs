@@ -15,7 +15,6 @@
 //! CLAUDE_STATUSLINE_NO_UPDATE=1 turns it off for either host.
 
 use std::env;
-use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
@@ -298,12 +297,7 @@ fn check_writable(exe: &Path) -> Result<(), String> {
 }
 
 fn checksum_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .fold(String::with_capacity(64), |mut s, b| {
-            let _ = write!(s, "{b:02x}");
-            s
-        })
+    crate::input::hex(&Sha256::digest(bytes))
 }
 
 /// Check `binary` against `checksum` (a sha256sum line), stage it beside
@@ -446,11 +440,7 @@ mod tests {
     }
 
     fn sha256_line(bytes: &[u8]) -> Vec<u8> {
-        let hex: String = Sha256::digest(bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        format!("{hex}  asset\n").into_bytes()
+        format!("{}  asset\n", checksum_hex(bytes)).into_bytes()
     }
 
     fn entries(dir: &Path) -> usize {

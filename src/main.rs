@@ -31,6 +31,20 @@ use std::time::SystemTime;
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
+    if let Some(host) = args
+        .first()
+        .and_then(|flag| pr::Host::from_refresh_flag(flag))
+    {
+        if let [_, cwd, branch, number, path] = args.as_slice() {
+            // This process verifies the branch after gh returns. It doesn't
+            // inherit the server's Git timeout across exec.
+            if host == pr::Host::Codex {
+                git::set_timeout(codex::GIT_TIMEOUT);
+            }
+            pr::refresh(cwd, branch, number, path);
+        }
+        return ExitCode::SUCCESS;
+    }
     match args.first().map(String::as_str) {
         None => {}
         Some("--version" | "-V") => {
@@ -60,17 +74,6 @@ fn main() -> ExitCode {
                     ExitCode::FAILURE
                 }
             };
-        }
-        Some(flag @ (claude::PR_REFRESH | codex::PR_REFRESH)) => {
-            if let [_, cwd, branch, number, path] = args.as_slice() {
-                // This process verifies the branch after gh returns. It
-                // doesn't inherit the server's Git timeout across exec.
-                if flag == codex::PR_REFRESH {
-                    git::set_timeout(codex::GIT_TIMEOUT);
-                }
-                pr::refresh(cwd, branch, number, path);
-            }
-            return ExitCode::SUCCESS;
         }
         Some(flag) if flag == update::BACKGROUND_FLAG => {
             let _ = update::run_and_record();

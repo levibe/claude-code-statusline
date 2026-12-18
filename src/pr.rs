@@ -20,13 +20,44 @@ use std::time::{Duration, SystemTime};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-/// Sources that disagree about which PR to look up need separate caches.
-/// The empty namespace preserves the original on-disk cache keys.
+/// The app asking. Each keeps its own cache, since they disagree about which
+/// PR to look up, and its own refresh flag, since only Codex bounds Git.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Host {
+    Claude,
+    Codex,
+}
+
+impl Host {
+    /// The empty namespace preserves the original on-disk cache keys.
+    fn namespace(self) -> &'static str {
+        match self {
+            Host::Claude => "",
+            Host::Codex => "codex",
+        }
+    }
+
+    pub fn refresh_flag(self) -> &'static str {
+        match self {
+            Host::Claude => "--background-pr",
+            Host::Codex => "--background-codex-pr",
+        }
+    }
+
+    pub fn from_refresh_flag(flag: &str) -> Option<Self> {
+        [Host::Claude, Host::Codex]
+            .into_iter()
+            .find(|host| host.refresh_flag() == flag)
+    }
+}
+
 pub struct Request {
     pub number: Option<i64>,
-    pub namespace: &'static str,
-    pub refresh_flag: &'static str,
+    pub host: Host,
 }
+
+/// The failed check's label when its name can't be shown.
+pub const UNNAMED_CHECK: &str = "a check";
 
 /// Cache key for the PR number the refresh was asked about (null for the
 /// branch's own), next to gh's fields.
@@ -76,10 +107,11 @@ pub struct Status {
 /// the background when the cache is stale or about a different PR.
 pub fn status(cwd: &str, branch: &str, lookup: Request) -> Option<Status> {
     let payload_pr = lookup.number;
-    let path =
-        crate::update::cache_dir()?
-            .join("pr")
-            .join(cache_key(cwd, branch, lookup.namespace));
+    let path = crate::update::cache_dir()?.join("pr").join(cache_key(
+        cwd,
+        branch,
+        lookup.host.namespace(),
+    ));
     let cache = read_cache(&path);
     let status = parse(&cache);
 
@@ -304,7 +336,7 @@ fn spawn_refresh(cwd: &str, branch: &str, lookup: Request, path: &Path) {
         return;
     };
     let number = lookup.number.map(|n| n.to_string()).unwrap_or_default();
-    crate::run::spawn_self([lookup.refresh_flag, cwd, branch, &number, path]);
+    crate::run::spawn_self([lookup.host.refresh_flag(), cwd, branch, &number, path]);
 }
 
 fn cache_key(cwd: &str, branch: &str, namespace: &str) -> String {
@@ -316,10 +348,7 @@ fn cache_key(cwd: &str, branch: &str, namespace: &str) -> String {
         h.update([0]);
         h.update(namespace.as_bytes());
     }
-    h.finalize()[..8]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    crate::input::hex(&h.finalize()[..8])
 }
 
 fn parse(pr: &Value) -> Option<Status> {
@@ -372,7 +401,7 @@ fn parse(pr: &Value) -> Option<Status> {
         [] => {}
         [(name, link)] => {
             // Check names and links are text anyone with a workflow can set
-            let name = crate::input::printable(name).unwrap_or_else(|| "a check".to_owned());
+            let name = crate::input::printable(name).unwrap_or_else(|| UNNAMED_CHECK.to_owned());
             let link = if is_link(link) { *link } else { &checks_url };
             return status(State::CheckFailed(name), link);
         }
@@ -420,11 +449,7 @@ mod tests {
         let codex = cache_key("/r", "main", "codex");
         assert_ne!(claude, codex);
         // Claude Code's cache keeps the name it had before Codex support
-        let key: String = Sha256::digest(b"/r\0main")[..8]
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        assert_eq!(claude, key);
+        assert_eq!(claude, crate::input::hex(&Sha256::digest(b"/r\0main")[..8]));
     }
 
     fn merge(mut base: Value, extra: Value) -> Value {

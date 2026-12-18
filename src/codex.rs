@@ -25,8 +25,6 @@ use crate::status::{Repo, StatusSnapshot};
 use crate::tpm::{self, WINDOW_MS};
 use crate::{Settings, pr, render, run, update};
 
-pub const PR_REFRESH: &str = "--background-codex-pr";
-
 const URI: &str = "ui://claude-code-statusline/footer";
 const TOOL: &str = "statusline";
 const STATE_KEY: &str = "com.openai/codex-statusline-state";
@@ -134,7 +132,7 @@ fn respond(
                 .and_then(|m| m.get(STATE_KEY))
                 .unwrap_or(&Value::Null);
             let status = snapshot(state, server, now);
-            let lines = render::fields(&status, &server.settings);
+            let lines = render::fields(&status, &server.settings.glyphs);
             Ok(json!({ "contents": [{
                 "uri": URI,
                 "mimeType": "application/json",
@@ -149,7 +147,7 @@ fn respond(
 /// Normalize the displayed thread. Leave unavailable indicators absent.
 fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapshot {
     let settings = &server.settings;
-    let at = |path: &[&str]| path.iter().try_fold(state, |v, key| v.get(key));
+    let at = |path: &[&str]| crate::input::at(state, path);
     let text = |path: &[&str]| at(path).and_then(Value::as_str);
     let number = |path: &[&str]| at(path).and_then(Value::as_f64);
     let context = |key| number(&["thread", "usage", "context", key]);
@@ -172,10 +170,9 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
         && !thread.is_empty()
         && let Some(total) = total
     {
-        let now_ms = now
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis() as i64);
-        status.tpm = server.meters.tpm(thread, work(total), now_ms);
+        status.tpm = server
+            .meters
+            .tpm(thread, work(total), crate::status::millis(now));
     }
     if settings.opted_in("session") {
         // Bound the work before display-width truncation. A name can have
@@ -184,16 +181,16 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
             .filter(|s| s.len() <= TEXT_LIMIT)
             .and_then(printable);
     }
-    status.model = text(&["thread", "model", "display_name"])
+    let mut model = text(&["thread", "model", "display_name"])
         .and_then(printable)
         .unwrap_or_else(|| "unknown".to_owned());
-    if !settings.hide.has("model")
-        && !settings.hide.has("reasoning")
+    if !settings.hide.has("reasoning")
         && let Some(level) = text(&["thread", "model", "reasoning_level"]).and_then(printable)
     {
-        status.model.push(' ');
-        status.model.push_str(&level);
+        model.push(' ');
+        model.push_str(&level);
     }
+    status.model = Some(model);
     if !settings.hide.has("fast") {
         status.speed = speed(&state["thread"]["model"]);
     }
@@ -219,11 +216,11 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
         cwd,
         pr::Request {
             number: None,
-            namespace: "codex",
-            refresh_flag: PR_REFRESH,
+            host: pr::Host::Codex,
         },
     );
     prepare_labels(&mut status);
+    status.keep_visible(settings);
     status
 }
 
@@ -236,7 +233,7 @@ fn prepare_labels(status: &mut StatusSnapshot) {
     }) = &mut status.pr
         && name.len() > TEXT_LIMIT
     {
-        *name = "a check".to_owned();
+        *name = pr::UNNAMED_CHECK.to_owned();
     }
     if let Some(branch) = &mut status.branch {
         branch.name = printable(&branch.name).unwrap_or_default();
@@ -411,7 +408,7 @@ mod tests {
             ..StatusSnapshot::default()
         };
         prepare_labels(&mut status);
-        let rows = render::fields(&status, &Settings::default());
+        let rows = render::fields(&status, &render::Glyphs::default());
         let labels = &rows[0][0].spans;
         assert_eq!(labels[0].text, "⧉ dir[0m");
         assert_eq!(labels[2].text, "fixabc");

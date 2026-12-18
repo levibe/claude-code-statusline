@@ -1,5 +1,21 @@
 //! Validation and normalization shared by the two input formats.
 
+/// Lowercase hex, two digits a byte.
+pub fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    bytes
+        .iter()
+        .fold(String::with_capacity(bytes.len() * 2), |mut s, b| {
+            let _ = write!(s, "{b:02x}");
+            s
+        })
+}
+
+/// The JSON value at a path of object keys.
+pub fn at<'a>(root: &'a serde_json::Value, path: &[&str]) -> Option<&'a serde_json::Value> {
+    path.iter().try_fold(root, |v, key| v.get(key))
+}
+
 pub fn cost_cents(usd: Option<f64>) -> i64 {
     usd.filter(|&usd| usd > 0.0 && usd < 1e9)
         .map_or(0, |usd| (usd * 100.0 + 0.5).floor() as i64)

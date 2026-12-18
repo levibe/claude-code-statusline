@@ -6,7 +6,6 @@
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
-use crate::Settings;
 use crate::git::Diff;
 use crate::status::{BranchLabel, StatusSnapshot};
 
@@ -211,11 +210,10 @@ fn middle_truncate(s: &str) -> String {
 }
 
 /// Pure layout. No file access, refreshes, clock reads or output encoding.
-pub fn fields(status: &StatusSnapshot, settings: &Settings) -> Rows {
+pub fn fields(status: &StatusSnapshot, g: &Glyphs) -> Rows {
     let mut first = Vec::new();
     let mut second = Vec::new();
 
-    let g = &settings.glyphs;
     // Marked with @, as Claude Code marks sessions
     if let Some(name) = &status.name {
         first.push(Field::colored(DIM, format!("@{}", middle_truncate(name))));
@@ -240,31 +238,25 @@ pub fn fields(status: &StatusSnapshot, settings: &Settings) -> Rows {
     first.extend(status.diff.as_ref().and_then(diff));
     // Fast mode follows the model and its effort, as Codex's own footer
     // shows them: gpt-5.5 high fast
-    if !settings.hide.has("model") {
-        first.push(model(g, &status.model, status.speed, status.ctx_size));
-    } else if let Some(speed) = status.speed {
-        first.push(Field::plain(speed));
+    match (&status.model, status.speed) {
+        (Some(name), speed) => first.push(model(g, name, speed, status.ctx_size)),
+        (None, Some(speed)) => first.push(Field::plain(speed)),
+        (None, None) => {}
     }
-    if !settings.hide.has("context")
-        && let Some(used) = status.context
-    {
+    if let Some(used) = status.context {
         first.push(context(used.clamp(0, 100)));
     }
     if let Some(percent) = status.cache_hit {
         first.push(Field::plain(format!("{percent}% cached")));
     }
     first.extend(tpm(g, status.tpm));
-    if settings.opted_in("cost") {
-        first.extend(cost(status.cost_cents));
-    }
+    first.extend(cost(status.cost_cents));
 
     second.extend(status.pr.as_ref().map(pr));
     for limit in &status.limits {
         second.push(rate_window(limit.label, limit.percent, limit.remaining));
     }
-    if !settings.hide.has("cache")
-        && let Some(c) = &status.cache
-    {
+    if let Some(c) = &status.cache {
         second.extend(cache(c.warm, c.remaining));
     }
     if let Some(value) = status.credits {
@@ -484,7 +476,7 @@ mod tests {
                 removed: 2,
                 capped: false,
             }),
-            model: "test".into(),
+            model: Some("test".into()),
             context: Some(75),
             pr: Some(crate::pr::Status {
                 number: 7,
@@ -493,7 +485,7 @@ mod tests {
             }),
             ..StatusSnapshot::default()
         };
-        let [first, second] = fields(&snapshot, &Settings::default());
+        let [first, second] = fields(&snapshot, &PLAIN);
         let mut changes = Field::colored(GREEN, "+3");
         changes.append(RED, "-2");
         assert_eq!(
