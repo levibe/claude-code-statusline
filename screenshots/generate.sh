@@ -119,8 +119,9 @@ ansi_to_html() {
 
 # ─── Rendering ───
 
-# Geometry matches a Claude Code prompt box in Cursor at 1x: 685px wide,
-# 100px tall for a one-line statusline, plus 18px per extra line.
+# Geometry matches a Claude Code prompt box in Cursor at 1x: 685px wide (or
+# $WIDTH, for a line that needs more), 100px tall for a one-line statusline,
+# plus 18px per extra line.
 render() {
   name=$1; cwd=$2; sid="screenshot-$name"
   rm -f /tmp/claude-code-statusline-*-"$sid" /tmp/claude-code-statusline-*-"$sid".restart
@@ -204,6 +205,7 @@ render() {
   <div class="rule"></div>
 EOF
     # Before the line, so Chrome lays out its icons with the font loaded
+    [ "$WIDTH" = 685 ] || printf '  <style>.card { width: %spx; }</style>\n' "$WIDTH"
     if [ -n "$ICONS" ]; then
       printf '  <style>@font-face { font-family: "Symbols Nerd Font Mono"; src: url(data:font/ttf;base64,%s); }</style>\n' "$font"
     fi
@@ -236,7 +238,7 @@ screenshot() {
   rm -f "$png"
   "$chrome" --headless=new --disable-gpu --no-first-run --no-default-browser-check \
     --user-data-dir="$tmp/chrome" --hide-scrollbars --default-background-color=00000000 \
-    --force-device-scale-factor=2 --window-size=685,"$height" \
+    --force-device-scale-factor=2 --window-size="$WIDTH","$height" \
     --screenshot="$png" "file://$html" >"$log" 2>&1 &
   pid=$!
   i=0
@@ -257,7 +259,7 @@ screenshot() {
 reset_case() {
   MODEL="Fable 5.2"; USED=8; CTX=200000; TPM=503
   RL5=""; RL5_IN=0; RL7=""; RL7_IN=0; CACHE=""; CACHE_IN=0; COST=""; SHOW=""
-  BIN=""; ICONS=""; SESSION=""; HOST=""
+  BIN=""; ICONS=""; SESSION=""; HOST=""; WIDTH=685
 }
 
 # The case's statusline: the binary when it set BIN, else the script
@@ -327,13 +329,18 @@ run_case() {
     icons-off | icons-on) # session, host and folder, with plain glyphs or Nerd Font icons
       reset_case; USED=34; TPM=4800; SESSION=search-fix; HOST=studio; SHOW=session,host,dir
       [ "$1" = icons-on ] && ICONS=nerd
+      WIDTH=760
       render "$1" "$repo" ;;
+    icons-worktree) # a linked worktree with Nerd Font icons, running hot
+      reset_case; USED=67; TPM=12400; SHOW=dir; ICONS=nerd; RL5=71; RL5_IN=5400; RL7=38; RL7_IN=301000
+      WIDTH=760
+      render icons-worktree "$wt" ;;
     *) echo "unknown case: $1" >&2; exit 1 ;;
   esac
 }
 
 if [ $# -eq 0 ]; then
-  set -- default context rate-limits cache cache-cold worktree context-1m everything icons-off icons-on
+  set -- default context rate-limits cache cache-cold worktree context-1m everything icons-off icons-on icons-worktree
 fi
 # Check the binary before any PNG is rewritten
 case " $* " in *" everything "*)
