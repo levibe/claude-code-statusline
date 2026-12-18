@@ -9,11 +9,24 @@ use std::ffi::OsStr;
 use std::fs::File;
 use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::thread;
+use std::time::Duration;
 
-use crate::render::middle_truncate;
+use crate::run;
+
+/// How long one git command may run, once set. A Claude Code run that hangs
+/// on git is replaced by the next run, but the Codex server refreshes each
+/// folder from one background job at a time, so a git that never returns
+/// would freeze that folder's branch and diff until Codex restarts.
+static TIMEOUT: OnceLock<Duration> = OnceLock::new();
+
+pub fn set_timeout(limit: Duration) {
+    let _ = TIMEOUT.set(limit);
+}
 
 /// Untracked text lines are counted up to this many, then shown as a floor.
 const UNTRACKED_LINE_CAP: u64 = 10_000;
@@ -21,25 +34,35 @@ const UNTRACKED_LINE_CAP: u64 = 10_000;
 /// own heuristic, so untracked files are judged the way tracked ones are).
 const BINARY_SNIFF_BYTES: u64 = 8000;
 
-/// stdout, whatever the exit status; empty when git can't be run.
-fn git_stdout(cwd: &str, args: &[&str]) -> Vec<u8> {
-    Command::new("git")
-        .arg("--no-optional-locks")
+/// Keep empty output distinct from a command that couldn't finish.
+fn git_stdout(cwd: &str, args: &[&str]) -> std::io::Result<Vec<u8>> {
+    git_stdout_within(cwd, args, TIMEOUT.get().copied())
+}
+
+fn git_stdout_within(
+    cwd: &str,
+    args: &[&str],
+    limit: Option<Duration>,
+) -> std::io::Result<Vec<u8>> {
+    let mut cmd = Command::new("git");
+    cmd.arg("--no-optional-locks")
         .arg("-C")
         .arg(cwd)
         .args(args)
         .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .map(|out| out.stdout)
-        .unwrap_or_default()
+        .stderr(Stdio::null());
+    match limit {
+        Some(limit) => run::output_within(&mut cmd, limit),
+        None => cmd.output(),
+    }
+    .map(|out| out.stdout)
 }
 
 /// stdout with trailing newlines removed, whatever the exit status (like a
 /// shell `$(…)`): `rev-parse --abbrev-ref HEAD` in an empty repo fails but
 /// still prints HEAD.
 fn git(cwd: &str, args: &[&str]) -> String {
-    String::from_utf8_lossy(&git_stdout(cwd, args))
+    String::from_utf8_lossy(&git_stdout(cwd, args).unwrap_or_default())
         .trim_end_matches('\n')
         .to_owned()
 }
@@ -50,9 +73,8 @@ pub struct Branch {
     pub detached: bool,
     /// cwd is in a linked worktree rather than the main checkout.
     pub worktree: bool,
-    /// (worktree folder, branch), both middle-truncated, when the folder name
-    /// says something the branch doesn't.
-    pub pair: Option<(String, String)>,
+    /// Worktree folder when its name adds something to the branch name.
+    pub folder: Option<String>,
     /// In a linked worktree, where its main checkout is.
     pub project: Option<Project>,
 }
@@ -134,7 +156,7 @@ fn name(cwd: &str) -> Option<Branch> {
         name,
         detached,
         worktree: false,
-        pair: None,
+        folder: None,
         project: None,
     })
 }
@@ -161,7 +183,7 @@ fn with_worktree(mut branch: Branch, paths: Option<&str>) -> Branch {
     // goes stale after `git worktree move` and gains suffixes on collisions.
     let folder = toplevel.rsplit('/').next().unwrap_or("");
     if !folder.is_empty() && !folder_matches_branch(folder, &branch.name, common_dir) {
-        branch.pair = Some((middle_truncate(folder), middle_truncate(&branch.name)));
+        branch.folder = Some(folder.to_owned());
     }
     let checkout = repo_path(common_dir);
     branch.project = (!repo_name(common_dir).is_empty() && !toplevel.is_empty()).then(|| Project {
@@ -206,6 +228,7 @@ fn repo_path(common_dir: &str) -> &str {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct Diff {
     pub added: u64,
     pub removed: u64,
@@ -214,30 +237,31 @@ pub struct Diff {
 }
 
 /// Uncommitted changes against HEAD plus untracked files. A binary file
-/// counts as one line added or removed.
-pub fn diff(cwd: &str) -> Diff {
+/// counts as one line added or removed. Discard partial counts on timeout.
+pub fn diff(cwd: &str) -> Option<Diff> {
     // Against HEAD, so in a repo with no commits these fail and print
     // nothing; the -- keeps git from reading HEAD as a path when it isn't a
     // revision. Binary files show in --numstat as "-".
-    let binary = |filter: &str| {
-        git(cwd, &["diff", filter, "--numstat", "HEAD", "--"])
-            .lines()
-            .filter(|l| l.starts_with('-'))
-            .count() as u64
+    let binary = |filter: &str| -> std::io::Result<u64> {
+        let out = git_stdout(cwd, &["diff", filter, "--numstat", "HEAD", "--"])?;
+        Ok(out
+            .split(|&b| b == b'\n')
+            .filter(|l| l.starts_with(b"-"))
+            .count() as u64)
     };
     let (stat, binary_added, binary_removed, listing) = thread::scope(|s| {
-        let stat = s.spawn(|| git(cwd, &["diff", "--shortstat", "HEAD", "--"]));
+        let stat = s.spawn(|| git_stdout(cwd, &["diff", "--shortstat", "HEAD", "--"]));
         let added = s.spawn(|| binary("--diff-filter=AM"));
         let removed = s.spawn(|| binary("--diff-filter=D"));
         let listing = git_stdout(cwd, &["ls-files", "--others", "--exclude-standard", "-z"]);
-        (
-            stat.join().unwrap_or_default(),
-            added.join().unwrap_or(0),
-            removed.join().unwrap_or(0),
-            listing,
-        )
-    });
-    let (added, removed) = parse_shortstat(&stat);
+        Some((
+            stat.join().unwrap().ok()?,
+            added.join().unwrap().ok()?,
+            removed.join().unwrap().ok()?,
+            listing.ok()?,
+        ))
+    })?;
+    let (added, removed) = parse_shortstat(&String::from_utf8_lossy(&stat));
     let mut d = Diff {
         added: added + binary_added,
         removed: removed + binary_removed,
@@ -258,7 +282,7 @@ pub fn diff(cwd: &str) -> Diff {
         lines = UNTRACKED_LINE_CAP;
     }
     d.added += lines;
-    d
+    Some(d)
 }
 
 /// Lines in a text file, counting an unterminated last line, and stopping
@@ -269,7 +293,15 @@ fn count_text_lines(path: &Path, budget: u64) -> Option<u64> {
     if !std::fs::metadata(path).is_ok_and(|m| m.is_file()) {
         return None;
     }
-    let mut file = File::open(path).ok()?;
+    // A file can be replaced by a FIFO between metadata and open.
+    let mut file = File::options()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(path)
+        .ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
     let mut head = Vec::new();
     file.by_ref()
         .take(BINARY_SNIFF_BYTES)
@@ -305,6 +337,26 @@ fn parse_shortstat(stat: &str) -> (u64, u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hung_git_gives_up_at_the_timeout() {
+        // A shell alias stands in for a git that never returns
+        let started = std::time::Instant::now();
+        let out = git_stdout_within(
+            ".",
+            &["-c", "alias.hang=!sleep 5; echo late", "hang"],
+            Some(Duration::from_millis(300)),
+        );
+        assert_eq!(out.unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+        assert!(started.elapsed() < Duration::from_secs(3));
+        // Within the limit, output arrives as usual
+        let out = git_stdout_within(
+            ".",
+            &["-c", "alias.quick=!echo done", "quick"],
+            Some(Duration::from_secs(5)),
+        );
+        assert_eq!(out.unwrap(), b"done\n");
+    }
 
     #[test]
     fn shortstat() {

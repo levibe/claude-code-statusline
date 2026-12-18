@@ -4,12 +4,28 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh
 #
-# Env: CLAUDE_STATUSLINE_INSTALL=/path/to/binary (default ~/.claude/statusline)
+# Add -s -- --codex or -s -- --both to sh to register the Codex provider.
+# Env: CLAUDE_STATUSLINE_INSTALL=/path/to/binary
 #      CLAUDE_CONFIG_DIR, where Claude Code's settings.json is (default ~/.claude)
 
 set -eu
 
 fail() { echo "$*" >&2; exit 1; }
+
+usage='Usage: sh install.sh [--codex | --both]
+  no option  Claude Code (~/.claude/statusline)
+  --codex    Codex CLI (~/.local/bin/statusline)
+  --both     Both apps, one binary (~/.local/bin/statusline)'
+[ "$#" -le 1 ] || fail "$usage"
+mode=${1:-}
+case "$mode" in
+  '') default="$HOME/.claude/statusline" ;;
+  --codex|--both)
+    command -v codex >/dev/null 2>&1 || fail "Install the Codex CLI first."
+    default="$HOME/.local/bin/statusline" ;;
+  -h|--help) printf '%s\n' "$usage"; exit 0 ;;
+  *) fail "$usage" ;;
+esac
 
 case "$(uname -s)" in
   Darwin) os=macos ;;
@@ -24,13 +40,60 @@ esac
 
 asset="claude-code-statusline-$os-$arch"
 base="https://github.com/levibe/claude-code-statusline/releases/latest/download"
-dest="${CLAUDE_STATUSLINE_INSTALL:-$HOME/.claude/statusline}"
+dest="${CLAUDE_STATUSLINE_INSTALL:-$default}"
 case "$dest" in /*) ;; *) dest="$PWD/$dest" ;; esac
+installed=$dest
+server=claude-code-statusline
+check_registration() {
+  register=no
+  # Codex can warn on stderr, so read its answer and its errors apart.
+  errors=$(mktemp) || fail "Couldn't create a temporary file."
+  if current=$(codex mcp get "$server" 2>"$errors"); then found=yes; else found=no; fi
+  error=$(cat "$errors")
+  rm -f "$errors"
+  # Re-adding a server drops its configured environment and other settings.
+  if [ "$found" = yes ]; then
+    conflict="Codex already has a different $server entry. Keep it or run 'codex mcp remove $server' before reinstalling."
+    if [ "$current" = "$server (disabled)" ]; then
+      # Only the JSON output includes the command for a disabled entry.
+      command -v jq >/dev/null 2>&1 ||
+        fail "Enable $server in Codex or install jq to check its path before reinstalling."
+      entry=$(codex mcp get "$server" --json) || fail "Couldn't check the disabled $server entry."
+      printf '%s\n' "$entry" | jq -e --arg path "$installed" '
+        .transport | .type == "stdio" and .command == $path and .args == ["--codex", "--auto-update"]
+      ' >/dev/null || fail "$conflict"
+      register=disabled
+    else
+      path=$(printf '%s\n' "$current" | sed -n 's/^  command: //p')
+      args=$(printf '%s\n' "$current" | sed -n 's/^  args: //p')
+      [ "$path" = "$installed" ] && [ "$args" = "--codex --auto-update" ] || fail "$conflict"
+    fi
+  else
+    # Missing entries and configuration errors both exit with status 1.
+    case "$error" in
+      *"No MCP server named '$server'"*) ;;
+      *)
+        printf '%s\n' "$error" >&2
+        fail "Couldn't check the Codex registration. Fix the Codex error and retry." ;;
+    esac
+    register=yes
+    if [ -z "${CLAUDE_STATUSLINE_INSTALL:-}" ] && { [ -e "$dest" ] || [ -L "$dest" ]; }; then
+      fail "$dest already exists. Set CLAUDE_STATUSLINE_INSTALL to choose the file to install or replace."
+    fi
+  fi
+}
+register=no
+if [ -n "$mode" ]; then
+  check_registration
+fi
 # The path settings.json should run: the one asked for, even when it's a
 # link. Shortened to ~/... when it's plain; quoted whole when the shell would
 # otherwise split or expand it.
 case "$dest" in
-  *[!A-Za-z0-9_./-]*) command="'$dest'" ;;
+  *[!A-Za-z0-9_./-]*)
+    # Quote for the shell first, then escape the command for JSON.
+    command=$(printf '%s\n' "$dest" | sed "s/'/'\\\\''/g")
+    command=$(printf "'%s'\n" "$command" | sed 's/\\/\\\\/g; s/"/\\"/g') ;;
   "$HOME"/*) command="~${dest#"$HOME"}" ;;
   *) command=$dest ;;
 esac
@@ -65,9 +128,52 @@ fi
 
 chmod 755 "$staged"
 version=$("$staged" --version) || fail "The downloaded binary doesn't run on this machine"
-mv -f "$staged" "$dest"
+if [ -n "$mode" ]; then
+  # main can have the new installer before the first compatible release.
+  tools=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' |
+    CLAUDE_STATUSLINE_NO_UPDATE=1 "$staged" --codex 2>/dev/null) || tools=
+  case "$tools" in
+    *'"type":"statusline"'*) ;;
+    *) fail "$version doesn't provide a Codex status line. Wait for a compatible release." ;;
+  esac
+fi
+# A user may have configured the provider while the download was running.
+if [ "$register" = yes ]; then
+  check_registration
+fi
+
+# Keep the previous inode until Codex accepts the new registration.
+previous=
+if [ "$register" = yes ] && [ -e "$dest" ]; then
+  ln "$dest" "$staged.previous" || fail "Couldn't back up $dest."
+  previous=$staged.previous
+fi
+if ! mv -f "$staged" "$dest"; then
+  if [ -n "$previous" ]; then rm -f "$previous"; fi
+  fail "Couldn't install to $dest."
+fi
+if [ "$register" = yes ]; then
+  if ! codex mcp add "$server" -- "$installed" --codex --auto-update </dev/null; then
+    if [ -n "$previous" ]; then
+      mv -f "$previous" "$dest" || fail "Couldn't restore $dest. The previous file is at $previous."
+    else
+      rm -f "$dest"
+    fi
+    fail "Couldn't register the binary with Codex. Fix the Codex error and retry."
+  fi
+  if [ -n "$previous" ]; then rm -f "$previous"; fi
+fi
 
 echo "Installed $version to $dest"
+
+if [ -n "$mode" ]; then
+  if [ "$register" = disabled ]; then
+    printf '\n%s is still disabled. Enable it in Codex before using /statusline.\n' "$server"
+  else
+    printf '\nRestart Codex and select %s in /statusline.\n' "$server"
+  fi
+  [ "$mode" = --both ] || exit 0
+fi
 
 # Claude Code's settings, in CLAUDE_CONFIG_DIR when that's set
 settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"

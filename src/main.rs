@@ -6,7 +6,12 @@
 //! Rate limits show on first use, when on pace, or at 75%+; the cache
 //! countdown in its last 15 minutes and once cold; the binary's version for 15
 //! minutes after it's installed or updates itself. Indicators without data are hidden.
+//!
+//! With --codex it runs as Codex's status line provider instead (codex.rs).
 
+mod ansi;
+mod claude;
+mod codex;
 mod git;
 mod host;
 mod input;
@@ -15,19 +20,31 @@ mod pr;
 mod render;
 mod run;
 mod session;
+mod status;
 mod tpm;
 mod update;
 
 use std::env;
 use std::io::{self, Read, Write};
 use std::process::ExitCode;
-use std::thread;
 use std::time::SystemTime;
-
-use input::Payload;
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
+    if let Some(host) = args
+        .first()
+        .and_then(|flag| pr::Host::from_refresh_flag(flag))
+    {
+        if let [_, cwd, branch, number, path] = args.as_slice() {
+            // This process verifies the branch after gh returns. It doesn't
+            // inherit the server's Git timeout across exec.
+            if host == pr::Host::Codex {
+                git::set_timeout(codex::GIT_TIMEOUT);
+            }
+            pr::refresh(cwd, branch, number, path);
+        }
+        return ExitCode::SUCCESS;
+    }
     match args.first().map(String::as_str) {
         None => {}
         Some("--version" | "-V") => {
@@ -58,20 +75,25 @@ fn main() -> ExitCode {
                 }
             };
         }
-        Some(flag) if flag == pr::BACKGROUND_FLAG => {
-            if let [_, cwd, branch, number, path] = args.as_slice() {
-                pr::refresh(cwd, branch, number, path);
-            }
-            return ExitCode::SUCCESS;
-        }
         Some(flag) if flag == update::BACKGROUND_FLAG => {
             let _ = update::run_and_record();
             return ExitCode::SUCCESS;
         }
+        Some("--codex") => {
+            return match args.get(1).map(String::as_str) {
+                None => codex::serve(false),
+                Some("--auto-update") if args.len() == 2 => codex::serve(true),
+                _ => {
+                    eprintln!("usage: {} --codex [--auto-update]", env!("CARGO_PKG_NAME"));
+                    ExitCode::from(2)
+                }
+            };
+        }
         Some(other) => {
             eprintln!(
-                "unknown argument {other:?}\n\nusage: {} [--version | --update]\n\
-                 Reads the Claude Code statusline payload on stdin.",
+                "unknown argument {other:?}\n\nusage: {} [--version | --update | --codex [--auto-update]]\n\
+                 Reads the Claude Code statusline payload on stdin, or with --codex\n\
+                 serves Codex's status line over MCP.",
                 env!("CARGO_PKG_NAME")
             );
             return ExitCode::from(2);
@@ -84,7 +106,8 @@ fn main() -> ExitCode {
 
     let mut raw = Vec::new();
     let _ = io::stdin().read_to_end(&mut raw);
-    let out = statusline(&Payload::parse(&raw), SystemTime::now());
+    let truecolor = matches!(env::var("COLORTERM").as_deref(), Ok("truecolor" | "24bit"));
+    let out = claude::statusline(&raw, &Settings::from_env(), SystemTime::now(), truecolor);
     let mut stdout = io::stdout().lock();
     let _ = stdout.write_all(out.as_bytes());
     let _ = stdout.flush();
@@ -97,6 +120,7 @@ fn main() -> ExitCode {
 /// CLAUDE_STATUSLINE_SHOW (session, host, dir, cost). A comma-separated list; spaces are
 /// tolerated and unknown names ignored. A hidden indicator also skips the work
 /// behind it.
+#[derive(Clone, Default)]
 struct Names(String);
 
 impl Names {
@@ -118,163 +142,33 @@ impl Names {
     }
 }
 
-/// The folder `dir` names, given where Claude Code started. Git reports
-/// physical paths, so the start and home are resolved before comparing.
-fn dir_name(start: &str, branch: Option<&git::Branch>) -> Option<String> {
-    let home = env::var("HOME").unwrap_or_default();
-    let physical = |p: &str| {
-        std::fs::canonicalize(p)
-            .ok()
-            .and_then(|p| p.to_str().map(str::to_owned))
-            .unwrap_or_else(|| p.to_owned())
-    };
-    match branch.and_then(|b| b.project.as_ref()) {
-        Some(project) if project.contains(&physical(start)) => {
-            input::folder(&project.checkout, &physical(&home))
-        }
-        _ => input::folder(start, &home),
-    }
+#[derive(Default)]
+struct Settings {
+    hide: Names,
+    show: Names,
+    glyphs: render::Glyphs,
 }
 
-fn statusline(p: &Payload, now: SystemTime) -> String {
-    render::use_truecolor(matches!(
-        env::var("COLORTERM").as_deref(),
-        Ok("truecolor" | "24bit")
-    ));
-    let rex = env::var("TERM_PROGRAM").as_deref() == Ok("rex");
-    // Nerd Font icons when asked for, and by default in Rex, which ships the
-    // font
-    let nerd = match env::var("CLAUDE_STATUSLINE_ICONS").as_deref() {
-        Ok("nerd") => true,
-        Ok("plain") => false,
-        _ => rex,
-    };
-    render::use_glyphs(nerd, rex);
-    let hide = Names::from_env("CLAUDE_STATUSLINE_HIDE");
-    let show = Names::from_env("CLAUDE_STATUSLINE_SHOW");
-    let now_s = now
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64);
-    let sid = session::safe_id(&p.session_id);
-    let has_cwd = !p.cwd.is_empty();
-
-    // The transcript scan, the git diff, and the upstream count are
-    // independent of each other and of the branch lookup, so they run
-    // alongside it.
-    let (branch, diff, tpm, ahead_behind) = thread::scope(|s| {
-        let tpm = (!hide.has("tpm"))
-            .then(|| s.spawn(|| tpm::tokens_per_minute(&p.transcript_path, p.duration_ms, now)));
-        let diff = (has_cwd && !hide.has("diff")).then(|| s.spawn(|| git::diff(&p.cwd)));
-        let ahead_behind =
-            (has_cwd && !hide.has("branch")).then(|| s.spawn(|| git::ahead_behind(&p.cwd)));
-        let branch = (has_cwd && ["branch", "diff", "pr"].iter().any(|n| !hide.has(n)))
-            .then(|| git::branch(&p.cwd, !hide.has("branch")))
-            .flatten();
-        (
-            branch,
-            diff.and_then(|h| h.join().ok()),
-            tpm.and_then(|h| h.join().ok()).unwrap_or(0),
-            ahead_behind.and_then(|h| h.join().ok()).flatten(),
-        )
-    });
-
-    let (model, ctx_size) = session::resolve_model(&sid, &p.model, p.ctx_size, p.duration_ms);
-    // Claude Code measures used_percentage against the autocompact window;
-    // the clamp keeps a malformed payload from widening line 1
-    let used = p.used.clamp(0, 100);
-
-    // ─── Line 1: name, host, dir, branch, diff, model, context, tpm, cost ───
-    let mut line1 = Vec::new();
-    if show.has("session")
-        && !hide.has("session")
-        && let Some(name) = session::name(&p.session_id)
-    {
-        line1.push(render::session_name(&name));
-    }
-    if show.has("host")
-        && !hide.has("host")
-        && let Some(name) = host::name()
-    {
-        line1.push(render::host(&name));
-    }
-    // The project's folder: where Claude Code started, or when it started in
-    // a linked worktree the main checkout, since the branch names the worktree
-    let start = if p.project_dir.is_empty() {
-        &p.cwd
-    } else {
-        &p.project_dir
-    };
-    if show.has("dir")
-        && !hide.has("dir")
-        && let Some(name) = dir_name(start, branch.as_ref())
-    {
-        line1.push(render::dir(&name));
-    }
-    if let Some(b) = &branch {
-        if !hide.has("branch") {
-            let marks =
-                ahead_behind.and_then(|(ahead, behind)| render::ahead_behind(ahead, behind));
-            line1.push(render::branch(b) + &marks.unwrap_or_default());
-        }
-        // The diff ran alongside the branch lookup; it shows only in a repo
-        if let Some(d) = diff.as_ref().and_then(render::diff) {
-            line1.push(d);
+impl Settings {
+    fn from_env() -> Self {
+        // Codex passes MCP servers a short list of variables without
+        // TERM_PROGRAM, so there Rex's default needs CLAUDE_STATUSLINE_ICONS.
+        let rex = env::var("TERM_PROGRAM").as_deref() == Ok("rex");
+        // Nerd Font icons when asked for, and by default in Rex, which ships
+        // the font
+        let nerd = match env::var("CLAUDE_STATUSLINE_ICONS").as_deref() {
+            Ok("nerd") => true,
+            Ok("plain") => false,
+            _ => rex,
+        };
+        Self {
+            hide: Names::from_env("CLAUDE_STATUSLINE_HIDE"),
+            show: Names::from_env("CLAUDE_STATUSLINE_SHOW"),
+            glyphs: render::Glyphs::pick(nerd, rex),
         }
     }
-    if !hide.has("model") {
-        line1.push(render::model(&model, ctx_size));
-    }
-    if !hide.has("context") {
-        line1.push(render::context(used));
-    }
-    line1.extend(render::tpm(tpm));
-    if show.has("cost") && !hide.has("cost") {
-        line1.extend(render::cost(p.cost_cents));
-    }
 
-    // ─── Line 2: pull request, rate limits, prompt cache ───
-    let mut line2 = Vec::new();
-    if !hide.has("pr")
-        && let Some(b) = branch.as_ref().filter(|b| !b.detached)
-        && let Some(status) = pr::status(&p.cwd, &b.name, p.pr_number)
-    {
-        line2.push(render::pr(&status));
-    }
-    if !hide.has("limits") && (p.five_hour.is_some() || p.seven_day.is_some()) {
-        let usage = session::UsageState::load(&sid, now_s);
-        let before = line2.len();
-        let windows = [
-            ("5h", &p.five_hour, limits::FIVE_HOUR_S),
-            ("7d", &p.seven_day, limits::SEVEN_DAY_S),
-        ];
-        for (label, window, length) in windows {
-            if let Some((pct, remaining)) = window
-                .as_ref()
-                .and_then(|w| limits::visible(w, length, usage.first_usage, now_s))
-            {
-                line2.push(render::rate_window(label, pct, remaining));
-            }
-        }
-        if line2.len() > before {
-            usage.record_shown(now_s);
-        }
-    }
-    if !hide.has("cache")
-        && let Some(expires) = p.cache_expires
-    {
-        line2.extend(render::cache(p.cache_warm, expires, now_s));
-    }
-    // Binary only: statusline.sh doesn't update itself
-    // A system notice, not an indicator: CLAUDE_STATUSLINE_HIDE doesn't list it
-    if let Some(version) = update::recent_update() {
-        line2.push(render::updated(version));
-    }
-
-    let line1 = line1.join(render::SEP);
-    let line2 = line2.join(render::SEP);
-    match (line1.is_empty(), line2.is_empty()) {
-        (_, true) => line1,
-        (true, false) => line2,
-        (false, false) => format!("{line1}\n{line2}"),
+    fn opted_in(&self, name: &str) -> bool {
+        self.show.has(name) && !self.hide.has(name)
     }
 }

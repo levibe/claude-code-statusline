@@ -7,9 +7,16 @@ bats test/
 cargo build --release && STATUSLINE_BIN=target/release/claude-code-statusline bats test/
 ```
 
-Three differences are deliberate: only the binary shows the update note and the pull request, and only the binary truncates wide names by display width (#55). Where a test expects different output from each, branch on `STATUSLINE_BIN`.
+Four differences are deliberate: only the binary shows the update note and the pull request, serves Codex's status line (`--codex`, tested in `test/codex.bats`), and truncates wide names by display width (#55). Where a test expects different output from each, branch on `STATUSLINE_BIN`.
 
 Before pushing, run what `.github/workflows/ci.yml` runs.
+
+## Codex and installation
+
+- Keep host input in `src/claude.rs` and `src/codex.rs`. Share the layout in `src/render.rs`. Check equivalent rows in `test/codex.bats`.
+- Keep the default install for Claude Code. Only register a Codex provider when Codex confirms it's missing. Preserve existing settings, including disabled providers.
+- Test installer changes in `test/install.bats` with an isolated home. Check lookup errors, rollback after failed registration and a normal retry.
+- Before release, try the shared binary in both apps. Check Codex discovery, selection in `/statusline` and the footer after restart.
 
 ## Copy
 

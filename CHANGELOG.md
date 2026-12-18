@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Show the statusline in the Codex CLI with reasoning effort, Fast mode and optional thread details
+- Install the statusline for Codex with `--codex` or both apps with `--both`
+- Check for updates when the installed Codex statusline starts
+
 ## 1.15.0
 
 ### Added
