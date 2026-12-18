@@ -47,7 +47,7 @@ pub fn use_glyphs(nerd: bool, rex: bool) {
 }
 
 /// Line 1's glyphs. `folder` leads the folder's name and `folder_mark`
-/// follows it.
+/// follows it; `folder` and `model` carry their own space before the name.
 struct Glyphs {
     host: &'static str,
     folder: &'static str,
@@ -64,7 +64,7 @@ const PLAIN: Glyphs = Glyphs {
     folder_mark: "/", // as ls -F marks folders
     main: "⌥",
     worktree: "⧉",
-    model: "✦",
+    model: "✦ ",
     tpm: "ϟ",
 };
 
@@ -91,8 +91,11 @@ const NERD: Glyphs = Glyphs {
     folder_mark: "",
     main: "\u{F062C}",     // md-source_branch
     worktree: "\u{F0CCF}", // md-source_repository
-    model: "\u{F0AE2}",    // md-star_four_points
-    tpm: "\u{F140B}",      // md-lightning_bolt
+    // md-star_four_points, then a no-break space: Rex draws an icon followed
+    // by a plain space across two cells, and this square one would then touch
+    // the name. One cell keeps it smaller, with a gap like the other icons'.
+    model: "\u{F0AE2}\u{A0}",
+    tpm: "\u{F140B}", // md-lightning_bolt
 };
 
 fn glyphs() -> &'static Glyphs {
@@ -275,7 +278,7 @@ pub fn model(name: &str, ctx_size: i64) -> String {
     } else {
         String::new()
     };
-    format!("{LIGHT}{} {name}{RESET}{one_m}", glyphs().model)
+    format!("{LIGHT}{}{name}{RESET}{one_m}", glyphs().model)
 }
 
 /// A 5-character bar in 4 shades (░▒▓█), 20 visual steps.

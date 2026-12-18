@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Draw the model icon smaller in Rex, so it no longer touches the model's name
+
 ## 1.15.0
 
 ### Added
