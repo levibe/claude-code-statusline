@@ -238,10 +238,11 @@ pub fn fields(status: &StatusSnapshot, settings: &Settings) -> Rows {
         first.push(branch(label, g));
     }
     first.extend(status.diff.as_ref().and_then(diff));
+    // Fast mode follows the model and its effort, as Codex's own footer
+    // shows them: gpt-5.5 high fast
     if !settings.hide.has("model") {
-        first.push(model(g, &status.model, status.ctx_size));
-    }
-    if let Some(speed) = status.speed {
+        first.push(model(g, &status.model, status.speed, status.ctx_size));
+    } else if let Some(speed) = status.speed {
         first.push(Field::plain(speed));
     }
     if !settings.hide.has("context")
@@ -342,8 +343,11 @@ fn diff(d: &Diff) -> Option<Field> {
     (!field.spans.is_empty()).then_some(field)
 }
 
-fn model(g: &Glyphs, name: &str, ctx_size: i64) -> Field {
+fn model(g: &Glyphs, name: &str, speed: Option<&str>, ctx_size: i64) -> Field {
     let mut field = Field::colored(LIGHT, format!("{} {name}", g.model));
+    if let Some(speed) = speed {
+        field.append(LIGHT, speed);
+    }
     if ctx_size >= 1_000_000 {
         field.append(LIGHT, "1M");
     }

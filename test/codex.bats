@@ -82,7 +82,7 @@ JSON
 {"thread":{"model":{"display_name":"gpt-test","reasoning_level":"high","service_tier":"priority"},"usage":{"context":{}}}}
 {"thread":{"model":{"display_name":"gpt-test","service_tier":"standard"},"usage":{"context":{"used_percentage":0}}}}
 JSON
-  [ "$output" = $'1 ✦ gpt-test high  fast\n2 ✦ gpt-test  ░░░░░ 0%' ]
+  [ "$output" = $'1 ✦ gpt-test high fast\n2 ✦ gpt-test  ░░░░░ 0%' ]
 }
 
 @test "codex: optional indicators, computed context and settings" {
