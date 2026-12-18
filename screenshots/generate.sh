@@ -165,6 +165,12 @@ render() {
   lines=$(printf '%s\n' "$ansi" | wc -l | tr -d ' ')
   height=$((100 + (lines - 1) * 18))
   html="$tmp/$name.html"
+  font=""
+  if [ -n "$ICONS" ]; then
+    font_file=$(nerd_font)
+    [ -r "$font_file" ] || { echo "can't read the Nerd Font: $font_file" >&2; exit 1; }
+    font=$(base64 < "$font_file" | tr -d '\n')
+  fi
 
   {
     cat <<'EOF'
@@ -198,9 +204,7 @@ render() {
 EOF
     # Before the line, so Chrome lays out its icons with the font loaded
     if [ -n "$ICONS" ]; then
-      printf '  <style>@font-face { font-family: "Symbols Nerd Font Mono"; src: url(data:font/ttf;base64,'
-      base64 < "$(nerd_font)" | tr -d '\n'
-      printf '); }</style>\n'
+      printf '  <style>@font-face { font-family: "Symbols Nerd Font Mono"; src: url(data:font/ttf;base64,%s); }</style>\n' "$font"
     fi
     printf '  <pre class="status">\n'
     printf '%s\n' "$ansi" | ansi_to_html
