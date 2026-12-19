@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.15.1
 
-### Changed
+### Fixed
 
-- Draw the model icon smaller in Rex, so it no longer touches the model's name
+- Leave a gap between the model icon and the model's name in Rex
 
 ## 1.15.0
 
