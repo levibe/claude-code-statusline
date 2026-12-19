@@ -180,9 +180,9 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 
 | Name | Shows |
 |---|---|
-| `session` | Session name, first on line 1. Read from Claude Code's undocumented session files |
+| `session` | Session or thread name, first on line 1. In Claude Code, read from its undocumented session files |
 | `host` | This machine's name, after the session name: its computer name on macOS, its pretty hostname on Linux if set, else its hostname. Set `CLAUDE_STATUSLINE_HOST` to show a name of your own, such as `studio` |
-| `dir` | Folder Claude Code started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the host |
+| `dir` | Folder Claude Code or Codex started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the host |
 | `cost` | Session cost, last on line 1. Claude Code's estimate at API prices, not what a subscription bills |
 
 ### Icons

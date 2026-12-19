@@ -16,6 +16,7 @@ const YELLOW: Fg = Fg::new(220);
 const GREEN: Fg = Fg::new(114);
 const WHITE: Fg = Fg::new(255);
 const LIGHT: Fg = Fg::new(252);
+const CYAN: Fg = Fg::new(116);
 const COUNTDOWN: Fg = Fg::faint(249);
 
 /// Line 1's glyphs. `folder` leads the folder's name and `folder_mark`
@@ -300,7 +301,7 @@ fn branch(b: &BranchLabel, g: &Glyphs) -> Field {
     let (glyph, color) = if b.worktree {
         (g.worktree, Fg::new(182)) // a parallel copy of the repo, light mauve
     } else {
-        (g.main, Fg::new(116)) // main checkout, cyan
+        (g.main, CYAN) // main checkout
     };
     let mut field = if let Some(folder) = &b.folder {
         let mut pair = Field::colored(color, format!("{glyph} {}", middle_truncate(folder)));
@@ -338,7 +339,7 @@ fn diff(d: &Diff) -> Option<Field> {
 fn model(g: &Glyphs, name: &str, speed: Option<&str>, ctx_size: i64) -> Field {
     let mut field = Field::colored(LIGHT, format!("{} {name}", g.model));
     if let Some(speed) = speed {
-        field.append(LIGHT, speed);
+        field.append(CYAN, speed);
     }
     if ctx_size >= 1_000_000 {
         field.append(LIGHT, "1M");
@@ -500,6 +501,13 @@ mod tests {
             second,
             [Field::colored(GREEN, "#7 ready to merge").linked(url)]
         );
+    }
+
+    #[test]
+    fn fast_mode_joins_the_model_in_cyan() {
+        let mut field = Field::colored(LIGHT, "✦ gpt high");
+        field.append(CYAN, "fast");
+        assert_eq!(model(&PLAIN, "gpt high", Some("fast"), 0), field);
     }
 
     #[test]
