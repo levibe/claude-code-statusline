@@ -5,7 +5,7 @@ load 'helpers'
 # Nerd Font icons (Material Design), as their UTF-8 bytes
 FOLDER=$(printf '\363\260\211\226')    # md-folder_outline
 MAIN=$(printf '\363\260\230\254')      # md-source_branch
-WORKTREE=$(printf '\363\260\263\217')  # md-source_repository
+WORKTREE=$(printf '\363\260\214\250')  # md-layers
 MODEL=$(printf '\363\260\253\242\302\240') # md-star_four_points, then a no-break space
 BOLT=$(printf '\363\261\220\213')      # md-lightning_bolt
 

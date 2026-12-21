@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Use a bolder Nerd Font icon for worktrees
+
 ## 1.15.1
 
 ### Fixed
