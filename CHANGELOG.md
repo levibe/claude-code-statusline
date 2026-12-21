@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Use a bolder Nerd Font icon for worktrees
+- Replace the worktree Nerd Font icon with one that reads better at small sizes
 
 ## 1.15.1
 
