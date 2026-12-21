@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Replace the worktree Nerd Font icon with layers, which is easier to read
+- Change the Nerd Font icon for worktrees from a repository tile to stacked layers
 
 ## 1.15.1
 
