@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Change the Nerd Font icon for worktrees from a repository tile to stacked layers
+
 ## 1.15.1
 
 ### Fixed
