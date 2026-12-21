@@ -20,7 +20,7 @@ const CYAN: Fg = Fg::new(116);
 const COUNTDOWN: Fg = Fg::faint(249);
 
 /// Line 1's glyphs. `folder` leads the folder's name and `folder_mark`
-/// follows it.
+/// follows it; `folder` and `model` carry their own space before the name.
 #[derive(Clone, Copy)]
 pub struct Glyphs {
     host: &'static str,
@@ -55,7 +55,7 @@ const PLAIN: Glyphs = Glyphs {
     folder_mark: "/", // as ls -F marks folders
     main: "⌥",
     worktree: "⧉",
-    model: "✦",
+    model: "✦ ",
     tpm: "ϟ",
 };
 
@@ -82,8 +82,11 @@ const NERD: Glyphs = Glyphs {
     folder_mark: "",
     main: "\u{F062C}",     // md-source_branch
     worktree: "\u{F0CCF}", // md-source_repository
-    model: "\u{F0AE2}",    // md-star_four_points
-    tpm: "\u{F140B}",      // md-lightning_bolt
+    // md-star_four_points, then a no-break space: Rex draws an icon followed
+    // by a plain space across two cells, and this square one would then touch
+    // the name. One cell keeps it smaller, with a gap like the other icons'.
+    model: "\u{F0AE2}\u{A0}",
+    tpm: "\u{F140B}", // md-lightning_bolt
 };
 
 pub type Rows = [Vec<Field>; 2];
@@ -337,7 +340,7 @@ fn diff(d: &Diff) -> Option<Field> {
 }
 
 fn model(g: &Glyphs, name: &str, speed: Option<&str>, ctx_size: i64) -> Field {
-    let mut field = Field::colored(LIGHT, format!("{} {name}", g.model));
+    let mut field = Field::colored(LIGHT, format!("{}{name}", g.model));
     if let Some(speed) = speed {
         field.append(CYAN, speed);
     }

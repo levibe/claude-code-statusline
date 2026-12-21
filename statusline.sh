@@ -32,7 +32,10 @@ if [ -n "$nerd" ]; then
   folder_mark=''
   main_glyph='\363\260\230\254'      # md-source_branch
   worktree_glyph='\363\260\263\217'  # md-source_repository
-  model_glyph='\363\260\253\242'     # md-star_four_points
+  # md-star_four_points, then a no-break space: Rex draws an icon followed
+  # by a plain space across two cells, and this square one would then touch
+  # the name. One cell keeps it smaller, with a gap like the other icons'.
+  model_glyph='\363\260\253\242\302\240'
   tpm_glyph='\363\261\220\213'       # md-lightning_bolt
 else
   host_glyph='⌂'
@@ -44,7 +47,7 @@ else
   # font, wider than its cell, over the space that follows. Remove (here and
   # in src/render.rs) once Rex fits it to the cell.
   [ "${TERM_PROGRAM:-}" = rex ] && worktree_glyph='⧉ '
-  model_glyph='✦'
+  model_glyph='✦ '
   tpm_glyph='ϟ'
 fi
 
@@ -810,7 +813,7 @@ if [ -n "$diff_stat" ]; then
   emit '%b' "$diff_stat"
 fi
 if ! hidden model; then
-  emit "${light}${model_glyph} %s${reset}" "$model"
+  emit "${light}${model_glyph}%s${reset}" "$model"
   if [ "$ctx_size" -ge 1000000 ] 2>/dev/null; then
     printf " ${light}1M${reset}"
   fi

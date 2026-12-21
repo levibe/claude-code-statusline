@@ -8,6 +8,12 @@
 - Install the statusline for Codex with `--codex` or both apps with `--both`
 - Check for updates when the installed Codex statusline starts
 
+## 1.15.1
+
+### Fixed
+
+- Leave a gap between the model icon and the model's name in Rex
+
 ## 1.15.0
 
 ### Added

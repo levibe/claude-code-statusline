@@ -6,7 +6,7 @@ load 'helpers'
 FOLDER=$(printf '\363\260\211\226')    # md-folder_outline
 MAIN=$(printf '\363\260\230\254')      # md-source_branch
 WORKTREE=$(printf '\363\260\263\217')  # md-source_repository
-MODEL=$(printf '\363\260\253\242')     # md-star_four_points
+MODEL=$(printf '\363\260\253\242\302\240') # md-star_four_points, then a no-break space
 BOLT=$(printf '\363\261\220\213')      # md-lightning_bolt
 
 # This machine's OS logo
@@ -28,7 +28,7 @@ os_logo() {
 @test "icons: CLAUDE_STATUSLINE_ICONS=nerd swaps the model and throughput glyphs" {
   add_message 10 0 0 1000 500
   CLAUDE_STATUSLINE_ICONS=nerd run run_tpm
-  [ "$(plain)" = "$MODEL Opus 4.6  █░░░░ 25%  $BOLT 500 tpm" ]
+  [ "$(plain)" = "${MODEL}Opus 4.6  █░░░░ 25%  $BOLT 500 tpm" ]
 }
 
 @test "icons: a colored bolt keeps its color" {
@@ -40,26 +40,26 @@ os_logo() {
 @test "icons: the branch and a worktree" {
   make_git_repo
   CLAUDE_STATUSLINE_ICONS=nerd run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
-  [[ "$(plain)" == "$MAIN main  $MODEL Opus 4.6"* ]] || false
+  [[ "$(plain)" == "$MAIN main  ${MODEL}Opus 4.6"* ]] || false
   make_worktree wt-alpha -b feature
   CLAUDE_STATUSLINE_ICONS=nerd run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_WORKTREE"
-  [[ "$(plain)" == "$WORKTREE wt-alpha feature  $MODEL Opus 4.6"* ]] || false
+  [[ "$(plain)" == "$WORKTREE wt-alpha feature  ${MODEL}Opus 4.6"* ]] || false
 }
 
 @test "icons: the folder leads its name instead of a trailing slash" {
   CLAUDE_STATUSLINE_ICONS=nerd CLAUDE_STATUSLINE_SHOW=dir run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 /work/my-project
-  [ "$(plain)" = "$FOLDER my-project  $MODEL Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "$FOLDER my-project  ${MODEL}Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "icons: the host shows this machine's OS logo" {
   CLAUDE_STATUSLINE_HOST=studio CLAUDE_STATUSLINE_ICONS=nerd CLAUDE_STATUSLINE_SHOW=host run run_sl
-  [ "$(plain)" = "$(os_logo) studio  $MODEL Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "$(os_logo) studio  ${MODEL}Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "icons: the session name keeps @" {
   make_registry "$TEST_SID" extension-69
   CLAUDE_STATUSLINE_ICONS=nerd CLAUDE_STATUSLINE_SHOW=session run run_sl
-  [ "$(plain)" = "@extension-69  $MODEL Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "@extension-69  ${MODEL}Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "icons: on by default in Rex, which ships the font, and off with plain" {
@@ -68,7 +68,7 @@ os_logo() {
   export TERM_PROGRAM=rex
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_WORKTREE"
   # No padding: the icon fits its cell
-  [[ "$(plain)" == "$WORKTREE wt-alpha feature  $MODEL Opus 4.6"* ]] || false
+  [[ "$(plain)" == "$WORKTREE wt-alpha feature  ${MODEL}Opus 4.6"* ]] || false
   CLAUDE_STATUSLINE_ICONS=plain run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_WORKTREE"
   [[ "$(plain)" == "⧉  wt-alpha feature  ✦ Opus 4.6"* ]] || false
 }
@@ -77,5 +77,5 @@ os_logo() {
   CLAUDE_STATUSLINE_ICONS=fancy run run_sl
   [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%" ]
   TERM_PROGRAM=rex CLAUDE_STATUSLINE_ICONS=fancy run run_sl
-  [ "$(plain)" = "$MODEL Opus 4.6  █░░░░ 25%" ]
+  [ "$(plain)" = "${MODEL}Opus 4.6  █░░░░ 25%" ]
 }

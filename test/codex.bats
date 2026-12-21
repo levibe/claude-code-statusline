@@ -134,8 +134,8 @@ JSON
     Darwin) logo=$(printf '\363\260\200\265') ;; # md-apple
     *) logo=$(printf '\363\260\214\275') ;;      # md-linux
   esac
-  model=$(printf '\363\260\253\242') # md-star_four_points
-  [ "$output" = "1 $logo studio  $model gpt-test" ]
+  model=$(printf '\363\260\253\242\302\240') # md-star_four_points, then a no-break space
+  [ "$output" = "1 $logo studio  ${model}gpt-test" ]
 }
 
 @test "codex: skip oversized workspace paths before truncation" {
