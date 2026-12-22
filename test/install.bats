@@ -53,7 +53,7 @@ case "$2" in
     if [ -f "$CODEX_HOME/stop-before-add" ]; then kill -TERM "$PPID"; exit 0; fi
     if [ -f "$CODEX_HOME/stop-after-add" ]; then kill -TERM "$PPID"; fi
     printf '  command: %s\n  args: %s %s\n' "$5" "$6" "$7" > "$CODEX_HOME/registered"
-    ;;
+    [ ! -f "$CODEX_HOME/fail-after-add" ] || exit 1 ;;
   *) exit 1 ;;
 esac
 SH
@@ -194,6 +194,13 @@ SH
   cmp "$ASSET" "$shared"
   grep -Fx "  command: $shared" "$CODEX_HOME/registered"
   [ "$(ls -A "$(dirname "$shared")")" = statusline ]
+}
+
+@test "install: Codex failing after it saved the registration keeps the binary" {
+  touch "$CODEX_HOME/fail-after-add"
+  run sh "$installer" --codex
+  [ "$status" -eq 0 ]
+  cmp "$ASSET" "$shared"
 }
 
 @test "install: failed registration restores an existing Claude binary" {

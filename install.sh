@@ -128,13 +128,13 @@ rollback() {
     rm -f "$dest"
   fi
 }
+# Codex can save the registration and then fail or be interrupted
+registered() {
+  codex mcp get "$server" </dev/null 2>/dev/null | grep -Fqx "  command: $installed"
+}
 cleanup() {
   trap '' HUP INT TERM
-  # Interrupted: Codex may have saved the registration already
-  if [ "$pending" = yes ] &&
-    ! codex mcp get "$server" </dev/null 2>/dev/null | grep -Fqx "  command: $installed"; then
-    rollback
-  fi
+  if [ "$pending" = yes ] && ! registered; then rollback; fi
   rm -f "$staged"
   if [ -n "$previous" ]; then rm -f "$previous"; fi
 }
@@ -183,7 +183,7 @@ if ! mv -f "$staged" "$dest"; then
   fail "Couldn't install to $dest."
 fi
 if [ "$register" = yes ]; then
-  if ! codex mcp add "$server" -- "$installed" --codex --auto-update </dev/null; then
+  if ! codex mcp add "$server" -- "$installed" --codex --auto-update </dev/null && ! registered; then
     rollback
     fail "Couldn't register the binary with Codex. Fix the Codex error and retry."
   fi
