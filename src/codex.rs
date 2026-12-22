@@ -186,8 +186,10 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
             .filter(|s| s.len() <= TEXT_LIMIT)
             .and_then(printable);
     }
+    // GPT-6.3-Astra reads as an id; spaces match Claude's names
     status.model = text(&["thread", "model", "display_name"])
         .and_then(printable)
+        .map(|name| name.replace('-', " "))
         .or_else(|| Some("unknown".to_owned()));
     if settings.opted_in("effort") {
         status.effort = text(&["thread", "model", "reasoning_level"]).and_then(printable);
@@ -442,7 +444,7 @@ mod tests {
         let text = reply["result"]["contents"][0]["text"].as_str().unwrap();
         let tree: Value = serde_json::from_str(text).unwrap();
         let flat = tree.to_string();
-        assert!(flat.contains("✦ gpt-6.2-sol"), "{flat}");
+        assert!(flat.contains("✦ gpt 6.2 sol"), "{flat}");
         assert!(flat.contains("██░░░ 42%"), "{flat}");
     }
 }

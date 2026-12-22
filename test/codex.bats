@@ -80,9 +80,9 @@ JSON
 @test "codex: effort and Fast mode are off by default" {
   local thread='{"thread":{"model":{"display_name":"gpt-test","reasoning_level":"high","service_tier":"priority"}}}'
   run read_footer <<<"$thread"
-  [ "$output" = '1 ✦ gpt-test' ]
+  [ "$output" = '1 ✦ gpt test' ]
   CLAUDE_STATUSLINE_SHOW=effort CLAUDE_STATUSLINE_HIDE=effort run read_footer <<<"$thread"
-  [ "$output" = '1 ✦ gpt-test' ]
+  [ "$output" = '1 ✦ gpt test' ]
   # Without the model, they stand on their own
   CLAUDE_STATUSLINE_SHOW=effort CLAUDE_STATUSLINE_HIDE=model run read_footer <<<"$thread"
   [ "$output" = '1 high fast' ]
@@ -94,7 +94,7 @@ JSON
 {"thread":{"model":{"display_name":"gpt-test","reasoning_level":"high","service_tier":"priority"},"usage":{"context":{}}}}
 {"thread":{"model":{"display_name":"gpt-test","service_tier":"standard"},"usage":{"context":{"used_percentage":0}}}}
 JSON
-  [ "$output" = $'1 ✦ gpt-test high fast\n2 ✦ gpt-test  ░░░░░ 0%' ]
+  [ "$output" = $'1 ✦ gpt test high fast\n2 ✦ gpt test  ░░░░░ 0%' ]
 }
 
 @test "codex: optional indicators, computed context and settings" {
@@ -103,7 +103,7 @@ JSON
   run read_footer <<'JSON'
 {"thread":{"name":"hidden","model":{"display_name":"gpt-test","reasoning_level":"high","service_tier":"fast"},"usage":{"cost":{"total_credits":12.4,"total_cost_usd":1.235},"context":{"used_tokens":168000,"context_window_size":400000},"total":{"total_input_tokens":1000,"cache_read_input_tokens":940}}}}
 JSON
-  [ "$output" = '1 ✦ gpt-test  ██░░░ 42%  $1.24' ]
+  [ "$output" = '1 ✦ gpt test  ██░░░ 42%  $1.24' ]
 }
 
 @test "codex: mark a 1M window only once Codex reports the one in use" {
@@ -113,7 +113,7 @@ JSON
 {"thread":{"model":{"display_name":"gpt-test"},"usage":{"context":{"context_window_size":828400,"used_tokens":9000,"used_percentage":1}}}}
 {"thread":{"model":{"display_name":"gpt-test"},"usage":{"context":{"context_window_size":1000000,"used_tokens":9000,"used_percentage":1}}}}
 JSON
-  [ "$output" = $'1 ✦ gpt-test\n2 ✦ gpt-test\n3 ✦ gpt-test 1M' ]
+  [ "$output" = $'1 ✦ gpt test\n2 ✦ gpt test\n3 ✦ gpt test 1M' ]
 }
 
 @test "codex: dir names a worktree's main checkout once Git has been read" {
@@ -150,13 +150,13 @@ JSON
 @test "codex: strip controls from thread names and skip oversized names before truncation" {
   export CLAUDE_STATUSLINE_SHOW=session
   run read_footer < <(jq -cn '("my\u001b[0m\u202ethread", ("x" * 16385)) | {thread:{name:.,model:{display_name:"gpt-test"}}}')
-  [ "$output" = $'1 @my[0mthread  ✦ gpt-test\n2 ✦ gpt-test' ]
+  [ "$output" = $'1 @my[0mthread  ✦ gpt test\n2 ✦ gpt test' ]
 }
 
 @test "codex: show the host after the thread name" {
   export CLAUDE_STATUSLINE_SHOW=session,host CLAUDE_STATUSLINE_HOST=studio
   run read_footer <<<'{"thread":{"name":"fix","model":{"display_name":"gpt-test"}}}'
-  [ "$output" = '1 @fix  ⌂ studio  ✦ gpt-test' ]
+  [ "$output" = '1 @fix  ⌂ studio  ✦ gpt test' ]
 }
 
 @test "codex: draw Nerd Font icons when asked" {
@@ -168,7 +168,7 @@ JSON
     *) logo=$(printf '\363\260\214\275') ;;      # md-linux
   esac
   model=$(printf '\363\260\253\242\302\240') # md-star_four_points, then a no-break space
-  [ "$output" = "1 $logo studio  ${model}gpt-test" ]
+  [ "$output" = "1 $logo studio  ${model}gpt test" ]
 }
 
 @test "codex: skip oversized workspace paths before truncation" {
