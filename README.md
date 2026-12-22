@@ -204,7 +204,7 @@ To work on it, you also need the tools in [Development](#development).
 - Counts untracked lines up to 10k, then shows the total as a floor (`+10k+`), so huge untracked files don't slow it down
 - In Claude Code, throughput counts new conversation tokens and model output over the last 5 minutes, including subagents. Reading or caching existing context again adds nothing
 - In Codex, throughput counts uncached input and output over up to 5 minutes, starting with the first reading for each thread. A cache miss can count old context again
-- Codex refreshes Git in the background every 5 seconds while Codex works and every 30 while it waits while the footer is active. Git details appear after the first scan
+- In Codex, refreshes Git in the background every 5 seconds while Codex works, and every 30 while it waits for you. Git details appear after the first scan
 - Shows short SHA on detached HEAD; falls back to symbolic ref in empty repos
 - Counts commits to push and pull against the branch's upstream as of the last fetch; it never fetches, so `↓` updates when you or your editor do
 - Marks a linked git worktree with a distinct icon and color, separating it from the main checkout. When the worktree's folder name differs from its branch, both are shown, each shortened in the middle past 19 columns (characters in the script). Flattened slashes, Claude Code's own `worktree-<name>` branch prefix, and a repo-name folder prefix don't count as a difference
