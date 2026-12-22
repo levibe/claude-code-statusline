@@ -472,3 +472,14 @@ make_tracking_repo() {
   [[ "$(plain)" != *"↑"* ]] || false
   [[ "$(plain)" != *"↓"* ]] || false
 }
+
+@test "git: a Git that hangs doesn't hold up the rest in the binary" {
+  [ -n "${STATUSLINE_BIN:-}" ] || skip "the script has no time limit"
+  mkdir "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/sh\nsleep 20\n' > "$BATS_TEST_TMPDIR/bin/git"
+  chmod +x "$BATS_TEST_TMPDIR/bin/git"
+  local start=$SECONDS
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 /tmp
+  [ $((SECONDS - start)) -le 5 ]
+  [ "$(plain)" = '✦ Opus 4.6  █░░░░ 25%' ]
+}

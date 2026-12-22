@@ -18,8 +18,7 @@ use std::time::{Duration, Instant};
 
 use crate::run;
 
-/// How long one git command may run, once set. A Claude Code run that hangs
-/// on git is replaced by the next run, but the Codex server refreshes each
+/// How long one git command may run, once set. The Codex server refreshes each
 /// folder from one background job at a time, so a git that never returns
 /// would freeze that folder's branch and diff until Codex restarts.
 static TIMEOUT: OnceLock<Duration> = OnceLock::new();
@@ -28,8 +27,9 @@ pub fn limit_runtime() {
     let _ = TIMEOUT.set(Duration::from_secs(10));
 }
 
-/// When every git command must be done by, once set: Antigravity kills a run
-/// after 5 seconds, and gives up on the command after 30 in a row.
+/// When every git command must be done by, once set: Claude Code and
+/// Antigravity wait for git on each redraw. Antigravity also kills a run after
+/// 5 seconds, and gives up on the command after 30 in a row.
 static DEADLINE: OnceLock<Instant> = OnceLock::new();
 
 pub fn finish_within(limit: Duration) {

@@ -16,6 +16,7 @@
 ### Fixed
 
 - Show 100% context where Claude Code autocompacts, not about 92%
+- Wait at most 4 seconds for a slow Git (binary only)
 
 ### Removed
 

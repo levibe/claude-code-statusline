@@ -183,7 +183,7 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 |---|---|
 | `session` | Session or thread name, first on line 1. In Claude Code, read from its undocumented session files |
 | `host` | This machine's name, after the session name: its computer name on macOS, its pretty hostname on Linux if set, else its hostname. Set `CLAUDE_STATUSLINE_HOST` to show a name of your own, such as `studio` |
-| `dir` | Folder the app started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the host |
+| `dir` | Folder the app started in (`~/` at home). If it started in a worktree, the main checkout's folder, or the worktree's when `branch` is hidden. After the host |
 | `effort` | Reasoning effort, after the model |
 | `cost` | Session cost, last on line 1. In Claude Code, its estimate at API prices, not what a subscription bills. In Codex, only on some business and enterprise plans. In Antigravity, when it reports one |
 
@@ -224,7 +224,7 @@ To work on it, you also need the tools in [Development](#development).
 - In Codex, 100% context is 90% of the model's window, where it compacts, or `model_auto_compact_token_limit` in `~/.codex/config.toml` if that's lower. Limits set anywhere else, such as a profile, aren't counted. If you moved that folder with `CODEX_HOME`, set it in the server's `env` too
 - In Antigravity, 100% context is where it autocompacts, as it reports it. After compacting, the old percentage stays until the next response
 - In Antigravity, rate limits are the ones the current model uses: Gemini models share one pair, Claude and GPT models another. Orchestrator can use both, so it shows none
-- In Antigravity, Git gets 4 seconds a redraw, and what it hasn't finished by then is left out: Antigravity stops a statusline that takes longer than 5
+- In Claude Code and Antigravity, Git gets 4 seconds a redraw, and what it hasn't finished by then is left out. The script has no limit
 - Tracks text diffs, untracked files, and binary file changes (binary files count as +1 added or -1 removed)
 - Counts untracked lines up to 10k, then shows the total as a floor (`+10k+`), so huge untracked files don't slow it down
 - In Claude Code, throughput counts new conversation tokens and model output over the last 5 minutes, including subagents. Reading or caching existing context again adds nothing. Antigravity is measured the same way, without subagents

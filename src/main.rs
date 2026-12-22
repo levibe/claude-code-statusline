@@ -30,7 +30,12 @@ mod update;
 use std::env;
 use std::io::{self, Read, Write};
 use std::process::ExitCode;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
+
+/// How long Git can hold up a redraw. Leaves a second to draw the rest before
+/// Antigravity's 5-second limit; Claude Code has none, but shouldn't wait on
+/// Git for the model and context.
+const GIT_TIME: Duration = Duration::from_secs(4);
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -107,6 +112,7 @@ fn main() -> ExitCode {
     let truecolor = matches!(env::var("COLORTERM").as_deref(), Ok("truecolor" | "24bit"));
     let settings = Settings::from_env();
     let now = SystemTime::now();
+    git::finish_within(GIT_TIME);
     let out = match antigravity::payload(&raw) {
         Some(payload) => antigravity::statusline(&payload, &settings, now, truecolor),
         None => claude::statusline(&raw, &settings, now, truecolor),
