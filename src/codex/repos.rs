@@ -22,7 +22,7 @@ struct Entry {
 }
 
 impl Repos {
-    pub(super) fn get(&mut self, cwd: &str, hide: &Names) -> Option<&Repo> {
+    pub(super) fn get(&mut self, cwd: &str, dir: bool, hide: &Names) -> Option<&Repo> {
         if !Repo::needed(cwd, hide) {
             return None;
         }
@@ -67,7 +67,7 @@ impl Repos {
             let cwd = cwd.to_owned();
             let hide = hide.clone();
             entry.job = thread::Builder::new()
-                .spawn(move || Repo::read(&cwd, &hide))
+                .spawn(move || Repo::read(&cwd, dir.then_some(cwd.as_str()), &hide))
                 .ok();
         }
         Some(&entry.repo)
@@ -83,7 +83,7 @@ mod tests {
     fn no_scan_when_all_git_indicators_are_hidden() {
         let mut cache = Repos::default();
         let hide = Names("branch,diff,pr".into());
-        assert!(cache.get("/repo", &hide).is_none());
+        assert!(cache.get("/repo", false, &hide).is_none());
         assert!(cache.0.is_empty());
     }
 
@@ -109,7 +109,7 @@ mod tests {
             Repo::default()
         }));
         let hide = Names("diff,pr".into());
-        assert!(cache.get(".", &hide).unwrap().branch.is_none());
+        assert!(cache.get(".", false, &hide).unwrap().branch.is_none());
         assert_eq!(cache.0.len(), MAX_WORKSPACES);
         assert!(!cache.0.contains_key(&(MAX_WORKSPACES - 2).to_string()));
         tx.send(()).unwrap();
@@ -149,6 +149,7 @@ mod tests {
                         capped: false,
                     }),
                     ahead_behind: Some((1, 0)),
+                    ..Repo::default()
                 },
                 last_read: Instant::now(),
                 started: Some(Instant::now()),
@@ -156,7 +157,7 @@ mod tests {
             },
         );
         assert_eq!(
-            cache.get("/repo", &hide).unwrap().ahead_behind,
+            cache.get("/repo", false, &hide).unwrap().ahead_behind,
             Some((1, 0))
         );
         tx.send(()).unwrap();
@@ -167,7 +168,7 @@ mod tests {
         }
         for _ in 0..2 {
             assert_eq!(
-                cache.get("/repo", &hide).unwrap().ahead_behind,
+                cache.get("/repo", false, &hide).unwrap().ahead_behind,
                 Some((2, 0))
             );
             assert!(cache.0["/repo"].job.is_none());

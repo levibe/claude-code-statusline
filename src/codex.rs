@@ -159,7 +159,12 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
     });
     let mut status = StatusSnapshot {
         context: used.map(|u| u.floor() as i64),
-        ctx_size: context("context_window_size").map_or(0, |s| s.floor() as i64),
+        // Before the first reply Codex reports the configured window, which
+        // can be larger than the one the model gets. used_tokens comes with
+        // the real one.
+        ctx_size: context("used_tokens")
+            .and_then(|_| context("context_window_size"))
+            .map_or(0, |s| s.floor() as i64),
         host: server.host.clone(),
         cost_cents: cost_cents(number(&["thread", "usage", "cost", "total_cost_usd"])),
         update: update::recent_update(server.notice_until, now),
@@ -194,9 +199,6 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
     if !settings.hide.has("fast") {
         status.speed = speed(&state["thread"]["model"]);
     }
-    if settings.opted_in("cache-hit") {
-        status.cache_hit = total.and_then(cache_hit);
-    }
     if settings.opted_in("credits") {
         status.credits = number(&["thread", "usage", "cost", "total_credits"]).filter(|c| *c > 0.0);
     }
@@ -208,7 +210,10 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
         .filter(|s| s.len() <= TEXT_LIMIT)
         .unwrap_or_default();
     let empty = Repo::default();
-    let repo = server.repos.get(cwd, &settings.hide).unwrap_or(&empty);
+    let repo = server
+        .repos
+        .get(cwd, settings.opted_in("dir"), &settings.hide)
+        .unwrap_or(&empty);
     status.collect_repo(
         repo,
         settings,
@@ -250,16 +255,6 @@ fn speed(model: &Value) -> Option<&'static str> {
         "ultrafast" | "ultra fast" => Some("ultrafast"),
         _ => None,
     }
-}
-
-fn cache_hit(total: &Value) -> Option<u64> {
-    let input = total["total_input_tokens"].as_u64()?;
-    let read = total["cache_read_input_tokens"].as_u64()?;
-    if input == 0 || read > input {
-        return None;
-    }
-    let percent = u128::from(read) * 100 / u128::from(input);
-    Some(percent as u64)
 }
 
 /// Only the Codex allowance. Other products can have windows of the same length.

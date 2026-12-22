@@ -250,9 +250,6 @@ pub fn fields(status: &StatusSnapshot, g: &Glyphs) -> Rows {
     if let Some(used) = status.context {
         first.push(context(used.clamp(0, 100)));
     }
-    if let Some(percent) = status.cache_hit {
-        first.push(Field::plain(format!("{percent}% cached")));
-    }
     first.extend(tpm(g, status.tpm));
     first.extend(cost(status.cost_cents));
 

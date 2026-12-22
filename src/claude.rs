@@ -152,10 +152,19 @@ pub fn statusline(raw: &[u8], settings: &Settings, now: SystemTime, truecolor: b
 }
 
 fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot {
+    let start = if p.project_dir.is_empty() {
+        &p.cwd
+    } else {
+        &p.project_dir
+    };
     let (repo, tpm) = thread::scope(|s| {
         let tpm = (!settings.hide.has("tpm"))
             .then(|| s.spawn(|| tpm::tokens_per_minute(&p.transcript_path, p.duration_ms, now)));
-        let repo = Repo::read(&p.cwd, &settings.hide);
+        let repo = Repo::read(
+            &p.cwd,
+            settings.opted_in("dir").then_some(start.as_str()),
+            &settings.hide,
+        );
         (repo, tpm.and_then(|h| h.join().ok()).unwrap_or(0))
     });
     let (model, ctx_size) = session::resolve_model(
@@ -181,11 +190,6 @@ fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot 
         }),
         update: crate::update::recent_update(crate::update::notice_until(), now),
         ..StatusSnapshot::default()
-    };
-    let start = if p.project_dir.is_empty() {
-        &p.cwd
-    } else {
-        &p.project_dir
     };
     status.collect_repo(
         &repo,

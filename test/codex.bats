@@ -86,12 +86,33 @@ JSON
 }
 
 @test "codex: optional indicators, computed context and settings" {
-  export CLAUDE_STATUSLINE_SHOW=session,credits,cache-hit,cost
+  export CLAUDE_STATUSLINE_SHOW=session,credits,cost
   export CLAUDE_STATUSLINE_HIDE=reasoning,fast,session
   run read_footer <<'JSON'
 {"thread":{"name":"hidden","model":{"display_name":"gpt-test","reasoning_level":"high","service_tier":"fast"},"usage":{"cost":{"total_credits":12.4,"total_cost_usd":1.235},"context":{"used_tokens":168000,"context_window_size":400000},"total":{"total_input_tokens":1000,"cache_read_input_tokens":940}}}}
 JSON
-  [ "$output" = '1 ✦ gpt-test  ██░░░ 42%  94% cached  $1.24 / 12.4 credits' ]
+  [ "$output" = '1 ✦ gpt-test  ██░░░ 42%  $1.24 / 12.4 credits' ]
+}
+
+@test "codex: mark a 1M window only once Codex reports the one in use" {
+  export CLAUDE_STATUSLINE_HIDE=context
+  run read_footer <<'JSON'
+{"thread":{"model":{"display_name":"gpt-test"},"usage":{"context":{"context_window_size":1000000,"used_percentage":0}}}}
+{"thread":{"model":{"display_name":"gpt-test"},"usage":{"context":{"context_window_size":828400,"used_tokens":9000,"used_percentage":1}}}}
+{"thread":{"model":{"display_name":"gpt-test"},"usage":{"context":{"context_window_size":1000000,"used_tokens":9000,"used_percentage":1}}}}
+JSON
+  [ "$output" = $'1 ✦ gpt-test\n2 ✦ gpt-test\n3 ✦ gpt-test 1M' ]
+}
+
+@test "codex: dir names a worktree's main checkout once Git has been read" {
+  make_git_repo
+  make_worktree review-pass -b fix/tpm
+  export CLAUDE_STATUSLINE_SHOW=dir CLAUDE_STATUSLINE_HIDE=diff,pr,model
+  local request
+  request=$(jq -cn --arg cwd "$TEST_WORKTREE" '{thread:{workspace:{cwd:$cwd}}}')
+  run read_footer < <(for _ in $(seq 1 20); do printf '%s\n' "$request"; sleep 0.1; done)
+  [ "${lines[0]}" = "1 review-pass/" ]
+  [ "${lines[19]}" = "20 $(basename "$TEST_GIT_REPO")/  ⧉ review-pass fix/tpm" ]
 }
 
 @test "codex: ignore removed indicators in older settings" {

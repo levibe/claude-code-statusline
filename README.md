@@ -116,19 +116,14 @@ If the installer can't read your Codex settings, fix the reported error and reru
 
 The model includes reasoning effort. Fast mode appears when active. Hide these with `reasoning` and `fast` in `CLAUDE_STATUSLINE_HIDE`.
 
-Set [the usual options](#configuration) and any of these extras in `~/.codex/config.toml`. Restart Codex after editing.
+Set [the usual options](#configuration) in `~/.codex/config.toml`. Restart Codex after editing.
 
 ```toml
 [mcp_servers.claude-code-statusline.env]
 CLAUDE_STATUSLINE_SHOW = "session,credits"
 ```
 
-| Add to `CLAUDE_STATUSLINE_SHOW` | Shows |
-|---|---|
-| `credits` | Credits used by this thread |
-| `cache-hit` | Share of input tokens read from cache |
-
-`session` shows the thread name. Codex supplies no prompt cache countdown. Nerd Font icons aren't on by default in Rex here: add `CLAUDE_STATUSLINE_ICONS = "nerd"` to turn them on. Fields appear when Codex supplies the data.
+`credits` shows the credits used by this thread, in Codex only. `session` shows the thread name. Codex supplies no prompt cache countdown. Nerd Font icons aren't on by default in Rex here: add `CLAUDE_STATUSLINE_ICONS = "nerd"` to turn them on. Fields appear when Codex supplies the data.
 
 
 ## Updates

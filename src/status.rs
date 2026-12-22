@@ -19,7 +19,6 @@ pub struct StatusSnapshot {
     pub ctx_size: i64,
     pub speed: Option<&'static str>,
     pub context: Option<i64>,
-    pub cache_hit: Option<u64>,
     pub tpm: i64,
     pub cost_cents: i64,
     pub pr: Option<pr::Status>,
@@ -84,11 +83,11 @@ impl StatusSnapshot {
         start: &str,
         lookup: pr::Request,
     ) {
-        let branch = repo.branch.as_ref();
         if settings.opted_in("dir") {
-            self.dir = dir_name(start, branch);
+            // Until a scan finishes, the name the path alone gives
+            self.dir = repo.dir.clone().or_else(|| dir_name(start, None));
         }
-        let Some(b) = branch else { return };
+        let Some(b) = &repo.branch else { return };
         if !settings.hide.has("branch") {
             self.branch = Some(BranchLabel {
                 worktree: b.worktree,
@@ -155,9 +154,12 @@ fn dir_name(start: &str, branch: Option<&git::Branch>) -> Option<String> {
     }
 }
 
-/// All the Git commands for one refresh. Codex runs these in the background.
+/// All the Git and filesystem work for one refresh, any of which can stall
+/// on a network mount. Codex runs it in the background.
 #[derive(Default)]
 pub struct Repo {
+    /// What `dir` shows, when asked for.
+    pub dir: Option<String>,
     pub branch: Option<git::Branch>,
     pub diff: Option<git::Diff>,
     pub ahead_behind: Option<(u64, u64)>,
@@ -168,15 +170,18 @@ impl Repo {
         !cwd.is_empty() && ["branch", "diff", "pr"].iter().any(|n| !hide.has(n))
     }
 
-    pub fn read(cwd: &str, hide: &Names) -> Self {
+    /// `start` is the folder `dir` names, or None when it's off.
+    pub fn read(cwd: &str, start: Option<&str>, hide: &Names) -> Self {
         if !Self::needed(cwd, hide) {
             return Self::default();
         }
         thread::scope(|s| {
             let diff = (!hide.has("diff")).then(|| s.spawn(|| git::diff(cwd)));
             let ahead = (!hide.has("branch")).then(|| s.spawn(|| git::ahead_behind(cwd)));
+            let branch = git::branch(cwd, !hide.has("branch"));
             Self {
-                branch: git::branch(cwd, !hide.has("branch")),
+                dir: start.and_then(|s| dir_name(s, branch.as_ref())),
+                branch,
                 diff: diff.and_then(|h| h.join().ok()).flatten(),
                 ahead_behind: ahead.and_then(|h| h.join().ok()).flatten(),
             }
