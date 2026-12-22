@@ -46,7 +46,7 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 | **Session name** | Session or thread name, first on line 1 |
 | **Host** | This machine's name, after the session name |
 | **Project** | Project folder name, after the host |
-| **Effort** | Reasoning effort and Fast mode, after the model (Codex only) |
+| **Effort** | Reasoning effort and fast mode, after the model |
 | **Cost** | Session cost in US dollars, last on line 1 |
 
 
@@ -177,7 +177,7 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 | `session` | Session or thread name, first on line 1. In Claude Code, read from its undocumented session files |
 | `host` | This machine's name, after the session name: its computer name on macOS, its pretty hostname on Linux if set, else its hostname. Set `CLAUDE_STATUSLINE_HOST` to show a name of your own, such as `studio` |
 | `dir` | Folder Claude Code or Codex started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the host |
-| `effort` | Reasoning effort after the model, then `fast` in Fast mode. Codex only |
+| `effort` | Reasoning effort after the model, then `fast` in fast mode |
 | `cost` | Session cost, last on line 1. In Claude Code, its estimate at API prices, not what a subscription bills. In Codex, only on some business and enterprise plans |
 
 ### Icons

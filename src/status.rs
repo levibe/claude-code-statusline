@@ -69,6 +69,10 @@ impl StatusSnapshot {
         if hide.has("cache") {
             self.cache = None;
         }
+        if !settings.opted_in("effort") {
+            self.effort = None;
+            self.speed = None;
+        }
         if !settings.opted_in("cost") {
             self.cost_cents = 0;
         }
