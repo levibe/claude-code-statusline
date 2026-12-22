@@ -31,7 +31,7 @@ if [ -n "$nerd" ]; then
   folder_glyph='\363\260\211\226 '   # md-folder_outline, before the name
   folder_mark=''
   main_glyph='\363\260\230\254'      # md-source_branch
-  worktree_glyph='\363\260\263\217'  # md-source_repository
+  worktree_glyph='\363\260\214\250'  # md-layers
   # md-star_four_points, then a no-break space: Rex draws an icon followed
   # by a plain space across two cells, and this square one would then touch
   # the name. One cell keeps it smaller, with a gap like the other icons'.

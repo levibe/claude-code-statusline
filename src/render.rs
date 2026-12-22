@@ -81,7 +81,7 @@ const NERD: Glyphs = Glyphs {
     folder: "\u{F0256} ", // md-folder_outline
     folder_mark: "",
     main: "\u{F062C}",     // md-source_branch
-    worktree: "\u{F0CCF}", // md-source_repository
+    worktree: "\u{F0328}", // md-layers
     // md-star_four_points, then a no-break space: Rex draws an icon followed
     // by a plain space across two cells, and this square one would then touch
     // the name. One cell keeps it smaller, with a gap like the other icons'.
