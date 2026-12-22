@@ -193,10 +193,8 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
         .and_then(printable)
         .map(model_name)
         .or_else(|| Some("unknown".to_owned()));
-    if settings.opted_in("effort") {
-        status.effort = text(&["thread", "model", "reasoning_level"]).and_then(printable);
-        status.speed = speed(&state["thread"]["model"]);
-    }
+    status.effort = text(&["thread", "model", "reasoning_level"]).and_then(printable);
+    status.speed = speed(&state["thread"]["model"]);
     let (five_hour, seven_day) = rate_windows(at(&["account", "rate_limits"]));
 
     status.collect_limits(settings, thread, five_hour, seven_day, now);

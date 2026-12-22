@@ -46,7 +46,7 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 | **Session name** | Session or thread name, first on line 1 |
 | **Host** | This machine's name, after the session name |
 | **Project** | Project folder name, after the host |
-| **Effort** | Reasoning effort and Fast mode, after the model (Codex only) |
+| **Effort** | Reasoning effort and fast mode, after the model |
 | **Cost** | Session cost in US dollars, last on line 1 |
 
 
@@ -165,7 +165,7 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 | `session` | Session or thread name, first on line 1. In Claude Code, read from its undocumented session files |
 | `host` | This machine's name, after the session name: its computer name on macOS, its pretty hostname on Linux if set, else its hostname. Set `CLAUDE_STATUSLINE_HOST` to show a name of your own, such as `studio` |
 | `dir` | Folder Claude Code or Codex started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the host |
-| `effort` | Reasoning effort after the model, then `fast` in Fast mode. Codex only |
+| `effort` | Reasoning effort after the model, then `fast` in fast mode |
 | `cost` | Session cost, last on line 1. In Claude Code, its estimate at API prices, not what a subscription bills. In Codex, only on some business and enterprise plans |
 
 ### Icons
@@ -247,7 +247,14 @@ To try a local build in Codex, run `cargo build --release`, then register it and
 codex mcp add statusline-dev -- "$PWD/target/release/claude-code-statusline" --codex
 ```
 
-Choose **statusline-dev** in `/statusline` and put its options under `[mcp_servers.statusline-dev.env]`. Rebuild and restart Codex to pick up changes. Without `--auto-update`, a local build stays as it is. Debug builds skip automatic updates. When testing a release build with Claude Code, set `CLAUDE_STATUSLINE_NO_UPDATE=1`.
+Both copies are called **claude-code-statusline** in `/statusline`. To be sure of the local one, choose it in `~/.codex/config.toml`, and put its options under `[mcp_servers.statusline-dev.env]`:
+
+```toml
+[tui]
+status_line_provider = { server = "statusline-dev", tool = "statusline" }
+```
+
+Rebuild and restart Codex to pick up changes. Without `--auto-update`, a local build stays as it is. Debug builds skip automatic updates. When testing a release build with Claude Code, set `CLAUDE_STATUSLINE_NO_UPDATE=1`.
 
 A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform, plus `statusline.sh` and its `.sha256`.
 
