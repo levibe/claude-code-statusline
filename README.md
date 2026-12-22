@@ -25,6 +25,7 @@ A fast, clean and customizable statusline for [Claude Code](#claude-code), the [
 | **Branch** | Current git branch, with commits to push (↑) and pull (↓) |  |
 | **Diff** | Uncommitted additions and deletions |  |
 | **Model** | Active model |  |
+| **Fast mode** | `Fast` after the model | Shown while fast mode is on |
 | **Context** | Context usage bar and percentage, where 100% is autocompact | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
 | **Throughput** | Tokens per minute | Grey <1k, yellow 1k, orange 5k, red 10k, violet 20k |
 | **Pull request** | The branch's pull request and where it stands, linked | Binary only. Shown while the branch has one. Yellow checks running or awaiting review, red failed, orange conflict or changes requested, green ready to merge, purple merged, grey draft or open |
@@ -46,7 +47,7 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 | **Session name** | Session or thread name, first on line 1 |
 | **Host** | This machine's name, after the session name |
 | **Project** | Project folder name, after the host |
-| **Effort** | Reasoning effort and fast mode, after the model |
+| **Effort** | Reasoning effort, after the model |
 | **Cost** | Session cost in US dollars, last on line 1 |
 
 
@@ -167,6 +168,7 @@ Or add it to the `env` block in the same file, which the statusline inherits:
 | `branch` | Branch name, worktree marker, and commits to push and pull |
 | `diff` | Uncommitted additions and deletions |
 | `model` | Model name |
+| `fast` | Fast mode |
 | `context` | Context usage bar and percentage |
 | `tpm` | Throughput (tokens per minute) |
 | `pr` | Pull request |
@@ -182,7 +184,7 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 | `session` | Session or thread name, first on line 1. In Claude Code, read from its undocumented session files |
 | `host` | This machine's name, after the session name: its computer name on macOS, its pretty hostname on Linux if set, else its hostname. Set `CLAUDE_STATUSLINE_HOST` to show a name of your own, such as `studio` |
 | `dir` | Folder the app started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the host |
-| `effort` | Reasoning effort after the model, then `fast` in fast mode |
+| `effort` | Reasoning effort, after the model |
 | `cost` | Session cost, last on line 1. In Claude Code, its estimate at API prices, not what a subscription bills. In Codex, only on some business and enterprise plans. In Antigravity, when it reports one |
 
 ### Icons
@@ -221,7 +223,8 @@ To work on it, you also need the tools in [Development](#development).
 - In Claude Code, 100% context is where it autocompacts, about 33k tokens before its autocompact window fills. With autocompact off in your user or project settings, it's the full context window. `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, which compacts earlier, isn't counted
 - In Codex, 100% context is 90% of the model's window, where it compacts, or `model_auto_compact_token_limit` in `~/.codex/config.toml` if that's lower. Limits set anywhere else, such as a profile, aren't counted. If you moved that folder with `CODEX_HOME`, set it in the server's `env` too
 - In Antigravity, 100% context is where it autocompacts, as it reports it. After compacting, the old percentage stays until the next response
-- In Antigravity, rate limits are the ones the current model uses: Gemini models share one pair, Claude and GPT models another
+- In Antigravity, rate limits are the ones the current model uses: Gemini models share one pair, Claude and GPT models another. Orchestrator can use both, so it shows none
+- In Antigravity, Git gets 4 seconds a redraw, and what it hasn't finished by then is left out: Antigravity stops a statusline that takes longer than 5
 - Tracks text diffs, untracked files, and binary file changes (binary files count as +1 added or -1 removed)
 - Counts untracked lines up to 10k, then shows the total as a floor (`+10k+`), so huge untracked files don't slow it down
 - In Claude Code, throughput counts new conversation tokens and model output over the last 5 minutes, including subagents. Reading or caching existing context again adds nothing. Antigravity is measured the same way, without subagents
