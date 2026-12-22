@@ -202,7 +202,7 @@ To run it:
 - `git`: branch and diff information
 - [`jq`](https://jqlang.github.io/jq/): running the shell script or reinstalling a disabled Codex provider
 - Claude Code 2.1.251 or later for the prompt cache countdown
-- Codex CLI 0.174 or later, if you use it with Codex
+- Codex CLI 0.176 or later, if you use it with Codex
 - [`gh`](https://cli.github.com), signed in, for the pull request
 
 `brew install git` or `apt install git`, plus `jq` for the script and `gh` (then `gh auth login`) for the pull request.
@@ -257,7 +257,14 @@ To try a local build in Codex, run `cargo build --release`, then register it and
 codex mcp add statusline-dev -- "$PWD/target/release/claude-code-statusline" --codex
 ```
 
-Choose **statusline-dev** in `/statusline` and put its options under `[mcp_servers.statusline-dev.env]`. Rebuild and restart Codex to pick up changes. Plain `--codex` keeps local builds pinned. The installer adds `--auto-update`. Debug builds skip automatic updates. When testing a release build with Claude Code, set `CLAUDE_STATUSLINE_NO_UPDATE=1`.
+Both copies are called **claude-code-statusline** in `/statusline`. To be sure of the local one, choose it in `~/.codex/config.toml`, and put its options under `[mcp_servers.statusline-dev.env]`:
+
+```toml
+[tui]
+status_line_provider = { server = "statusline-dev", tool = "statusline" }
+```
+
+Rebuild and restart Codex to pick up changes. Plain `--codex` keeps local builds pinned. The installer adds `--auto-update`. Debug builds skip automatic updates. When testing a release build with Claude Code, set `CLAUDE_STATUSLINE_NO_UPDATE=1`.
 
 A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform, plus `statusline.sh` and its `.sha256`.
 
