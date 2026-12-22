@@ -94,7 +94,7 @@ fn main() -> ExitCode {
 
 /// Indicator names from an environment variable: CLAUDE_STATUSLINE_HIDE
 /// (branch, diff, model, context, tpm, pr, limits, cache) or the opt-in
-/// CLAUDE_STATUSLINE_SHOW (session, host, dir, window, cost). A comma-separated list; spaces are
+/// CLAUDE_STATUSLINE_SHOW (session, host, dir, cost). A comma-separated list; spaces are
 /// tolerated and unknown names ignored. A hidden indicator also skips the work
 /// behind it.
 struct Names(String);
@@ -225,10 +225,7 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
         line1.push(render::model(&model));
     }
     if !hide.has("context") {
-        let window = (show.has("window") && !hide.has("window"))
-            .then(|| limits::percent_basis(p.used, p.context_tokens))
-            .flatten();
-        line1.push(render::context(used, window));
+        line1.push(render::context(used));
     }
     line1.extend(render::tpm(tpm));
     if show.has("cost") && !hide.has("cost") {

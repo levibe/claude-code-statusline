@@ -46,7 +46,6 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 | **Session name** | Claude Code session name, first on line 1 |
 | **Host** | This machine's name, after the session name |
 | **Project** | Project folder name, after the host |
-| **Context window** | Size the context percentage is measured against, after it |
 | **Cost** | Session cost in US dollars, last on line 1 |
 
 
@@ -144,7 +143,6 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 | `session` | Session name, first on line 1. Read from Claude Code's undocumented session files |
 | `host` | This machine's name, after the session name: its computer name on macOS, its pretty hostname on Linux if set, else its hostname. Set `CLAUDE_STATUSLINE_HOST` to show a name of your own, such as `studio` |
 | `dir` | Folder Claude Code started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the host |
-| `window` | Size the context percentage is measured against, after it (`20% of 400k`): the autocompact window, or the model's full window with autocompact off. Appears once the context is over 10% full |
 | `cost` | Session cost, last on line 1. Claude Code's estimate at API prices, not what a subscription bills |
 
 ### Icons
@@ -169,7 +167,6 @@ To run it:
 - `git`: branch and diff information
 - [`jq`](https://jqlang.github.io/jq/): JSON parsing, for the shell script only
 - Claude Code 2.1.251 or later for the prompt cache countdown
-- Claude Code 2.1.336 or later to measure context against the autocompact window
 - [`gh`](https://cli.github.com), signed in, for the pull request
 
 `brew install git` or `apt install git`, plus `jq` for the script and `gh` (then `gh auth login`) for the pull request.
@@ -182,7 +179,6 @@ To work on it, you also need the tools in [Development](#development).
 - Tracks text diffs, untracked files, and binary file changes (binary files count as +1 added or -1 removed)
 - Counts untracked lines up to 10k, then shows the total as a floor (`+10k+`), so huge untracked files don't slow it down
 - Throughput counts tokens added to the conversation plus model output over the last 5 minutes of the transcript, subagents included; re-reading or re-caching existing context is not new work and does not count
-- Works out `window` from the tokens in use and the percentage Claude Code sends, rounded to the likeliest size. An unusual size is approximate, and gets closer as the context fills
 - Shows short SHA on detached HEAD; falls back to symbolic ref in empty repos
 - Counts commits to push and pull against the branch's upstream as of the last fetch; it never fetches, so `↓` updates when you or your editor do
 - Marks a linked git worktree with a distinct icon and color, separating it from the main checkout. When the worktree's folder name differs from its branch, both are shown, each shortened in the middle past 19 columns (characters in the script). Flattened slashes, Claude Code's own `worktree-<name>` branch prefix, and a repo-name folder prefix don't count as a difference

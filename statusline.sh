@@ -192,27 +192,11 @@ jq_printable='def printable: gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200
 # back to its default instead of failing the whole extraction (or, for an
 # array, quoting as several words that eval would run as a command). printf,
 # not echo: sh's echo interprets backslash escapes inside the JSON.
-# window is reset first: a variable of that name may be in the environment
-window=0
 eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" "$jq_printable"'
   ($home | sub("/+$"; "")) as $home |
   def get(f): try f catch null;
   def str: if type == "string" or type == "number" then tostring else "" end;
   def int: if type == "number" then floor else 0 end;
-  # The size $p is measured against, which the payload only implies: the
-  # autocompact window, or the model window with autocompact off. $t tokens
-  # are $p percent of it, rounded, so it lies in ($t*200/(2*$p+1),
-  # $t*200/(2*$p-1)]. Take the roundest size in that range, the nearest to
-  # $t*100/$p if several are as round. Up to 10% the range is too wide to
-  # settle on one.
-  def basis($p; $t):
-    if $p < 11 or $p > 99 or $t < 1 or $t >= 1e9 then 0
-    else first((100000, 50000, 10000, 5000, 1000) as $step
-      | ($t * 200 / ((2 * $p - 1) * $step) | floor) as $n
-      | ($n - ($t * 200 / ((2 * $p + 1) * $step) | floor)) as $fit
-      | if $fit == 0 then empty
-        elif $fit == 1 then $n * $step
-        else (($t * 200 + $p * $step) / (2 * $p * $step) | floor) * $step end) // 0 end;
   "cwd=\(get(.cwd) | str | @sh)",
   "dir_name=\((get(.workspace.project_dir) | str) as $p | if $p != "" then $p else get(.cwd) | str end | if $home != "" and sub("/+$"; "") == $home then "~" else split("/") | map(select(. != "")) | last // "" end | (printable // "") | @sh)",
   "start_dir=\((get(.workspace.project_dir) | str) as $p | if $p != "" then $p else get(.cwd) | str end | @sh)",
@@ -220,7 +204,6 @@ eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" "$jq_printable"'
   "transcript_path=\(get(.transcript_path) | str | @sh)",
   "used=\(get(.context_window.used_percentage) | int | @sh)",
   "model=\(get(.model.display_name) | if type == "string" then sub(" *\\(.*\\)"; "") else "unknown" end | @sh)",
-  "window=\((get(.context_window.used_percentage) | int) as $p | (get(.context_window.total_input_tokens) | int) as $t | basis($p; $t) | @sh)",
   "duration_ms=\(get(.cost.total_duration_ms) | int | @sh)",
   "cost_cents=\(get(.cost.total_cost_usd) | if type == "number" and . > 0 and . < 1e9 then . * 100 + 0.5 | floor else 0 end | @sh)",
   "rl_5h_pct=\(get(.rate_limits.five_hour.used_percentage) | str | @sh)",
@@ -234,7 +217,7 @@ eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" "$jq_printable"'
 # Defaults if jq fails or fields are missing
 cwd=${cwd:-}; session_id=${session_id:-}; transcript_path=${transcript_path:-}
 dir_name=${dir_name:-}; start_dir=${start_dir:-}
-used=${used:-0}; model=${model:-unknown}; window=${window:-0}
+used=${used:-0}; model=${model:-unknown}
 duration_ms=${duration_ms:-0}; cost_cents=${cost_cents:-0}
 rl_5h_pct=${rl_5h_pct:-}; rl_5h_reset=${rl_5h_reset:-}
 rl_7d_pct=${rl_7d_pct:-}; rl_7d_reset=${rl_7d_reset:-}
@@ -265,8 +248,8 @@ safe_id=$(printf '%s' "$session_id" | tr -dc 'a-zA-Z0-9_-')
 # Indicators to hide, from CLAUDE_STATUSLINE_HIDE: a comma-separated list of
 # names (branch, diff, model, context, tpm, limits, cache). Spaces are
 # tolerated and unknown names are ignored. A hidden indicator also skips the
-# work behind it. Opt-in indicators (session, host, dir, window, cost) are listed the
-# same way in CLAUDE_STATUSLINE_SHOW.
+# work behind it. Opt-in indicators (session, host, dir, cost) are listed the same
+# way in CLAUDE_STATUSLINE_SHOW.
 hide_list=",$(printf '%s' "${CLAUDE_STATUSLINE_HIDE:-}" | tr -d ' '),"
 show_list=",$(printf '%s' "${CLAUDE_STATUSLINE_SHOW:-}" | tr -d ' '),"
 hidden() {
@@ -826,14 +809,6 @@ if ! hidden model; then
 fi
 if ! hidden context; then
   emit "${ctx_color}%s %s%%${reset}" "$bar" "$used"
-  if shown window && ! hidden window && [ "$window" -gt 0 ]; then
-    if [ $((window % 1000000)) -eq 0 ]; then
-      window_display="$((window / 1000000))M"
-    else
-      window_display="$((window / 1000))k"
-    fi
-    printf " ${dim}of %s${reset}" "$window_display"
-  fi
 fi
 if [ "$tpm" -gt 0 ]; then
   if [ "$tpm" -ge 100000000 ]; then
