@@ -14,24 +14,21 @@ mod ui;
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, BufRead, Write};
-use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::SystemTime;
 
 use serde_json::{Value, json};
 
-use crate::context::{self, CodexLimits};
 use crate::input::{cost_cents, printable};
 use crate::limits::RateWindow;
 use crate::status::{Repo, StatusSnapshot};
 use crate::tpm::{self, WINDOW_MS};
-use crate::{Settings, pr, render, run, update};
+use crate::{Settings, context, pr, render, run, update};
 
 const URI: &str = "ui://claude-code-statusline/footer";
 const TOOL: &str = "statusline";
 const STATE_KEY: &str = "com.openai/codex-statusline-state";
 const TEXT_LIMIT: usize = 16 * 1024;
-pub(crate) const GIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 #[derive(Default)]
 struct Server {
@@ -41,15 +38,13 @@ struct Server {
     notice_until: Option<SystemTime>,
     meters: Meters,
     repos: repos::Repos,
-    /// Codex's config directory
-    home: Option<PathBuf>,
-    /// The compaction limits in it, read once, as Codex reads them: at startup
-    compact_limits: Option<CodexLimits>,
+    /// Read once, as Codex reads its config: at startup
+    compact_limit: Option<f64>,
 }
 
 pub fn serve(auto_update: bool) -> ExitCode {
     // A refresh that never finishes would freeze that folder's Git details
-    crate::git::set_timeout(GIT_TIMEOUT);
+    crate::git::limit_runtime();
     let settings = Settings::from_env();
     let mut server = Server {
         host: settings.opted_in("host").then(crate::host::name).flatten(),
@@ -57,7 +52,7 @@ pub fn serve(auto_update: bool) -> ExitCode {
         // An update on disk belongs to the next process. Don't announce the
         // old version again when the binary is replaced during this session.
         notice_until: update::notice_until(),
-        home: home(),
+        compact_limit: context::codex_limit(),
         ..Server::default()
     };
     if auto_update {
@@ -77,15 +72,6 @@ pub fn serve(auto_update: bool) -> ExitCode {
         run::reap();
     }
     ExitCode::SUCCESS
-}
-
-/// Codex's config directory, `${CODEX_HOME:-~/.codex}`. Codex doesn't pass
-/// CODEX_HOME on unless it's in the server's own `env`.
-fn home() -> Option<PathBuf> {
-    let var = |name| std::env::var_os(name).filter(|v| !v.is_empty());
-    var("CODEX_HOME")
-        .map(PathBuf::from)
-        .or_else(|| var("HOME").map(|h| PathBuf::from(h).join(".codex")))
 }
 
 /// The reply to one line of newline-delimited JSON-RPC; None for a
@@ -132,7 +118,12 @@ fn respond(
             "title": env!("CARGO_PKG_NAME"),
             "description": "Show branch, diff, model, context, throughput, pull request, and rate limits in the Codex footer.",
             "inputSchema": { "type": "object", "properties": {} },
-            "_meta": { "openai/ui": { "entrypoints": [{ "type": "statusline", "resourceUri": URI }] } },
+            "_meta": {
+                "openai/ui": { "entrypoints": [{ "type": "statusline", "resourceUri": URI }] },
+                // Codex finds the footer through this tool, but the model has
+                // no use for it: keep it out of what the model is offered
+                "ui": { "visibility": ["app"] },
+            },
         }] })),
         "tools/call" if named("name", TOOL) => Ok(json!({
             "content": [{ "type": "text", "text": format!("The statusline resource is {URI}.") }],
@@ -169,19 +160,11 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
     let usage = |key| number(&["thread", "usage", "context", key]);
 
     let thread = text(&["thread", "id"]).unwrap_or_default();
-    let limits = *server.compact_limits.get_or_insert_with(|| {
-        server
-            .home
-            .as_deref()
-            .map_or_else(CodexLimits::default, |home| {
-                context::codex_limits(home, text(&["config", "profile"]))
-            })
-    });
     let used = context::codex(
         usage("used_percentage"),
         usage("used_tokens"),
         usage("context_window_size"),
-        limits,
+        server.compact_limit,
     );
     let mut status = StatusSnapshot {
         context: used,
@@ -221,10 +204,14 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
         .as_str()
         .filter(|s| s.len() <= TEXT_LIMIT)
         .unwrap_or_default();
+    let idle = matches!(
+        text(&["thread", "agent", "state"]),
+        Some("ready" | "waiting")
+    );
     let empty = Repo::default();
     let repo = server
         .repos
-        .get(cwd, settings.opted_in("dir"), &settings.hide)
+        .get(cwd, idle, settings.opted_in("dir"), &settings.hide)
         .unwrap_or(&empty);
     status.collect_repo(
         repo,
@@ -233,7 +220,7 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
         cwd,
         pr::Request {
             number: None,
-            host: pr::Host::Codex,
+            cache: "codex",
         },
     );
     prepare_labels(&mut status);

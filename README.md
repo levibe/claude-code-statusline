@@ -25,7 +25,7 @@ A fast, clean and customizable statusline for [Claude Code](#claude-code) and th
 | **Branch** | Current git branch, with commits to push (↑) and pull (↓) |  |
 | **Diff** | Uncommitted additions and deletions |  |
 | **Model** | Active model |  |
-| **Context** | Context usage bar and percentage | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
+| **Context** | Context usage bar and percentage, where 100% is autocompact | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
 | **Throughput** | Tokens per minute | Grey <1k, yellow 1k, orange 5k, red 10k, violet 20k |
 | **Pull request** | The branch's pull request and where it stands, linked | Binary only. Shown while the branch has one. Yellow checks running or awaiting review, red failed, orange conflict or changes requested, green ready to merge, purple merged, grey draft or open |
 | **Rate limits** | 5-hour and 7-day usage, with time to reset | Shown on first use, when on pace to hit the limit, and at 75% and above. Grey <50%, yellow 50%, orange 75%, red 90% |
@@ -52,33 +52,17 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 
 ## Install
 
-One binary works with both apps on macOS and Linux (ARM64 or x86-64). Choose one install command. To set a custom path, put `CLAUDE_STATUSLINE_INSTALL=/path/to/file` before `sh`.
-
-**Claude Code** installs to `~/.claude/statusline`.
+One binary works with both apps on macOS and Linux (ARM64 or x86-64):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh
 ```
 
-**Codex CLI** installs to `~/.local/bin/statusline` and registers it with Codex. Install the Codex CLI first.
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh -s -- --codex
-```
-
-**Both apps** share `~/.local/bin/statusline`. The installer registers it with Codex and prints the settings for Claude Code.
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh -s -- --both
-```
-
-Already using the Claude Code binary? To keep its path and add Codex, use `| CLAUDE_STATUSLINE_INSTALL="$HOME/.claude/statusline" sh -s -- --both` at the end of the command.
-
-Follow the steps for [Claude Code](#claude-code), [Codex CLI](#codex-cli), or both.
+It goes in `~/.claude/statusline`, and the installer prints how to turn it on in [Claude Code](#claude-code), and in [Codex](#codex-cli) if you have it. To put it somewhere else, change the end of the command to `| CLAUDE_STATUSLINE_INSTALL=/path/to/file sh`.
 
 ## Claude Code
 
-Add the `statusLine` entry printed by the installer to `~/.claude/settings.json`. The example uses the default Claude Code path. For `--both` or a custom path, use the command printed by the installer.
+Add the `statusLine` entry printed by the installer to `~/.claude/settings.json`, inside the file's outer `{ }`, or create the file with exactly this if you don't have one. For a binary somewhere else, use the path the installer printed.
 
 ```json
 {
@@ -101,7 +85,7 @@ echo '{"model":{"display_name":"Fable 5.2"}}' | ~/.claude/statusline
 
 ### Shell script (Claude Code only)
 
-The POSIX script needs `jq` and omits the pull request and update note. To use it instead of the binary, download it and set the command above to `~/.claude/statusline.sh`.
+The POSIX script is for systems the binary doesn't support, or if you'd rather not run a binary. It needs `jq`, omits the pull request and update note, and is slower: with a 10 MB transcript, about 200 ms a redraw against 30 ms. To use it, download it and set the command above to `~/.claude/statusline.sh`.
 
 ```bash
 curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/claude-code-statusline/releases/latest/download/statusline.sh && chmod +x ~/.claude/statusline.sh
@@ -109,11 +93,15 @@ curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/cl
 
 ## Codex CLI
 
-After installing with `--codex` or `--both`, restart Codex and choose **claude-code-statusline** in `/statusline`. Before Codex 0.178, first enable **Custom status line** in `/experimental`.
+Run this once, with your path if you installed it somewhere else:
 
-Check the registration with `codex mcp get claude-code-statusline`. Reinstalling at the same path keeps your settings. If the provider is disabled, install `jq` to keep it disabled or enable it before reinstalling.
+```bash
+codex mcp add claude-code-statusline -- ~/.claude/statusline --codex --auto-update
+```
 
-If the installer can't read your Codex settings, fix the reported error and rerun the same command. If you registered a different copy, save its options before removing it with `codex mcp remove claude-code-statusline`.
+Then restart Codex and choose **claude-code-statusline** in `/statusline`. Before Codex 0.178, first enable **Custom status line** in `/experimental`.
+
+Running the command again clears any options you set for it in Codex. To remove it, run `codex mcp remove claude-code-statusline`.
 
 Set [the usual options](#configuration) in `~/.codex/config.toml`. Restart Codex after editing.
 
@@ -131,9 +119,9 @@ Each [release](https://github.com/levibe/claude-code-statusline/releases) has th
 
 The binary checks for updates in the background at most once a day, when Claude Code redraws or the installed Codex provider starts. A failed download can retry after an hour. Both apps share the check when they use the same file. The updater verifies the release checksum before replacing the binary.
 
-Claude Code picks up the new version on its next redraw. Restart Codex to load it. For 15 minutes after installation or an update, a green `✔ statusline` shows the version.
+Claude Code picks up the new version on its next redraw. Restart Codex to load it. For 15 minutes after installation or an update, a green `✔ statusline` shows the version. `CLAUDE_STATUSLINE_HIDE` doesn't hide it.
 
-- To check now, run `~/.claude/statusline --update` or `~/.local/bin/statusline --update`, using your install path.
+- To check now, run `~/.claude/statusline --update`.
 - To turn off automatic checks, set `CLAUDE_STATUSLINE_NO_UPDATE=1` in each app that uses the binary. In Codex, add `CLAUDE_STATUSLINE_NO_UPDATE = "1"` to the server environment above.
 
 The script doesn't update itself: run its download command again to get the latest release. To follow `main` instead, clone the repo and link the script into place, then `git pull` to update:
@@ -200,9 +188,9 @@ The icons need a Nerd Font, version 3.0 or later:
 To run it:
 
 - `git`: branch and diff information
-- [`jq`](https://jqlang.github.io/jq/): running the shell script or reinstalling a disabled Codex provider
+- [`jq`](https://jqlang.github.io/jq/): running the shell script
 - Claude Code 2.1.251 or later for the prompt cache countdown, and 2.1.336 or later for context measured against autocompact
-- Codex CLI 0.174 or later, if you use it with Codex
+- Codex CLI 0.176 or later, if you use it with Codex
 - [`gh`](https://cli.github.com), signed in, for the pull request
 
 `brew install git` or `apt install git`, plus `jq` for the script and `gh` (then `gh auth login`) for the pull request.
@@ -213,7 +201,7 @@ To work on it, you also need the tools in [Development](#development).
 ## How it works
 
 - In Claude Code, 100% context is where it autocompacts, about 33k tokens before its autocompact window fills. With autocompact off in your user or project settings, it's the full context window. `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, which compacts earlier, isn't counted
-- In Codex, 100% context is 90% of the model's window, where it compacts, or earlier if `~/.codex/config.toml` or the selected profile lowers `model_auto_compact_token_limit` or sets `model_post_turn_compact_threshold_percent`. Limits set elsewhere aren't counted. If you moved that folder with `CODEX_HOME`, set it in the server's `env` too
+- In Codex, 100% context is 90% of the model's window, where it compacts, or `model_auto_compact_token_limit` in `~/.codex/config.toml` if that's lower. Limits set anywhere else, such as a profile, aren't counted. If you moved that folder with `CODEX_HOME`, set it in the server's `env` too
 - Tracks text diffs, untracked files, and binary file changes (binary files count as +1 added or -1 removed)
 - Counts untracked lines up to 10k, then shows the total as a floor (`+10k+`), so huge untracked files don't slow it down
 - In Claude Code, throughput counts new conversation tokens and model output over the last 5 minutes, including subagents. Reading or caching existing context again adds nothing
@@ -259,7 +247,7 @@ To try a local build in Codex, run `cargo build --release`, then register it and
 codex mcp add statusline-dev -- "$PWD/target/release/claude-code-statusline" --codex
 ```
 
-Choose **statusline-dev** in `/statusline` and put its options under `[mcp_servers.statusline-dev.env]`. Rebuild and restart Codex to pick up changes. Plain `--codex` keeps local builds pinned. The installer adds `--auto-update`. Debug builds skip automatic updates. When testing a release build with Claude Code, set `CLAUDE_STATUSLINE_NO_UPDATE=1`.
+Choose **statusline-dev** in `/statusline` and put its options under `[mcp_servers.statusline-dev.env]`. Rebuild and restart Codex to pick up changes. Without `--auto-update`, a local build stays as it is. Debug builds skip automatic updates. When testing a release build with Claude Code, set `CLAUDE_STATUSLINE_NO_UPDATE=1`.
 
 A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform, plus `statusline.sh` and its `.sha256`.
 

@@ -21,7 +21,8 @@ struct Payload {
     project_dir: String,
     session_id: String,
     transcript_path: String,
-    /// Context usage percentage as Claude Code sends it.
+    /// Context usage percentage as Claude Code sends it, measured against the
+    /// autocompact window.
     used: i64,
     /// Tokens in the context, which `used` is a percentage of a window of.
     used_tokens: i64,
@@ -195,7 +196,7 @@ fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot 
         start,
         pr::Request {
             number: p.pr_number,
-            host: pr::Host::Claude,
+            cache: "",
         },
     );
     status.collect_limits(settings, &p.session_id, p.five_hour, p.seven_day, now);

@@ -8,12 +8,12 @@
 //!
 //! Codex compacts at 90% of the model's window, but reports 95% of it as the
 //! window's size, so compaction is at 18/19 of that size. It can't be turned
-//! off, only moved earlier by the settings in CodexLimits, which the state it
-//! sends leaves out, so they're read from Codex's config.
+//! off, only moved earlier by a token limit, which the state it sends leaves
+//! out, so that's read from Codex's config.
 
 use std::env;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -43,34 +43,21 @@ pub fn claude(used: i64, tokens: i64, start: &str) -> i64 {
     }
 }
 
-/// The settings that make Codex compact earlier than it would by default.
-#[derive(Clone, Copy, Default)]
-pub struct CodexLimits {
-    /// model_auto_compact_token_limit
-    tokens: Option<f64>,
-    /// model_post_turn_compact_threshold_percent: compacts after a turn that
-    /// ends past this percentage of the reported size
-    post_turn_percent: Option<f64>,
-}
-
-/// Codex's context as a percentage of the lowest point it compacts at. The
-/// token count is exact; the percentage, which leaves out Codex's first 12k
-/// tokens, stands in when there's no count. None without either.
+/// Codex's context as a percentage of the point it compacts at: `limit` when
+/// that's lower than its default. The token count is exact; the percentage,
+/// which leaves out Codex's first 12k tokens, stands in when there's no count.
+/// None without either.
 pub fn codex(
     percent: Option<f64>,
     tokens: Option<f64>,
     size: Option<f64>,
-    limits: CodexLimits,
+    limit: Option<f64>,
 ) -> Option<i64> {
     let shown = match size.filter(|&s| s > 0.0) {
         Some(size) => {
             let tokens = tokens.or_else(|| Some(percent? * size / 100.0))?;
-            let post_turn = limits.post_turn_percent.map(|p| size * p / 100.0);
-            let point = [limits.tokens, post_turn]
-                .into_iter()
-                .flatten()
-                .fold(size * 18.0 / 19.0, f64::min);
-            tokens * 100.0 / point
+            let default = size * 18.0 / 19.0;
+            tokens * 100.0 / limit.map_or(default, |l| l.min(default))
         }
         None => percent? * 19.0 / 18.0,
     };
@@ -78,54 +65,21 @@ pub fn codex(
     Some((shown + 1e-9).floor().clamp(0.0, 100.0) as i64)
 }
 
-/// The limits Codex runs with, from its user config and the selected
-/// profile's, which wins. Managed, project and command-line
-/// settings aren't read.
-pub fn codex_limits(home: &Path, profile: Option<&str>) -> CodexLimits {
-    let mut limit = None;
-    let mut post_turn = None;
-    let mut scope = None;
-    let profile = profile.map(|name| format!("{name}.config.toml"));
-    for file in [Some("config.toml"), profile.as_deref()]
-        .into_iter()
-        .flatten()
-    {
-        let Some(config) = fs::read_to_string(home.join(file))
-            .ok()
-            .and_then(|text| text.parse::<toml::Table>().ok())
-        else {
-            continue;
-        };
-        if let Some(n) = config
-            .get("model_auto_compact_token_limit")
-            .and_then(toml::Value::as_integer)
-        {
-            limit = Some(n);
-        }
-        if let Some(n) = config
-            .get("model_post_turn_compact_threshold_percent")
-            .and_then(toml::Value::as_integer)
-        {
-            post_turn = Some(n);
-        }
-        if let Some(s) = config
-            .get("model_auto_compact_token_limit_scope")
-            .and_then(toml::Value::as_str)
-        {
-            scope = Some(s.to_owned());
-        }
-    }
-    // The other scope counts only tokens after a prefix whose size Codex
-    // doesn't send
-    if scope.is_some_and(|s| s != "total") {
-        limit = None;
-    }
-    // Zero turns the turn-end one off
-    let positive = |n: Option<i64>| n.filter(|&n| n > 0).map(|n| n as f64);
-    CodexLimits {
-        tokens: positive(limit),
-        post_turn_percent: positive(post_turn),
-    }
+/// model_auto_compact_token_limit from the user's Codex config,
+/// `${CODEX_HOME:-~/.codex}/config.toml`. Codex doesn't pass CODEX_HOME on
+/// unless it's in the server's own `env`. Profiles, project config and
+/// command-line settings aren't read.
+pub fn codex_limit() -> Option<f64> {
+    let var = |name| env::var_os(name).filter(|v| !v.is_empty());
+    let home = var("CODEX_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(Path::new(&var("HOME")?).join(".codex")))?;
+    let config: toml::Table = fs::read_to_string(home.join("config.toml"))
+        .ok()?
+        .parse()
+        .ok()?;
+    let limit = config.get("model_auto_compact_token_limit")?.as_integer()?;
+    (limit > 0).then_some(limit as f64)
 }
 
 /// Returned as is when the token count is missing or doesn't fit `used`.
@@ -178,7 +132,7 @@ fn autocompact_off(start: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{CodexLimits, codex, scale};
+    use super::{codex, scale};
 
     #[test]
     fn reaches_100_where_claude_code_compacts() {
@@ -224,54 +178,27 @@ mod tests {
     #[test]
     fn codex_reaches_100_where_it_compacts() {
         // A 272k model, reported as 258.4k, compacts at 244.8k
-        let at = |tokens| {
-            codex(
-                Some(1.0),
-                Some(tokens),
-                Some(258_400.0),
-                CodexLimits::default(),
-            )
-        };
+        let at = |tokens| codex(Some(1.0), Some(tokens), Some(258_400.0), None);
         assert_eq!(at(244_799.0), Some(99));
         assert_eq!(at(244_800.0), Some(100));
         assert_eq!(at(258_400.0), Some(100));
         assert_eq!(at(0.0), Some(0));
         // An 872k one, reported as 828.4k, at 784.8k
-        assert_eq!(
-            codex(
-                None,
-                Some(784_800.0),
-                Some(828_400.0),
-                CodexLimits::default()
-            ),
-            Some(100)
-        );
+        let shown = codex(None, Some(784_800.0), Some(828_400.0), None);
+        assert_eq!(shown, Some(100));
     }
 
     #[test]
     fn codex_without_a_token_count_or_a_size() {
-        assert_eq!(
-            codex(Some(90.0), None, Some(258_400.0), CodexLimits::default()),
-            Some(95)
-        );
-        assert_eq!(
-            codex(Some(90.0), Some(5.0), None, CodexLimits::default()),
-            Some(95)
-        );
-        assert_eq!(
-            codex(None, Some(5.0), Some(0.0), CodexLimits::default()),
-            None
-        );
-        assert_eq!(codex(None, None, None, CodexLimits::default()), None);
+        assert_eq!(codex(Some(90.0), None, Some(258_400.0), None), Some(95));
+        assert_eq!(codex(Some(90.0), Some(5.0), None, None), Some(95));
+        assert_eq!(codex(None, Some(5.0), Some(0.0), None), None);
+        assert_eq!(codex(None, None, None, None), None);
     }
 
     #[test]
     fn codex_compacts_at_a_lower_limit_only() {
-        let limits = |tokens| CodexLimits {
-            tokens: Some(tokens),
-            ..CodexLimits::default()
-        };
-        let at = |tokens, limit| codex(None, Some(tokens), Some(258_400.0), limits(limit));
+        let at = |tokens, limit| codex(None, Some(tokens), Some(258_400.0), Some(limit));
         assert_eq!(at(100_000.0, 200_000.0), Some(50));
         assert_eq!(at(200_000.0, 200_000.0), Some(100));
         // Codex caps the limit at 90% of the model's window

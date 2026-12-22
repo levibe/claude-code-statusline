@@ -32,16 +32,11 @@ use std::time::SystemTime;
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
-    if let Some(host) = args
-        .first()
-        .and_then(|flag| pr::Host::from_refresh_flag(flag))
-    {
+    if args.first().map(String::as_str) == Some(pr::REFRESH_FLAG) {
         if let [_, cwd, branch, number, path] = args.as_slice() {
-            // This process verifies the branch after gh returns. It doesn't
-            // inherit the server's Git timeout across exec.
-            if host == pr::Host::Codex {
-                git::set_timeout(codex::GIT_TIMEOUT);
-            }
+            // Nothing waits for this process, so a Git that hangs would
+            // leave it running for good
+            git::limit_runtime();
             pr::refresh(cwd, branch, number, path);
         }
         return ExitCode::SUCCESS;

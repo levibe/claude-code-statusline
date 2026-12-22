@@ -30,7 +30,8 @@ JSON
   [ "${#lines[@]}" -eq 3 ]
   jq -es 'map(.id) == [1,2,3] and .[0].result.capabilities.resources == {} and .[2].result == {} and
     .[1].result.tools[0]._meta["openai/ui"].entrypoints ==
-    [{"type":"statusline","resourceUri":"ui://claude-code-statusline/footer"}]' <<<"$output"
+    [{"type":"statusline","resourceUri":"ui://claude-code-statusline/footer"}] and
+    .[1].result.tools[0]._meta.ui.visibility == ["app"]' <<<"$output"
 }
 
 @test "codex: list and describe the footer and reject unknown names" {
@@ -125,22 +126,11 @@ JSON
   printf 'model_auto_compact_token_limit = 200_000 # early\n[tui]\nx = 1\n' > "$CODEX_HOME/config.toml"
   run read_footer <<<"{$usage}"
   [ "$output" = '1 ██▒░░ 50%' ]
-  # The selected profile wins
-  echo 'model_auto_compact_token_limit = 125000' > "$CODEX_HOME/work.config.toml"
-  run read_footer <<<"{\"config\":{\"profile\":\"work\"},$usage}"
-  [ "$output" = '1 ████░ 80%' ]
   # Codex caps a higher limit at 90% of the model's window
   echo 'model_auto_compact_token_limit = 900000' > "$CODEX_HOME/config.toml"
   run read_footer <<<"{$usage}"
   [ "$output" = '1 ██░░░ 40%' ]
-  # Compacting after a turn, at a percentage of the reported size
-  echo 'model_post_turn_compact_threshold_percent = 50' > "$CODEX_HOME/config.toml"
-  run read_footer <<<"{$usage}"
-  [ "$output" = '1 ███▓░ 77%' ]
-  # Counted from a prefix Codex doesn't size, or unreadable: the default
-  printf 'model_auto_compact_token_limit = 125000\nmodel_auto_compact_token_limit_scope = "body_after_prefix"\n' > "$CODEX_HOME/config.toml"
-  run read_footer <<<"{$usage}"
-  [ "$output" = '1 ██░░░ 40%' ]
+  # Unreadable: the default
   echo 'model_auto_compact_token_limit = = 125000' > "$CODEX_HOME/config.toml"
   run read_footer <<<"{$usage}"
   [ "$output" = '1 ██░░░ 40%' ]
