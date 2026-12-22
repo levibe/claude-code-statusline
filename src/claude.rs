@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::input::{cost_cents, is_digits, parse_digits};
 use crate::limits::RateWindow;
-use crate::status::{PromptCache, Repo, StatusSnapshot};
+use crate::status::{PromptCache, Repo, StatusSnapshot, seconds};
 use crate::{Settings, ansi, context, host, pr, render, session, tpm};
 
 struct Payload {
@@ -194,7 +194,7 @@ fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot 
         cost_cents: p.cost_cents,
         cache: p.cache_expires.map(|expires| PromptCache {
             warm: p.cache_warm,
-            remaining: expires.saturating_sub(crate::status::seconds(now)),
+            remaining: expires.saturating_sub(seconds(now)),
         }),
         update: crate::update::recent_update(crate::update::notice_until(), now),
         ..StatusSnapshot::default()
@@ -209,7 +209,8 @@ fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot 
             cache: "",
         },
     );
-    status.collect_limits(settings, &p.session_id, p.five_hour, p.seven_day, now);
+    let usage = session::UsageState::load(&session::safe_id(&p.session_id), seconds(now));
+    status.collect_limits(settings, usage, p.five_hour, p.seven_day, now);
     status.keep_visible(settings);
     status
 }

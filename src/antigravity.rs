@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use crate::input::{at, cost_cents, printable};
 use crate::limits::RateWindow;
+use crate::session::UsageState;
 use crate::status::{Repo, StatusSnapshot, seconds};
 use crate::{Settings, ansi, host, pr, render, tpm, update};
 
@@ -88,13 +89,9 @@ fn snapshot(root: &Value, settings: &Settings, now: SystemTime) -> StatusSnapsho
         },
     );
     let (five_hour, weekly) = rate_windows(&root["quota"], model, now);
-    status.collect_limits(
-        settings,
-        text(&["session_id"]).unwrap_or_default(),
-        five_hour,
-        weekly,
-        now,
-    );
+    // The id is empty until the first message
+    let usage = UsageState::until_started(text(&["session_id"]).is_some());
+    status.collect_limits(settings, usage, five_hour, weekly, now);
     status.keep_visible(settings);
     status
 }
