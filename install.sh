@@ -112,7 +112,36 @@ mkdir -p "$dir"
 # Staged beside the destination so the final mv is a rename on the same
 # filesystem: a statusline refresh never runs a half-copied binary
 staged=$(mktemp "$dir/.claude-code-statusline.XXXXXX")
-trap 'rm -f "$staged"' EXIT
+previous=$staged.previous
+# yes from just before the binary is replaced until Codex has registered it
+pending=no
+# Put back what was at $dest. Left alone, a fresh binary without a
+# registration would make the next run refuse to replace it.
+rollback() {
+  pending=no
+  if [ -e "$previous" ]; then
+    mv -f "$previous" "$dest" || {
+      echo "Couldn't restore $dest. The previous file is at $previous." >&2
+      previous=
+    }
+  else
+    rm -f "$dest"
+  fi
+}
+cleanup() {
+  trap '' HUP INT TERM
+  # Interrupted: Codex may have saved the registration already
+  if [ "$pending" = yes ] &&
+    ! codex mcp get "$server" </dev/null 2>/dev/null | grep -Fqx "  command: $installed"; then
+    rollback
+  fi
+  rm -f "$staged"
+  if [ -n "$previous" ]; then rm -f "$previous"; fi
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 curl -fsSL -o "$staged" "$base/$asset" \
   || fail "Couldn't download $asset from the latest release"
@@ -143,25 +172,22 @@ if [ "$register" = yes ]; then
 fi
 
 # Keep the previous inode until Codex accepts the new registration.
-previous=
-if [ "$register" = yes ] && [ -e "$dest" ]; then
-  ln "$dest" "$staged.previous" || fail "Couldn't back up $dest."
-  previous=$staged.previous
+if [ "$register" = yes ]; then
+  if [ -e "$dest" ]; then
+    ln "$dest" "$previous" || fail "Couldn't back up $dest."
+  fi
+  pending=yes
 fi
 if ! mv -f "$staged" "$dest"; then
-  if [ -n "$previous" ]; then rm -f "$previous"; fi
+  pending=no
   fail "Couldn't install to $dest."
 fi
 if [ "$register" = yes ]; then
   if ! codex mcp add "$server" -- "$installed" --codex --auto-update </dev/null; then
-    if [ -n "$previous" ]; then
-      mv -f "$previous" "$dest" || fail "Couldn't restore $dest. The previous file is at $previous."
-    else
-      rm -f "$dest"
-    fi
+    rollback
     fail "Couldn't register the binary with Codex. Fix the Codex error and retry."
   fi
-  if [ -n "$previous" ]; then rm -f "$previous"; fi
+  pending=no
 fi
 
 echo "Installed $version to $dest"

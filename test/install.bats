@@ -49,6 +49,9 @@ case "$2" in
       [ "$6" = --codex ] && [ "$7" = --auto-update ] || exit 2
     echo add >> "$CODEX_HOME/calls"
     [ ! -f "$CODEX_HOME/add-error" ] || exit 1
+    # Stop the installer before or after the registration is saved
+    if [ -f "$CODEX_HOME/stop-before-add" ]; then kill -TERM "$PPID"; exit 0; fi
+    if [ -f "$CODEX_HOME/stop-after-add" ]; then kill -TERM "$PPID"; fi
     printf '  command: %s\n  args: %s %s\n' "$5" "$6" "$7" > "$CODEX_HOME/registered"
     ;;
   *) exit 1 ;;
@@ -160,6 +163,37 @@ SH
   [ "$status" -eq 0 ]
   cmp "$ASSET" "$shared"
   grep -Fx "  command: $shared" "$CODEX_HOME/registered"
+}
+
+@test "install: stopped before registration, it undoes the install and allows a retry" {
+  touch "$CODEX_HOME/stop-before-add"
+  run sh "$installer" --codex
+  [ "$status" -eq 143 ]
+  [ -z "$(ls -A "$(dirname "$shared")")" ]
+  rm "$CODEX_HOME/stop-before-add"
+  run sh "$installer" --codex
+  [ "$status" -eq 0 ]
+  cmp "$ASSET" "$shared"
+}
+
+@test "install: stopped before registration, it restores an existing binary" {
+  export CLAUDE_STATUSLINE_INSTALL="$HOME/.claude/statusline"
+  mkdir -p "$HOME/.claude"
+  echo original > "$CLAUDE_STATUSLINE_INSTALL"
+  touch "$CODEX_HOME/stop-before-add"
+  run sh "$installer" --both
+  [ "$status" -eq 143 ]
+  [ "$(cat "$CLAUDE_STATUSLINE_INSTALL")" = original ]
+  [ "$(ls -A "$HOME/.claude")" = statusline ]
+}
+
+@test "install: stopped after registration, it keeps the registered binary" {
+  touch "$CODEX_HOME/stop-after-add"
+  run sh "$installer" --codex
+  [ "$status" -eq 143 ]
+  cmp "$ASSET" "$shared"
+  grep -Fx "  command: $shared" "$CODEX_HOME/registered"
+  [ "$(ls -A "$(dirname "$shared")")" = statusline ]
 }
 
 @test "install: failed registration restores an existing Claude binary" {
