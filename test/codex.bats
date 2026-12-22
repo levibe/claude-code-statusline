@@ -88,24 +88,19 @@ JSON
   [ "$output" = $'1 ✦ GPT-6.3 Astra\n2 ✦ GPT-6.1 Terra\n3 ✦ GPT-5.5\n4 ✦ my-local-model' ]
 }
 
-@test "codex: effort and Fast mode are off by default" {
+@test "codex: effort is off by default and Fast mode on" {
   local thread='{"thread":{"model":{"display_name":"gpt-test","reasoning_level":"high","service_tier":"priority"}}}'
   run read_footer <<<"$thread"
-  [ "$output" = '1 ✦ gpt-test' ]
-  CLAUDE_STATUSLINE_SHOW=effort,fast CLAUDE_STATUSLINE_HIDE=effort,fast run read_footer <<<"$thread"
-  [ "$output" = '1 ✦ gpt-test' ]
-  # Each turns on separately
-  CLAUDE_STATUSLINE_SHOW=effort run read_footer <<<"$thread"
-  [ "$output" = '1 ✦ gpt-test high' ]
-  CLAUDE_STATUSLINE_SHOW=fast run read_footer <<<"$thread"
   [ "$output" = '1 ✦ gpt-test fast' ]
+  CLAUDE_STATUSLINE_SHOW=effort CLAUDE_STATUSLINE_HIDE=effort,fast run read_footer <<<"$thread"
+  [ "$output" = '1 ✦ gpt-test' ]
   # Without the model, they stand on their own
-  CLAUDE_STATUSLINE_SHOW=effort,fast CLAUDE_STATUSLINE_HIDE=model run read_footer <<<"$thread"
+  CLAUDE_STATUSLINE_SHOW=effort CLAUDE_STATUSLINE_HIDE=model run read_footer <<<"$thread"
   [ "$output" = '1 high fast' ]
 }
 
 @test "codex: show effort and speed, distinguish missing context from zero" {
-  export CLAUDE_STATUSLINE_SHOW=effort,fast
+  export CLAUDE_STATUSLINE_SHOW=effort
   run read_footer <<'JSON'
 {"thread":{"model":{"display_name":"gpt-test","reasoning_level":"high","service_tier":"priority"},"usage":{"context":{}}}}
 {"thread":{"model":{"display_name":"gpt-test","service_tier":"standard"},"usage":{"context":{"used_percentage":0}}}}
@@ -119,7 +114,7 @@ JSON
   run read_footer <<'JSON'
 {"thread":{"name":"hidden","model":{"display_name":"gpt-test","reasoning_level":"high","service_tier":"fast"},"usage":{"cost":{"total_credits":12.4,"total_cost_usd":1.235},"context":{"used_tokens":168000,"context_window_size":400000},"total":{"total_input_tokens":1000,"cache_read_input_tokens":940}}}}
 JSON
-  [ "$output" = '1 ✦ gpt-test  ██░░░ 42%  $1.24' ]
+  [ "$output" = '1 ✦ gpt-test fast  ██░░░ 42%  $1.24' ]
 }
 
 @test "codex: dir names a worktree's main checkout once Git has been read" {
@@ -151,7 +146,7 @@ JSON
 
 @test "codex: use the displayed service tier" {
   export CLAUDE_STATUSLINE_HIDE=model
-  export CLAUDE_STATUSLINE_SHOW=effort,fast
+  export CLAUDE_STATUSLINE_SHOW=effort
   run read_footer <<'JSON'
 {"thread":{"model":{"service_tier":"priority","service_tier_display_name":"Ultra Fast"}}}
 {"thread":{"model":{"service_tier":"priority","service_tier_display_name":"Standard"}}}
