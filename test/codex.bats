@@ -56,7 +56,7 @@ JSON
   [ "$status" -eq 0 ]
   local claude
   claude=$(plain)
-  [ "$claude" = $'✦ Fable 5 1M  ██░░░ 42%  $1.23\n5h 80% 0s' ]
+  [ "$claude" = $'✦ Fable 5  ██░░░ 42%  $1.23\n5h 80% 0s' ]
 
   run read_footer <<'JSON'
 {"thread":{"model":{"display_name":"Fable 5"},"usage":{"context":{"used_tokens":420000,"context_window_size":1000000},"cost":{"total_cost_usd":1.23}}},"account":{"rate_limits":[{"limit_id":"codex","primary_limit":{"used_percent":80,"window_minutes":300,"resets_at":1}}]}}
@@ -116,25 +116,22 @@ JSON
   [ "$output" = '1 ✦ gpt-test  ██░░░ 42%  $1.24' ]
 }
 
-@test "codex: mark a 1M window only once Codex reports the one in use" {
-  export CLAUDE_STATUSLINE_HIDE=context
-  run read_footer <<'JSON'
-{"thread":{"model":{"display_name":"gpt-test"},"usage":{"context":{"context_window_size":1000000,"used_percentage":0}}}}
-{"thread":{"model":{"display_name":"gpt-test"},"usage":{"context":{"context_window_size":828400,"used_tokens":9000,"used_percentage":1}}}}
-{"thread":{"model":{"display_name":"gpt-test"},"usage":{"context":{"context_window_size":1000000,"used_tokens":9000,"used_percentage":1}}}}
-JSON
-  [ "$output" = $'1 ✦ gpt-test\n2 ✦ gpt-test\n3 ✦ gpt-test 1M' ]
-}
-
 @test "codex: dir names a worktree's main checkout once Git has been read" {
   make_git_repo
   make_worktree review-pass -b fix/tpm
   export CLAUDE_STATUSLINE_SHOW=dir CLAUDE_STATUSLINE_HIDE=diff,pr,model
   local request
   request=$(jq -cn --arg cwd "$TEST_WORKTREE" '{thread:{workspace:{cwd:$cwd}}}')
-  run read_footer < <(for _ in $(seq 1 20); do printf '%s\n' "$request"; sleep 0.1; done)
-  [ "${lines[0]}" = "1 review-pass/" ]
-  [ "${lines[19]}" = "20 $(basename "$TEST_GIT_REPO")/  ⧉ review-pass fix/tpm" ]
+  local out="$BATS_TEST_TMPDIR/footer"
+  : > "$out"
+  # Keep reading until the scan is in, for longer than Git may take
+  for _ in $(seq 1 150); do
+    printf '%s\n' "$request"
+    if grep -q 'fix/tpm' "$out"; then break; fi
+    sleep 0.1
+  done | read_footer > "$out"
+  [ "$(head -1 "$out")" = "1 review-pass/" ]
+  [[ "$(tail -1 "$out")" == *" $(basename "$TEST_GIT_REPO")/  ⧉ review-pass fix/tpm" ]] || false
 }
 
 @test "codex: ignore removed indicators in older settings" {

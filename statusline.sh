@@ -204,7 +204,6 @@ eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" "$jq_printable"'
   "transcript_path=\(get(.transcript_path) | str | @sh)",
   "used=\(get(.context_window.used_percentage) | int | @sh)",
   "model=\(get(.model.display_name) | if type == "string" then sub(" *\\(.*\\)"; "") else "unknown" end | @sh)",
-  "ctx_size=\(get(.context_window.context_window_size) | int | @sh)",
   "duration_ms=\(get(.cost.total_duration_ms) | int | @sh)",
   "cost_cents=\(get(.cost.total_cost_usd) | if type == "number" and . > 0 and . < 1e9 then . * 100 + 0.5 | floor else 0 end | @sh)",
   "rl_5h_pct=\(get(.rate_limits.five_hour.used_percentage) | str | @sh)",
@@ -218,7 +217,7 @@ eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" "$jq_printable"'
 # Defaults if jq fails or fields are missing
 cwd=${cwd:-}; session_id=${session_id:-}; transcript_path=${transcript_path:-}
 dir_name=${dir_name:-}; start_dir=${start_dir:-}
-used=${used:-0}; model=${model:-unknown}; ctx_size=${ctx_size:-0}
+used=${used:-0}; model=${model:-unknown}
 duration_ms=${duration_ms:-0}; cost_cents=${cost_cents:-0}
 rl_5h_pct=${rl_5h_pct:-}; rl_5h_reset=${rl_5h_reset:-}
 rl_7d_pct=${rl_7d_pct:-}; rl_7d_reset=${rl_7d_reset:-}
@@ -391,10 +390,10 @@ fi
 # Per-session model cache — prevents global model changes in other sessions
 # from affecting this session's display before it has new activity.
 #
-# State file format (3 lines):
+# State file format (2 lines):
 #   line 1: last known model string for this session
-#   line 2: context_window_size at the time that model was recorded
-#   line 3: duration_ms at the time that model was recorded
+#   line 2: duration_ms at the time that model was recorded
+# Before 1.16, line 2 was the context size and line 3 the duration.
 #
 # Update rule: only replace the cached model when duration_ms has increased,
 # meaning this session processed a real assistant turn.
@@ -403,34 +402,27 @@ if [ -n "$safe_id" ]; then
   model_file="/tmp/${MODEL_STATE_PREFIX}-${safe_id}"
   if [ -f "$model_file" ]; then
     cached_model=$(sed -n '1p' "$model_file")
-    cached_ctx_size=$(sed -n '2p' "$model_file")
     cached_duration=$(sed -n '3p' "$model_file")
-    # Migrate legacy 2-line cache: line 2 was duration_ms, line 3 missing
-    if [ -n "$cached_ctx_size" ] && [ -z "$cached_duration" ]; then
-      cached_duration="$cached_ctx_size"
-      cached_ctx_size=0
-    fi
-    # Reject non-numeric cached values (e.g. from a corrupted/truncated file)
-    case "$cached_ctx_size" in ""|*[!0-9]*) cached_ctx_size=0 ;; esac
+    [ -n "$cached_duration" ] || cached_duration=$(sed -n '2p' "$model_file")
+    # Reject a non-numeric cached value (e.g. from a corrupted/truncated file)
     case "$cached_duration" in ""|*[!0-9]*) cached_duration=0 ;; esac
-    strip_zeros cached_ctx_size; strip_zeros cached_duration
+    strip_zeros cached_duration
     if [ "$duration_ms" -lt "$cached_duration" ] 2>/dev/null; then
       # duration_ms went backwards → session restarted; reset cache
-      [ "$model" != "unknown" ] && write_state "$model_file" '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms"
+      [ "$model" != "unknown" ] && write_state "$model_file" '%s\n%s\n' "$model" "$duration_ms"
     elif [ "$duration_ms" -gt "$cached_duration" ] 2>/dev/null && [ "$model" != "unknown" ]; then
       # New activity with a known model → update cache
-      write_state "$model_file" '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms"
+      write_state "$model_file" '%s\n%s\n' "$model" "$duration_ms"
     else
-      # No new activity, or model is unknown → keep cached model + context size
+      # No new activity, or model is unknown → keep cached model
       if [ -n "$cached_model" ]; then
         model="$cached_model"
-        ctx_size="$cached_ctx_size"
       fi
     fi
   elif [ "$model" != "unknown" ]; then
     # First invocation for this session → initialize cache
     # Skip initialization if model is unknown (jq failure) to avoid caching a bad value
-    write_state "$model_file" '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms"
+    write_state "$model_file" '%s\n%s\n' "$model" "$duration_ms"
   fi
 fi
 
@@ -814,9 +806,6 @@ if [ -n "$diff_stat" ]; then
 fi
 if ! hidden model; then
   emit "${light}${model_glyph}%s${reset}" "$model"
-  if [ "$ctx_size" -ge 1000000 ] 2>/dev/null; then
-    printf " ${light}1M${reset}"
-  fi
 fi
 if ! hidden context; then
   emit "${ctx_color}%s %s%%${reset}" "$bar" "$used"

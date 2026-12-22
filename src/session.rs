@@ -61,13 +61,13 @@ pub fn write_state(path: &Path, contents: &str) {
 /// Per-session model cache: keeps a model change made in another session
 /// from showing here before this session has new activity.
 ///
-/// The file holds three lines: model, context_window_size, and duration_ms
-/// when that model was recorded. The cached model is replaced only when
-/// duration_ms has grown (this session processed a real turn) or gone
-/// backwards (the session restarted). Returns the model and context size to
-/// display.
-pub fn resolve_model(safe_id: &str, model: &str, ctx_size: i64, duration_ms: i64) -> (String, i64) {
-    let live = (model.to_owned(), ctx_size);
+/// The file holds two lines: the model, and duration_ms when it was recorded.
+/// (Before 1.16, line 2 was the context size and line 3 the duration.) The
+/// cached model is replaced only when duration_ms has grown (this session
+/// processed a real turn) or gone backwards (the session restarted). Returns
+/// the model to display.
+pub fn resolve_model(safe_id: &str, model: &str, duration_ms: i64) -> String {
+    let live = model.to_owned();
     if safe_id.is_empty() {
         return live;
     }
@@ -75,7 +75,7 @@ pub fn resolve_model(safe_id: &str, model: &str, ctx_size: i64, duration_ms: i64
     let known = model != "unknown";
     let record = || {
         if known {
-            write_state(&path, &format!("{model}\n{ctx_size}\n{duration_ms}\n"));
+            write_state(&path, &format!("{model}\n{duration_ms}\n"));
         }
     };
     if !path.is_file() {
@@ -87,21 +87,16 @@ pub fn resolve_model(safe_id: &str, model: &str, ctx_size: i64, duration_ms: i64
     let contents = fs::read_to_string(&path).unwrap_or_default();
     let mut lines = contents.split('\n');
     let cached_model = lines.next().unwrap_or("");
-    let mut cached_ctx = lines.next().unwrap_or("");
-    let mut cached_duration = lines.next().unwrap_or("");
-    // Legacy two-line cache: line 2 was duration_ms
-    if !cached_ctx.is_empty() && cached_duration.is_empty() {
-        cached_duration = cached_ctx;
-        cached_ctx = "0";
-    }
-    let number = |s: &str| parse_digits(s).unwrap_or(0);
-    let (cached_ctx, cached_duration) = (number(cached_ctx), number(cached_duration));
+    let line2 = lines.next().unwrap_or("");
+    let line3 = lines.next().unwrap_or("");
+    let cached_duration = if line3.is_empty() { line2 } else { line3 };
+    let cached_duration = parse_digits(cached_duration).unwrap_or(0);
 
     if duration_ms < cached_duration || (duration_ms > cached_duration && known) {
         record();
         live
     } else if !cached_model.is_empty() {
-        (cached_model.to_owned(), cached_ctx)
+        cached_model.to_owned()
     } else {
         live
     }

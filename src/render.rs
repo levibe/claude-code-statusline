@@ -325,8 +325,6 @@ fn model(g: &Glyphs, status: &StatusSnapshot) -> Option<Field> {
         name.map(|name| (LIGHT, format!("{}{name}", g.model))),
         status.effort.clone().map(|level| (DIM, level)),
         status.speed.map(|speed| (CYAN, speed.to_owned())),
-        name.filter(|_| status.ctx_size >= 1_000_000)
-            .map(|_| (LIGHT, "1M".to_owned())),
     ];
     let mut field = Field::default();
     for (color, text) in parts.into_iter().flatten() {

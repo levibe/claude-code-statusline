@@ -30,6 +30,12 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
       - run: cargo build --release
+      # The release's other macOS build, here so a pull request needs one Mac
+      - name: Build for Intel Macs
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add x86_64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
       - name: Install bats and jq
         run: |
           if command -v brew >/dev/null; then brew install bats-core jq

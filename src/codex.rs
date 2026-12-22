@@ -159,12 +159,6 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
     });
     let mut status = StatusSnapshot {
         context: used.map(|u| u.floor() as i64),
-        // Before the first reply Codex reports the configured window, which
-        // can be larger than the one the model gets. used_tokens comes with
-        // the real one.
-        ctx_size: context("used_tokens")
-            .and_then(|_| context("context_window_size"))
-            .map_or(0, |s| s.floor() as i64),
         host: server.host.clone(),
         cost_cents: cost_cents(number(&["thread", "usage", "cost", "total_cost_usd"])),
         update: update::recent_update(server.notice_until, now),

@@ -16,7 +16,6 @@ pub struct StatusSnapshot {
     pub branch: Option<BranchLabel>,
     pub diff: Option<git::Diff>,
     pub model: Option<String>,
-    pub ctx_size: i64,
     pub effort: Option<String>,
     pub speed: Option<&'static str>,
     pub context: Option<i64>,

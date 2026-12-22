@@ -296,11 +296,8 @@ run_case() {
     worktree)     # linked worktree on a feature branch
       reset_case; USED=52; TPM=6700
       render worktree "$wt" ;;
-    context-1m)   # 1M context variant
-      reset_case; CTX=1000000; USED=23; TPM=3400
-      render context-1m "$repo" ;;
     everything)   # most segments at once: all that fit on one line
-      reset_case; USED=91; TPM=24000; CTX=1000000; COST=4.87; SHOW=cost
+      reset_case; USED=91; TPM=24000; COST=4.87; SHOW=cost
       RL5=88; RL5_IN=3330; RL7=54; RL7_IN=190830; CACHE=warm; CACHE_IN=90
       # A copy dated in the past, so it doesn't read as just installed and
       # end line 2 with the update note
@@ -333,7 +330,7 @@ run_case() {
 }
 
 if [ $# -eq 0 ]; then
-  set -- default context rate-limits cache cache-cold worktree context-1m everything icons-off icons-on
+  set -- default context rate-limits cache cache-cold worktree everything icons-off icons-on
 fi
 # Check the binary before any PNG is rewritten
 case " $* " in *" everything "*)

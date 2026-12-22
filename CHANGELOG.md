@@ -9,6 +9,10 @@
 - Install the statusline for Codex with `--codex` or both apps with `--both`
 - Check for updates when the installed Codex statusline starts
 
+### Removed
+
+- Remove the `1M` marker after the model name
+
 ## 1.15.2
 
 ### Changed

@@ -25,7 +25,6 @@ struct Payload {
     used: i64,
     /// Validated model name, or "unknown".
     model: String,
-    ctx_size: i64,
     duration_ms: i64,
     /// Session cost in US cents, rounded; 0 when missing, not a positive
     /// number, under half a cent, or a billion dollars or more.
@@ -61,7 +60,6 @@ impl Payload {
             transcript_path: text(at(&["transcript_path"])),
             used: floor(at(&["context_window", "used_percentage"])),
             model,
-            ctx_size: floor(at(&["context_window", "context_window_size"])),
             duration_ms: floor(at(&["cost", "total_duration_ms"])),
             // Rounded to the cent, as statusline.sh rounds it in jq: floor
             // alone would show 0.29 (28.999… cents in binary) as $0.28
@@ -168,12 +166,7 @@ fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot 
         .unwrap_or_default();
         (repo, tpm.and_then(|h| h.join().ok()).unwrap_or(0))
     });
-    let (model, ctx_size) = session::resolve_model(
-        &session::safe_id(&p.session_id),
-        &p.model,
-        p.ctx_size,
-        p.duration_ms,
-    );
+    let model = session::resolve_model(&session::safe_id(&p.session_id), &p.model, p.duration_ms);
     let mut status = StatusSnapshot {
         name: settings
             .opted_in("session")
@@ -181,7 +174,6 @@ fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot 
             .flatten(),
         host: settings.opted_in("host").then(host::name).flatten(),
         model: Some(model),
-        ctx_size,
         context: Some(p.used),
         tpm,
         cost_cents: p.cost_cents,
