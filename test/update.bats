@@ -66,7 +66,7 @@ run_bin() {
   [ ! -e "$XDG_CACHE_HOME" ]
 }
 
-@test "update: Codex checks at startup and shares the binary's check with Claude" {
+@test "update: Codex at startup and Claude each check, and share one stamp" {
   export XDG_CACHE_HOME="$BATS_TEST_TMPDIR/cache"
   unset CLAUDE_STATUSLINE_NO_UPDATE
   # Block the claim with a stale directory at the stamp. The lock proves a
@@ -80,9 +80,17 @@ run_bin() {
   run "$bin" --codex --auto-update </dev/null
   [ "$status" -eq 0 ]
   [ -e "$stamp.lock" ]
-  rmdir "$stamp"
-  printf ok > "$stamp"
+  rm "$stamp.lock"
   run "$bin" <<< '{}'
   [ "$status" -eq 0 ]
-  [ "$(find "$dir" -name 'last-update-check-*' | wc -l)" -eq 2 ]
+  [ -e "$stamp.lock" ]
+  # Once either has checked, neither checks again
+  rm "$stamp.lock"
+  rmdir "$stamp"
+  printf ok > "$stamp"
+  run "$bin" --codex --auto-update </dev/null
+  [ "$status" -eq 0 ]
+  run "$bin" <<< '{}'
+  [ "$status" -eq 0 ]
+  [ "$(ls "$dir" | grep last-update-check)" = "$(basename "$stamp")" ]
 }
