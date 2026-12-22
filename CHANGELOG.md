@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Adjust the colors in terminals with 24-bit color: brighter purple bolt and reset times, less pink red, more vivid green, softer yellows
+- Adjust the colors in terminals with 24-bit color: brighter reset times and violet bolt, less pink red, more vivid green, softer yellows
 
 ### Removed
 
