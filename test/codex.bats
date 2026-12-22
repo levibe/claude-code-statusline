@@ -96,7 +96,7 @@ JSON
   [ "$output" = '1 ✦ gpt-test' ]
   # Without the model, they stand on their own
   CLAUDE_STATUSLINE_SHOW=effort CLAUDE_STATUSLINE_HIDE=model run read_footer <<<"$thread"
-  [ "$output" = '1 high fast' ]
+  [ "$output" = '1 High Fast' ]
 }
 
 @test "codex: show effort and speed, distinguish missing context from zero" {
@@ -105,7 +105,7 @@ JSON
 {"thread":{"model":{"display_name":"gpt-test","reasoning_level":"high","service_tier":"priority"},"usage":{"context":{}}}}
 {"thread":{"model":{"display_name":"gpt-test","service_tier":"standard"},"usage":{"context":{"used_percentage":0}}}}
 JSON
-  [ "$output" = $'1 ✦ gpt-test high fast\n2 ✦ gpt-test  ░░░░░ 0%' ]
+  [ "$output" = $'1 ✦ gpt-test High Fast\n2 ✦ gpt-test  ░░░░░ 0%' ]
 }
 
 @test "codex: optional indicators, computed context and settings" {
@@ -152,7 +152,7 @@ JSON
 {"thread":{"model":{"service_tier":"priority","service_tier_display_name":"Standard"}}}
 {"thread":{"model":{"service_tier":"ultrafast"}}}
 JSON
-  [ "$output" = $'1 ultrafast\n2 \n3 ultrafast' ]
+  [ "$output" = $'1 Ultrafast\n2 \n3 Ultrafast' ]
 }
 
 @test "codex: strip controls from thread names and skip oversized names before truncation" {
