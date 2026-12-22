@@ -19,6 +19,10 @@ load 'helpers'
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
   # 2 insertions (changed, new), 1 deletion (line1), one space between
   [[ "$(plain)" == *" +2 -1 "* ]] || false
+  # Green and red have their own RGB
+  export COLORTERM=truecolor
+  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "$TEST_GIT_REPO"
+  [[ "$output" == *$'\033[38;2;118;219;120m'"+2"*$'\033[38;2;255;79;75m'"-1"* ]] || false
 }
 
 @test "git: counts untracked file lines" {

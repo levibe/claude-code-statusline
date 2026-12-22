@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Adjust the colors in terminals with 24-bit color: brighter purple bolt and reset times, less pink red, more vivid green, softer yellows
+
 ## 1.15.2
 
 ### Changed
