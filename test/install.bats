@@ -128,6 +128,35 @@ SH
   [ ! -e "$CODEX_HOME/calls" ]
 }
 
+@test "install: a conflict's advice works with the binary already there" {
+  mkdir -p "$(dirname "$shared")"
+  echo original > "$shared"
+  printf '  command: %s\n  args: --codex\n' "$shared" > "$CODEX_HOME/registered"
+  run sh "$installer" --codex
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"CLAUDE_STATUSLINE_INSTALL=\"$shared\""* ]] || false
+  rm "$CODEX_HOME/registered"
+  CLAUDE_STATUSLINE_INSTALL="$shared" run sh "$installer" --codex
+  [ "$status" -eq 0 ]
+  cmp "$ASSET" "$shared"
+}
+
+@test "install: a filesystem without hard links still gets a backup" {
+  export CLAUDE_STATUSLINE_INSTALL="$HOME/.claude/statusline"
+  mkdir -p "$HOME/.claude"
+  echo original > "$CLAUDE_STATUSLINE_INSTALL"
+  printf '#!/bin/sh\nexit 1\n' > "$BATS_TEST_TMPDIR/bin/ln"
+  chmod +x "$BATS_TEST_TMPDIR/bin/ln"
+  touch "$CODEX_HOME/add-error"
+  run sh "$installer" --both
+  [ "$status" -ne 0 ]
+  [ "$(cat "$CLAUDE_STATUSLINE_INSTALL")" = original ]
+  rm "$CODEX_HOME/add-error"
+  run sh "$installer" --both
+  [ "$status" -eq 0 ]
+  cmp "$ASSET" "$CLAUDE_STATUSLINE_INSTALL"
+}
+
 @test "install: a lookup error preserves the binary and existing Codex options" {
   export CLAUDE_STATUSLINE_INSTALL="$HOME/custom"
   echo original > "$CLAUDE_STATUSLINE_INSTALL"

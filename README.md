@@ -113,7 +113,7 @@ After installing with `--codex` or `--both`, restart Codex and choose **claude-c
 
 Check the registration with `codex mcp get claude-code-statusline`. Reinstalling at the same path keeps your settings. If the provider is disabled, install `jq` to keep it disabled or enable it before reinstalling.
 
-If the installer can't read your Codex settings, fix the reported error and rerun the same command. If you registered a different copy, save its options before removing it with `codex mcp remove claude-code-statusline`.
+If the installer can't read your Codex settings, fix the reported error and rerun the same command. If you registered a different copy, save its options, remove it with `codex mcp remove claude-code-statusline`, then reinstall with the `CLAUDE_STATUSLINE_INSTALL` path the installer prints.
 
 Set [the usual options](#configuration) in `~/.codex/config.toml`. Restart Codex after editing.
 

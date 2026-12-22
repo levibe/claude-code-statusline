@@ -53,7 +53,7 @@ check_registration() {
   rm -f "$errors"
   # Re-adding a server drops its configured environment and other settings.
   if [ "$found" = yes ]; then
-    conflict="Codex already has a different $server entry. Keep it or run 'codex mcp remove $server' before reinstalling."
+    conflict="Codex already has a different $server entry. Keep it, or run 'codex mcp remove $server' and reinstall with CLAUDE_STATUSLINE_INSTALL=\"$installed\"."
     disabled=no
     case "$current" in "$server (disabled)" | "$server (disabled: "*) disabled=yes ;; esac
     if [ "$disabled" = yes ]; then
@@ -184,7 +184,9 @@ fi
 # Keep the previous inode until Codex accepts the new registration.
 if [ "$register" = yes ]; then
   if [ -e "$dest" ]; then
-    ln "$dest" "$previous" || fail "Couldn't back up $dest."
+    # Not every filesystem has hard links
+    ln "$dest" "$previous" 2>/dev/null || cp -p "$dest" "$previous" ||
+      fail "Couldn't back up $dest."
   fi
   pending=yes
 fi
