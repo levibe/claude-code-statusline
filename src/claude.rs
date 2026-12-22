@@ -21,7 +21,8 @@ struct Payload {
     project_dir: String,
     session_id: String,
     transcript_path: String,
-    /// Context usage percentage as Claude Code sends it.
+    /// Context usage percentage as Claude Code sends it, measured against the
+    /// autocompact window.
     used: i64,
     /// Validated model name, or "unknown".
     model: String,

@@ -25,7 +25,7 @@ A fast, clean and customizable statusline for [Claude Code](#claude-code) and th
 | **Branch** | Current git branch, with commits to push (↑) and pull (↓) |  |
 | **Diff** | Uncommitted additions and deletions |  |
 | **Model** | Active model |  |
-| **Context** | Context usage bar and percentage | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
+| **Context** | Context usage bar and percentage. In Claude Code, 100% is autocompact | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
 | **Throughput** | Tokens per minute | Grey <1k, yellow 1k, orange 5k, red 10k, violet 20k |
 | **Pull request** | The branch's pull request and where it stands, linked | Binary only. Shown while the branch has one. Yellow checks running or awaiting review, red failed, orange conflict or changes requested, green ready to merge, purple merged, grey draft or open |
 | **Rate limits** | 5-hour and 7-day usage, with time to reset | Shown on first use, when on pace to hit the limit, and at 75% and above. Grey <50%, yellow 50%, orange 75%, red 90% |
@@ -78,7 +78,7 @@ Follow the steps for [Claude Code](#claude-code), [Codex CLI](#codex-cli), or bo
 
 ## Claude Code
 
-Add the `statusLine` entry printed by the installer to `~/.claude/settings.json`. The example uses the default Claude Code path. For `--both` or a custom path, use the command printed by the installer.
+Add the `statusLine` entry printed by the installer to `~/.claude/settings.json`, inside the file's outer `{ }`, or create the file with exactly this if you don't have one. The example uses the default Claude Code path. For `--both` or a custom path, use the command printed by the installer.
 
 ```json
 {
@@ -101,7 +101,7 @@ echo '{"model":{"display_name":"Fable 5.2"}}' | ~/.claude/statusline
 
 ### Shell script (Claude Code only)
 
-The POSIX script needs `jq` and omits the pull request and update note. To use it instead of the binary, download it and set the command above to `~/.claude/statusline.sh`.
+The POSIX script is for systems the binary doesn't support, or if you'd rather not run a binary. It needs `jq`, omits the pull request and update note, and is slower: with a 10 MB transcript, about 200 ms a redraw against 30 ms. To use it, download it and set the command above to `~/.claude/statusline.sh`.
 
 ```bash
 curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/claude-code-statusline/releases/latest/download/statusline.sh && chmod +x ~/.claude/statusline.sh
@@ -131,7 +131,7 @@ Each [release](https://github.com/levibe/claude-code-statusline/releases) has th
 
 The binary checks for updates in the background at most once a day, when Claude Code redraws or the installed Codex provider starts. A failed download can retry after an hour. Both apps share the check when they use the same file. The updater verifies the release checksum before replacing the binary.
 
-Claude Code picks up the new version on its next redraw. Restart Codex to load it. For 15 minutes after installation or an update, a green `✔ statusline` shows the version.
+Claude Code picks up the new version on its next redraw. Restart Codex to load it. For 15 minutes after installation or an update, a green `✔ statusline` shows the version. `CLAUDE_STATUSLINE_HIDE` doesn't hide it.
 
 - To check now, run `~/.claude/statusline --update` or `~/.local/bin/statusline --update`, using your install path.
 - To turn off automatic checks, set `CLAUDE_STATUSLINE_NO_UPDATE=1` in each app that uses the binary. In Codex, add `CLAUDE_STATUSLINE_NO_UPDATE = "1"` to the server environment above.
