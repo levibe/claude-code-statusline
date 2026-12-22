@@ -51,15 +51,15 @@ JSON
 @test "codex: equivalent Claude and Codex data give the same two rows" {
   export CLAUDE_STATUSLINE_SHOW=cost
   run sh "$SCRIPT" <<'JSON'
-{"model":{"display_name":"Fable 5"},"context_window":{"used_percentage":42,"context_window_size":1000000},"cost":{"total_cost_usd":1.23},"rate_limits":{"five_hour":{"used_percentage":80,"resets_at":1}}}
+{"model":{"display_name":"Fable 5"},"context_window":{"used_percentage":10,"total_input_tokens":100000},"cost":{"total_cost_usd":1.23},"rate_limits":{"five_hour":{"used_percentage":80,"resets_at":1}}}
 JSON
   [ "$status" -eq 0 ]
   local claude
   claude=$(plain)
-  [ "$claude" = $'✦ Fable 5  ██░░░ 42%  $1.23\n5h 80% 0s' ]
+  [ "$claude" = $'✦ Fable 5  ▒░░░░ 10%  $1.23\n5h 80% 0s' ]
 
   run read_footer <<'JSON'
-{"thread":{"model":{"display_name":"Fable 5"},"usage":{"context":{"used_tokens":420000,"context_window_size":1000000},"cost":{"total_cost_usd":1.23}}},"account":{"rate_limits":[{"limit_id":"codex","primary_limit":{"used_percent":80,"window_minutes":300,"resets_at":1}}]}}
+{"thread":{"model":{"display_name":"Fable 5"},"usage":{"context":{"used_tokens":100000,"context_window_size":1000000},"cost":{"total_cost_usd":1.23}}},"account":{"rate_limits":[{"limit_id":"codex","primary_limit":{"used_percent":80,"window_minutes":300,"resets_at":1}}]}}
 JSON
   [ "$status" -eq 0 ]
   # Bash 3.2 keeps the backslash when a slash is escaped inline.
@@ -107,13 +107,52 @@ JSON
   [ "$output" = $'1 ✦ gpt-test high fast\n2 ✦ gpt-test  ░░░░░ 0%' ]
 }
 
+@test "codex: 100% context is where Codex compacts, 90% of the model's window" {
+  export CLAUDE_STATUSLINE_HIDE=model
+  # Codex reports 95% of a 272k window; it compacts at 244.8k
+  run read_footer <<'JSON'
+{"thread":{"usage":{"context":{"used_tokens":122400,"context_window_size":258400,"used_percentage":45}}}}
+{"thread":{"usage":{"context":{"used_tokens":244800,"context_window_size":258400,"used_percentage":94}}}}
+{"thread":{"usage":{"context":{"used_tokens":258400,"context_window_size":258400,"used_percentage":100}}}}
+JSON
+  [ "$output" = $'1 ██▒░░ 50%\n2 █████ 100%\n3 █████ 100%' ]
+}
+
+@test "codex: a lower token limit in Codex's config moves 100% context" {
+  export CLAUDE_STATUSLINE_HIDE=model
+  local usage='"thread":{"usage":{"context":{"used_tokens":100000,"context_window_size":258400}}}'
+  mkdir -p "$CODEX_HOME"
+  printf 'model_auto_compact_token_limit = 200_000 # early\n[tui]\nx = 1\n' > "$CODEX_HOME/config.toml"
+  run read_footer <<<"{$usage}"
+  [ "$output" = '1 ██▒░░ 50%' ]
+  # The selected profile wins
+  echo 'model_auto_compact_token_limit = 125000' > "$CODEX_HOME/work.config.toml"
+  run read_footer <<<"{\"config\":{\"profile\":\"work\"},$usage}"
+  [ "$output" = '1 ████░ 80%' ]
+  # Codex caps a higher limit at 90% of the model's window
+  echo 'model_auto_compact_token_limit = 900000' > "$CODEX_HOME/config.toml"
+  run read_footer <<<"{$usage}"
+  [ "$output" = '1 ██░░░ 40%' ]
+  # Compacting after a turn, at a percentage of the reported size
+  echo 'model_post_turn_compact_threshold_percent = 50' > "$CODEX_HOME/config.toml"
+  run read_footer <<<"{$usage}"
+  [ "$output" = '1 ███▓░ 77%' ]
+  # Counted from a prefix Codex doesn't size, or unreadable: the default
+  printf 'model_auto_compact_token_limit = 125000\nmodel_auto_compact_token_limit_scope = "body_after_prefix"\n' > "$CODEX_HOME/config.toml"
+  run read_footer <<<"{$usage}"
+  [ "$output" = '1 ██░░░ 40%' ]
+  echo 'model_auto_compact_token_limit = = 125000' > "$CODEX_HOME/config.toml"
+  run read_footer <<<"{$usage}"
+  [ "$output" = '1 ██░░░ 40%' ]
+}
+
 @test "codex: optional indicators, computed context and settings" {
   export CLAUDE_STATUSLINE_SHOW=session,cost
   export CLAUDE_STATUSLINE_HIDE=session
   run read_footer <<'JSON'
 {"thread":{"name":"hidden","model":{"display_name":"gpt-test","reasoning_level":"high","service_tier":"fast"},"usage":{"cost":{"total_credits":12.4,"total_cost_usd":1.235},"context":{"used_tokens":168000,"context_window_size":400000},"total":{"total_input_tokens":1000,"cache_read_input_tokens":940}}}}
 JSON
-  [ "$output" = '1 ✦ gpt-test  ██░░░ 42%  $1.24' ]
+  [ "$output" = '1 ✦ gpt-test  ██░░░ 44%  $1.24' ]
 }
 
 @test "codex: dir names a worktree's main checkout once Git has been read" {
@@ -140,7 +179,7 @@ JSON
   run read_footer <<'JSON'
 {"config":{"profile":"work"},"thread":{"permissions":{"display_name":"workspace-write"},"agent":{"state":"waiting"},"usage":{"context":{"used_tokens":168000,"context_window_size":400000}}}}
 JSON
-  [ "$output" = '1 ██░░░ 42%' ]
+  [ "$output" = '1 ██░░░ 44%' ]
 }
 
 @test "codex: use the displayed service tier" {

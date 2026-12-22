@@ -13,6 +13,10 @@
 
 - Adjust the colors in terminals with 24-bit color: brighter reset times and violet bolt, less pink red, more vivid green, softer yellows
 
+### Fixed
+
+- Show 100% context where Claude Code autocompacts, not about 92%
+
 ### Removed
 
 - Remove the `1M` marker after the model name

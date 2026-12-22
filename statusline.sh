@@ -206,6 +206,7 @@ eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" "$jq_printable"'
   "session_id=\(get(.session_id) | str | @sh)",
   "transcript_path=\(get(.transcript_path) | str | @sh)",
   "used=\(get(.context_window.used_percentage) | int | @sh)",
+  "used_tokens=\(get(.context_window.total_input_tokens) | int | @sh)",
   "model=\(get(.model.display_name) | if type == "string" then sub(" *\\(.*\\)"; "") else "unknown" end | @sh)",
   "duration_ms=\(get(.cost.total_duration_ms) | int | @sh)",
   "cost_cents=\(get(.cost.total_cost_usd) | if type == "number" and . > 0 and . < 1e9 then . * 100 + 0.5 | floor else 0 end | @sh)",
@@ -220,7 +221,7 @@ eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" "$jq_printable"'
 # Defaults if jq fails or fields are missing
 cwd=${cwd:-}; session_id=${session_id:-}; transcript_path=${transcript_path:-}
 dir_name=${dir_name:-}; start_dir=${start_dir:-}
-used=${used:-0}; model=${model:-unknown}
+used=${used:-0}; used_tokens=${used_tokens:-0}; model=${model:-unknown}
 duration_ms=${duration_ms:-0}; cost_cents=${cost_cents:-0}
 rl_5h_pct=${rl_5h_pct:-}; rl_5h_reset=${rl_5h_reset:-}
 rl_7d_pct=${rl_7d_pct:-}; rl_7d_reset=${rl_7d_reset:-}
@@ -429,10 +430,52 @@ if [ -n "$safe_id" ]; then
   fi
 fi
 
-# Claude Code measures `used` against the autocompact window; the clamp keeps a
-# malformed payload from widening line 1
+# The clamp keeps a malformed payload from widening line 1
 [ "$used" -gt 100 ] 2>/dev/null && used=100
 [ "$used" -lt 0 ] 2>/dev/null && used=0
+
+autocompact_off() {
+  for _flag in "${DISABLE_AUTO_COMPACT:-}" "${DISABLE_COMPACT:-}"; do
+    case "$_flag" in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]) return 0 ;; esac
+  done
+  # Highest precedence first; the first file with the key decides
+  for _file in "${start_dir:+$start_dir/.claude/settings.local.json}" \
+    "${start_dir:+$start_dir/.claude/settings.json}" \
+    "${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}/settings.json"; do
+    grep -qs autoCompactEnabled "$_file" || continue
+    case "$(jq -r '.autoCompactEnabled | booleans' "$_file" 2>/dev/null)" in
+      true) return 1 ;;
+      false) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# Scale `used` so 100% is where Claude Code autocompacts. It measures
+# used_percentage against the autocompact window, but compacts 33k tokens
+# before that window fills (a 400k window compacts at 367k, 1M at 967k;
+# observed, not documented). The payload doesn't carry the window's size, so
+# it's worked out from the token count. Shown as sent when the count is missing
+# or implies a window under Claude Code's 100k minimum (90k, as the percentage
+# is rounded), or under 10%, where a whole-number percentage is too coarse to
+# work the window out from. Also as sent with autocompact off: nothing compacts
+# and Claude Code measures against the full context window.
+case "$used_tokens" in ""|*[!0-9]*|?????????????*) used_tokens=0 ;; esac
+if ! hidden context && [ "$used_tokens" -gt 0 ] && [ "$used" -ge 10 ] 2>/dev/null; then
+  ctx_window=$((used_tokens * 100 / used))
+  # The percentage is rounded, so this drifts as tokens grow and the result
+  # could go down; a round size within the rounding is taken as the real one
+  for _step in 500000 100000 50000 10000; do
+    _round=$(((ctx_window + _step / 2) / _step * _step))
+    _off=$((_round * used - used_tokens * 100))
+    if [ "${_off#-}" -le "$_round" ]; then ctx_window=$_round; break; fi
+  done
+  if [ "$ctx_window" -ge 90000 ]; then
+    scaled=$((used_tokens * 100 / (ctx_window - 33000)))
+    [ "$scaled" -gt 100 ] && scaled=100
+    if [ "$scaled" -ne "$used" ] && ! autocompact_off; then used=$scaled; fi
+  fi
+fi
 
 # 5-char progress bar with 4 shades (░▒▓█), 20 visual steps
 bar=""

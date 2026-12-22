@@ -104,7 +104,7 @@ jobs:
             (.[1].result.tools[0]._meta["openai/ui"].entrypoints[0] |
               .type == "statusline" and .resourceUri == "ui://claude-code-statusline/footer") and
             (.[2].result.contents[0].text | fromjson |
-              .type == "col" and ([.. | strings] | contains(["✦ gpt-test", "██░░░ 42%"])))
+              .type == "col" and ([.. | strings] | contains(["✦ gpt-test", "██░░░ 44%"])))
           ' footer.jsonl
       - name: Upload to the release
         if: github.event_name != 'pull_request'

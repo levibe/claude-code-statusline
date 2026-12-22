@@ -14,11 +14,13 @@ mod ui;
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, BufRead, Write};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::SystemTime;
 
 use serde_json::{Value, json};
 
+use crate::context::{self, CodexLimits};
 use crate::input::{cost_cents, printable};
 use crate::limits::RateWindow;
 use crate::status::{Repo, StatusSnapshot};
@@ -39,6 +41,10 @@ struct Server {
     notice_until: Option<SystemTime>,
     meters: Meters,
     repos: repos::Repos,
+    /// Codex's config directory
+    home: Option<PathBuf>,
+    /// The compaction limits in it, read once, as Codex reads them: at startup
+    compact_limits: Option<CodexLimits>,
 }
 
 pub fn serve(auto_update: bool) -> ExitCode {
@@ -51,6 +57,7 @@ pub fn serve(auto_update: bool) -> ExitCode {
         // An update on disk belongs to the next process. Don't announce the
         // old version again when the binary is replaced during this session.
         notice_until: update::notice_until(),
+        home: home(),
         ..Server::default()
     };
     if auto_update {
@@ -70,6 +77,15 @@ pub fn serve(auto_update: bool) -> ExitCode {
         run::reap();
     }
     ExitCode::SUCCESS
+}
+
+/// Codex's config directory, `${CODEX_HOME:-~/.codex}`. Codex doesn't pass
+/// CODEX_HOME on unless it's in the server's own `env`.
+fn home() -> Option<PathBuf> {
+    let var = |name| std::env::var_os(name).filter(|v| !v.is_empty());
+    var("CODEX_HOME")
+        .map(PathBuf::from)
+        .or_else(|| var("HOME").map(|h| PathBuf::from(h).join(".codex")))
 }
 
 /// The reply to one line of newline-delimited JSON-RPC; None for a
@@ -150,15 +166,25 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
     let at = |path: &[&str]| crate::input::at(state, path);
     let text = |path: &[&str]| at(path).and_then(Value::as_str);
     let number = |path: &[&str]| at(path).and_then(Value::as_f64);
-    let context = |key| number(&["thread", "usage", "context", key]);
+    let usage = |key| number(&["thread", "usage", "context", key]);
 
     let thread = text(&["thread", "id"]).unwrap_or_default();
-    let used = context("used_percentage").or_else(|| {
-        let size = context("context_window_size").filter(|&s| s > 0.0)?;
-        Some(context("used_tokens")? * 100.0 / size)
+    let limits = *server.compact_limits.get_or_insert_with(|| {
+        server
+            .home
+            .as_deref()
+            .map_or_else(CodexLimits::default, |home| {
+                context::codex_limits(home, text(&["config", "profile"]))
+            })
     });
+    let used = context::codex(
+        usage("used_percentage"),
+        usage("used_tokens"),
+        usage("context_window_size"),
+        limits,
+    );
     let mut status = StatusSnapshot {
-        context: used.map(|u| u.floor() as i64),
+        context: used,
         host: server.host.clone(),
         cost_cents: cost_cents(number(&["thread", "usage", "cost", "total_cost_usd"])),
         update: update::recent_update(server.notice_until, now),
@@ -452,6 +478,6 @@ mod tests {
         let tree: Value = serde_json::from_str(text).unwrap();
         let flat = tree.to_string();
         assert!(flat.contains("✦ gpt-6.2 sol"), "{flat}");
-        assert!(flat.contains("██░░░ 42%"), "{flat}");
+        assert!(flat.contains("██░░░ 45%"), "{flat}");
     }
 }

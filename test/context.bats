@@ -115,17 +115,92 @@ load 'helpers'
   [[ "$output" == *$'\033[38;2;158;158;158m'"█"* ]] || false
 }
 
-@test "percentage: shown as Claude Code sends it, whatever the window" {
-  run run_sl "Opus 4.6" 70 "" "" "" "" "" "" "" "" "" "" 200000
-  [[ "$(plain)" == *" 70%"* ]] || false
-  run run_sl "Opus 4.6" 97 "" "" "" "" "" "" "" "" "" "" 1000000
+# Args: used tokens
+run_used() {
+  run run_sl "Opus 4.6" "$1" "$TEST_SID" 60000 "$2"
+}
+
+@test "percentage: 100% is where Claude Code compacts, 33k short of the window" {
+  # 400k window
+  run_used 50 200000
+  [[ "$(plain)" == *" 54%"* ]] || false
+  run_used 89 356000
   [[ "$(plain)" == *" 97%"* ]] || false
+  run_used 92 367000
+  [[ "$(plain)" == *" 100%"* ]] || false
+  # 1M window
+  run_used 97 967000
+  [[ "$(plain)" == *" 100%"* ]] || false
+}
+
+@test "percentage: doesn't drop as the context grows" {
+  # All 89-90% of a 400k window
+  run_used 89 354000
+  [[ "$(plain)" == *" 96%"* ]] || false
+  run_used 89 357999
+  [[ "$(plain)" == *" 97%"* ]] || false
+  run_used 90 358000
+  [[ "$(plain)" == *" 97%"* ]] || false
+  run_used 90 363900
+  [[ "$(plain)" == *" 99%"* ]] || false
 }
 
 @test "percentage: CLAUDE_AUTOCOMPACT_PCT_OVERRIDE doesn't change it" {
   export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=50
-  run run_sl "Opus 4.6" 40 "" "" "" "" "" "" "" "" "" "" 200000
-  [[ "$(plain)" == *" 40%"* ]] || false
+  run_used 89 356000
+  [[ "$(plain)" == *" 97%"* ]] || false
+}
+
+@test "percentage: capped at 100% past the compaction point" {
+  run_used 100 400000
+  [[ "$(plain)" == *" 100%"* ]] || false
+}
+
+@test "percentage: as sent under 10%" {
+  run_used 9 36000
+  [[ "$(plain)" == *" 9%"* ]] || false
+  run_used 10 40000
+  [[ "$(plain)" == *" 10%"* ]] || false
+}
+
+@test "percentage: as sent when the token count is missing or doesn't fit" {
+  for tokens in 0 -5 5000 null '"356000"' 9999999999999999; do
+    run_used 89 "$tokens"
+    [[ "$(plain)" == *" 89%"* ]] || false
+  done
+}
+
+@test "percentage: as sent when the environment turns autocompact off" {
+  export DISABLE_AUTO_COMPACT=1
+  run_used 89 356000
+  [[ "$(plain)" == *" 89%"* ]] || false
+  export DISABLE_AUTO_COMPACT=0
+  run_used 89 356000
+  [[ "$(plain)" == *" 97%"* ]] || false
+  unset DISABLE_AUTO_COMPACT
+  export DISABLE_COMPACT=true
+  run_used 89 356000
+  [[ "$(plain)" == *" 89%"* ]] || false
+}
+
+@test "percentage: as sent when settings turn autocompact off" {
+  local project="$BATS_TEST_TMPDIR/project"
+  mkdir -p "$CLAUDE_CONFIG_DIR" "$project/.claude"
+  echo '{"autoCompactEnabled":false}' > "$CLAUDE_CONFIG_DIR/settings.json"
+  run run_sl "Opus 4.6" 89 "$TEST_SID" 60000 356000 0 "$project"
+  [[ "$(plain)" == *" 89%"* ]] || false
+  # Only a real boolean counts
+  echo '{"autoCompactEnabled":"false"}' > "$CLAUDE_CONFIG_DIR/settings.json"
+  run run_sl "Opus 4.6" 89 "$TEST_SID" 60000 356000 0 "$project"
+  [[ "$(plain)" == *" 97%"* ]] || false
+  echo '{"autoCompactEnabled":false}' > "$CLAUDE_CONFIG_DIR/settings.json"
+  # The project's settings win over the user's, and its local ones over both
+  echo '{"autoCompactEnabled":true}' > "$project/.claude/settings.json"
+  run run_sl "Opus 4.6" 89 "$TEST_SID" 60000 356000 0 "$project"
+  [[ "$(plain)" == *" 97%"* ]] || false
+  echo '{"autoCompactEnabled":false}' > "$project/.claude/settings.local.json"
+  run run_sl "Opus 4.6" 89 "$TEST_SID" 60000 356000 0 "$project"
+  [[ "$(plain)" == *" 89%"* ]] || false
 }
 
 @test "percentage: clamped to 0-100%" {
