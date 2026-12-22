@@ -6,7 +6,7 @@
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
 ![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)
 
-A fast, clean and customizable statusline for [Claude Code](#claude-code) and the [Codex CLI](#codex-cli), written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, machine name, project folder, effort, and cost.
+A fast, clean and customizable statusline for [Claude Code](#claude-code) and the [Codex CLI](#codex-cli), written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, machine name, project folder, effort, fast mode, and cost.
 
 <img width="685" alt="A calm session: branch, diff, model, context, throughput" src="screenshots/default.png" />
 
@@ -46,7 +46,8 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 | **Session name** | Session or thread name, first on line 1 |
 | **Host** | This machine's name, after the session name |
 | **Project** | Project folder name, after the host |
-| **Effort** | Reasoning effort and fast mode, after the model |
+| **Effort** | Reasoning effort, after the model |
+| **Fast mode** | `fast` while fast mode is on, after the model and effort |
 | **Cost** | Session cost in US dollars, last on line 1 |
 
 
@@ -165,7 +166,8 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 | `session` | Session or thread name, first on line 1. In Claude Code, read from its undocumented session files |
 | `host` | This machine's name, after the session name: its computer name on macOS, its pretty hostname on Linux if set, else its hostname. Set `CLAUDE_STATUSLINE_HOST` to show a name of your own, such as `studio` |
 | `dir` | Folder Claude Code or Codex started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the host |
-| `effort` | Reasoning effort after the model, then `fast` in fast mode |
+| `effort` | Reasoning effort, after the model |
+| `fast` | `fast` while fast mode is on, after the model and effort |
 | `cost` | Session cost, last on line 1. In Claude Code, its estimate at API prices, not what a subscription bills. In Codex, only on some business and enterprise plans |
 
 ### Icons

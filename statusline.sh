@@ -254,7 +254,7 @@ safe_id=$(printf '%s' "$session_id" | tr -dc 'a-zA-Z0-9_-')
 # Indicators to hide, from CLAUDE_STATUSLINE_HIDE: a comma-separated list of
 # names (branch, diff, model, context, tpm, limits, cache). Spaces are
 # tolerated and unknown names are ignored. A hidden indicator also skips the
-# work behind it. Opt-in indicators (session, host, dir, effort, cost) are listed the
+# work behind it. Opt-in indicators (session, host, dir, effort, fast, cost) are listed the
 # same way in CLAUDE_STATUSLINE_SHOW.
 hide_list=",$(printf '%s' "${CLAUDE_STATUSLINE_HIDE:-}" | tr -d ' '),"
 show_list=",$(printf '%s' "${CLAUDE_STATUSLINE_SHOW:-}" | tr -d ' '),"
@@ -818,9 +818,11 @@ model_part() {
 if ! hidden model; then
   model_part "${light}${model_glyph}%s${reset}" "$model"
 fi
-if shown effort && ! hidden effort; then
-  [ -n "$effort" ] && model_part "${dim}%s${reset}" "$effort"
-  [ -n "$fast" ] && model_part "${cyan}%s${reset}" "$fast"
+if [ -n "$effort" ] && shown effort && ! hidden effort; then
+  model_part "${dim}%s${reset}" "$effort"
+fi
+if [ -n "$fast" ] && shown fast && ! hidden fast; then
+  model_part "${cyan}%s${reset}" "$fast"
 fi
 if ! hidden context; then
   emit "${ctx_color}%s %s%%${reset}" "$bar" "$used"

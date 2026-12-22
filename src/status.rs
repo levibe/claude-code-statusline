@@ -71,6 +71,8 @@ impl StatusSnapshot {
         }
         if !settings.opted_in("effort") {
             self.effort = None;
+        }
+        if !settings.opted_in("fast") {
             self.speed = None;
         }
         if !settings.opted_in("cost") {

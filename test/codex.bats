@@ -92,15 +92,20 @@ JSON
   local thread='{"thread":{"model":{"display_name":"gpt-test","reasoning_level":"high","service_tier":"priority"}}}'
   run read_footer <<<"$thread"
   [ "$output" = '1 ✦ gpt-test' ]
-  CLAUDE_STATUSLINE_SHOW=effort CLAUDE_STATUSLINE_HIDE=effort run read_footer <<<"$thread"
+  CLAUDE_STATUSLINE_SHOW=effort,fast CLAUDE_STATUSLINE_HIDE=effort,fast run read_footer <<<"$thread"
   [ "$output" = '1 ✦ gpt-test' ]
+  # Each turns on separately
+  CLAUDE_STATUSLINE_SHOW=effort run read_footer <<<"$thread"
+  [ "$output" = '1 ✦ gpt-test high' ]
+  CLAUDE_STATUSLINE_SHOW=fast run read_footer <<<"$thread"
+  [ "$output" = '1 ✦ gpt-test fast' ]
   # Without the model, they stand on their own
-  CLAUDE_STATUSLINE_SHOW=effort CLAUDE_STATUSLINE_HIDE=model run read_footer <<<"$thread"
+  CLAUDE_STATUSLINE_SHOW=effort,fast CLAUDE_STATUSLINE_HIDE=model run read_footer <<<"$thread"
   [ "$output" = '1 high fast' ]
 }
 
 @test "codex: show effort and speed, distinguish missing context from zero" {
-  export CLAUDE_STATUSLINE_SHOW=effort
+  export CLAUDE_STATUSLINE_SHOW=effort,fast
   run read_footer <<'JSON'
 {"thread":{"model":{"display_name":"gpt-test","reasoning_level":"high","service_tier":"priority"},"usage":{"context":{}}}}
 {"thread":{"model":{"display_name":"gpt-test","service_tier":"standard"},"usage":{"context":{"used_percentage":0}}}}
@@ -146,7 +151,7 @@ JSON
 
 @test "codex: use the displayed service tier" {
   export CLAUDE_STATUSLINE_HIDE=model
-  export CLAUDE_STATUSLINE_SHOW=effort
+  export CLAUDE_STATUSLINE_SHOW=effort,fast
   run read_footer <<'JSON'
 {"thread":{"model":{"service_tier":"priority","service_tier_display_name":"Ultra Fast"}}}
 {"thread":{"model":{"service_tier":"priority","service_tier_display_name":"Standard"}}}

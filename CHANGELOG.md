@@ -4,9 +4,9 @@
 
 ### Added
 
-- Show the statusline in the Codex CLI
-- Show reasoning effort and fast mode after the model with `CLAUDE_STATUSLINE_SHOW=effort`
-- Check for updates when the installed Codex statusline starts
+- Use the statusline in the Codex CLI too, with the same look and settings
+- Show reasoning effort after the model with `CLAUDE_STATUSLINE_SHOW=effort`
+- Show when fast mode is on with `CLAUDE_STATUSLINE_SHOW=fast`
 
 ### Changed
 
