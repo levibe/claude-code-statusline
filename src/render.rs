@@ -13,13 +13,15 @@ use crate::git::{Branch, Diff};
 
 const RESET: &str = "\x1b[0m";
 const DIM: Fg = Fg::new(247);
-const RED: Fg = Fg::new(203);
+const RED: Fg = Fg::rgb(203, (255, 79, 75));
 const ORANGE: Fg = Fg::new(208);
-const YELLOW: Fg = Fg::new(220);
-const GREEN: Fg = Fg::new(114);
+const YELLOW: Fg = Fg::rgb(220, (247, 220, 59));
+const YELLOW_GREEN: Fg = Fg::rgb(148, (178, 212, 78));
+const GREEN: Fg = Fg::rgb(114, (118, 219, 120));
 const WHITE: Fg = Fg::new(255);
 const LIGHT: Fg = Fg::new(252);
-const COUNTDOWN: Fg = Fg::faint(249);
+const VIOLET: Fg = Fg::rgb(57, (104, 65, 255));
+const COUNTDOWN: Fg = Fg::faint(249, (194, 194, 194));
 pub const SEP: &str = "  ";
 
 // Per thread, so a test that turns it on can't change another test's output.
@@ -103,10 +105,11 @@ fn glyphs() -> &'static Glyphs {
 }
 
 /// A foreground color from the xterm 256-color palette, written as that
-/// entry's standard RGB once `use_truecolor` is on.
+/// entry's standard RGB, or its own `rgb`, once `use_truecolor` is on.
 #[derive(Clone, Copy)]
 pub struct Fg {
     index: u8,
+    rgb: Option<(u8, u8, u8)>,
     faint: bool,
 }
 
@@ -114,19 +117,37 @@ impl Fg {
     const fn new(index: u8) -> Self {
         Fg {
             index,
+            rgb: None,
             faint: false,
         }
     }
 
-    const fn faint(index: u8) -> Self {
-        Fg { index, faint: true }
+    /// A color between palette entries; `index` stands in without truecolor.
+    const fn rgb(index: u8, rgb: (u8, u8, u8)) -> Self {
+        Fg {
+            index,
+            rgb: Some(rgb),
+            faint: false,
+        }
+    }
+
+    const fn faint(index: u8, rgb: (u8, u8, u8)) -> Self {
+        Fg {
+            index,
+            rgb: Some(rgb),
+            faint: true,
+        }
     }
 }
 
 impl fmt::Display for Fg {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(if self.faint { "\x1b[2;" } else { "\x1b[" })?;
-        match xterm_rgb(self.index).filter(|_| TRUECOLOR.get()) {
+        match self
+            .rgb
+            .or_else(|| xterm_rgb(self.index))
+            .filter(|_| TRUECOLOR.get())
+        {
             Some((r, g, b)) => write!(f, "38;2;{r};{g};{b}m"),
             None => write!(f, "38;5;{}m", self.index),
         }
@@ -290,7 +311,7 @@ pub fn context(used: i64) -> String {
         90.. => RED, // compaction imminent or past
         75.. => ORANGE,
         50.. => YELLOW,
-        35.. => Fg::new(148), // yellow-green
+        35.. => YELLOW_GREEN,
         _ => DIM,
     };
     format!("{color}{bar} {used}%{RESET}")
@@ -315,7 +336,7 @@ pub fn tpm(tpm: i64) -> Option<String> {
     };
     let bolt_color = match tpm {
         1_000_000.. => Some(Fg::new(198)), // hot pink: ludicrous, likely a measurement glitch
-        20_000.. => Some(Fg::new(57)),     // deep violet
+        20_000.. => Some(VIOLET),
         10_000.. => Some(RED),
         5000.. => Some(ORANGE),
         1000.. => Some(YELLOW),
@@ -521,7 +542,7 @@ mod tests {
     fn truecolor_output() {
         assert_eq!(COUNTDOWN.to_string(), "\x1b[2;38;5;249m");
         use_truecolor(true);
-        assert_eq!(COUNTDOWN.to_string(), "\x1b[2;38;2;178;178;178m");
+        assert_eq!(COUNTDOWN.to_string(), "\x1b[2;38;2;194;194;194m");
         assert_eq!(DIM.to_string(), "\x1b[38;2;158;158;158m");
     }
 

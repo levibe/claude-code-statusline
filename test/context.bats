@@ -98,9 +98,15 @@ load 'helpers'
 
 @test "color: 24-bit RGB when COLORTERM is truecolor" {
   export COLORTERM=truecolor
+  run run_sl "Opus 4.6" 75
+  # 208's standard RGB, which a theme can't restyle
+  [[ "$output" == *$'\033[38;2;255;135;0m'"███"* ]] || false
   run run_sl "Opus 4.6" 50
-  # 220's standard RGB, which a theme can't restyle
-  [[ "$output" == *$'\033[38;2;255;215;0m'"██"* ]] || false
+  # Yellow's own RGB
+  [[ "$output" == *$'\033[38;2;247;220;59m'"██"* ]] || false
+  run run_sl "Opus 4.6" 40
+  # Yellow-green's own RGB
+  [[ "$output" == *$'\033[38;2;178;212;78m'"██"* ]] || false
 }
 
 @test "color: 24-bit grays when COLORTERM is 24bit" {
