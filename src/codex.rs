@@ -186,10 +186,9 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
             .filter(|s| s.len() <= TEXT_LIMIT)
             .and_then(printable);
     }
-    // GPT-6.3-Astra reads as an id; spaces match Claude's names
     status.model = text(&["thread", "model", "display_name"])
         .and_then(printable)
-        .map(|name| name.replace('-', " "))
+        .map(model_name)
         .or_else(|| Some("unknown".to_owned()));
     if settings.opted_in("effort") {
         status.effort = text(&["thread", "model", "reasoning_level"]).and_then(printable);
@@ -236,6 +235,20 @@ fn prepare_labels(status: &mut StatusSnapshot) {
     if let Some(branch) = &mut status.branch {
         branch.name = printable(&branch.name).unwrap_or_default();
         branch.folder = branch.folder.as_deref().and_then(printable);
+    }
+}
+
+/// GPT-6.3-Astra as GPT-6.3 Astra, the way Codex's usage report writes it.
+/// Other names stay as they are: a custom model's hyphens are its own.
+fn model_name(name: String) -> String {
+    match name.split_at_checked(4) {
+        Some((gpt, rest))
+            if gpt.eq_ignore_ascii_case("gpt-")
+                && rest.starts_with(|c: char| c.is_ascii_digit()) =>
+        {
+            format!("{gpt}{}", rest.replace('-', " "))
+        }
+        _ => name,
     }
 }
 
@@ -444,7 +457,7 @@ mod tests {
         let text = reply["result"]["contents"][0]["text"].as_str().unwrap();
         let tree: Value = serde_json::from_str(text).unwrap();
         let flat = tree.to_string();
-        assert!(flat.contains("✦ gpt 6.2 sol"), "{flat}");
+        assert!(flat.contains("✦ gpt-6.2 sol"), "{flat}");
         assert!(flat.contains("██░░░ 42%"), "{flat}");
     }
 }
