@@ -4,7 +4,7 @@
 
 ### Added
 
-- Show the statusline in the Codex CLI with reasoning effort, Fast mode and optional thread details
+- Show the statusline in the Codex CLI, with reasoning effort and Fast mode opt-in as `effort`
 - Install the statusline for Codex with `--codex` or both apps with `--both`
 - Check for updates when the installed Codex statusline starts
 

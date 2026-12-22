@@ -17,6 +17,7 @@ pub struct StatusSnapshot {
     pub diff: Option<git::Diff>,
     pub model: Option<String>,
     pub ctx_size: i64,
+    pub effort: Option<String>,
     pub speed: Option<&'static str>,
     pub context: Option<i64>,
     pub tpm: i64,
@@ -24,7 +25,6 @@ pub struct StatusSnapshot {
     pub pr: Option<pr::Status>,
     pub limits: Vec<VisibleLimit>,
     pub cache: Option<PromptCache>,
-    pub credits: Option<f64>,
     pub update: Option<&'static str>,
 }
 

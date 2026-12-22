@@ -77,7 +77,19 @@ JSON
   [ "$output" = $'1 \n2 \n3 ϟ 1.5k tpm' ]
 }
 
+@test "codex: effort and Fast mode are off by default" {
+  local thread='{"thread":{"model":{"display_name":"gpt-test","reasoning_level":"high","service_tier":"priority"}}}'
+  run read_footer <<<"$thread"
+  [ "$output" = '1 ✦ gpt-test' ]
+  CLAUDE_STATUSLINE_SHOW=effort CLAUDE_STATUSLINE_HIDE=effort run read_footer <<<"$thread"
+  [ "$output" = '1 ✦ gpt-test' ]
+  # Without the model, they stand on their own
+  CLAUDE_STATUSLINE_SHOW=effort CLAUDE_STATUSLINE_HIDE=model run read_footer <<<"$thread"
+  [ "$output" = '1 high fast' ]
+}
+
 @test "codex: show effort and speed, distinguish missing context from zero" {
+  export CLAUDE_STATUSLINE_SHOW=effort
   run read_footer <<'JSON'
 {"thread":{"model":{"display_name":"gpt-test","reasoning_level":"high","service_tier":"priority"},"usage":{"context":{}}}}
 {"thread":{"model":{"display_name":"gpt-test","service_tier":"standard"},"usage":{"context":{"used_percentage":0}}}}
@@ -86,12 +98,12 @@ JSON
 }
 
 @test "codex: optional indicators, computed context and settings" {
-  export CLAUDE_STATUSLINE_SHOW=session,credits,cost
-  export CLAUDE_STATUSLINE_HIDE=reasoning,fast,session
+  export CLAUDE_STATUSLINE_SHOW=session,cost
+  export CLAUDE_STATUSLINE_HIDE=session
   run read_footer <<'JSON'
 {"thread":{"name":"hidden","model":{"display_name":"gpt-test","reasoning_level":"high","service_tier":"fast"},"usage":{"cost":{"total_credits":12.4,"total_cost_usd":1.235},"context":{"used_tokens":168000,"context_window_size":400000},"total":{"total_input_tokens":1000,"cache_read_input_tokens":940}}}}
 JSON
-  [ "$output" = '1 ✦ gpt-test  ██░░░ 42%  $1.24 / 12.4 credits' ]
+  [ "$output" = '1 ✦ gpt-test  ██░░░ 42%  $1.24' ]
 }
 
 @test "codex: mark a 1M window only once Codex reports the one in use" {
@@ -116,7 +128,7 @@ JSON
 }
 
 @test "codex: ignore removed indicators in older settings" {
-  export CLAUDE_STATUSLINE_SHOW=permissions,profile,state,tokens
+  export CLAUDE_STATUSLINE_SHOW=permissions,profile,state,tokens,credits,cache-hit
   export CLAUDE_STATUSLINE_HIDE=model
   run read_footer <<'JSON'
 {"config":{"profile":"work"},"thread":{"permissions":{"display_name":"workspace-write"},"agent":{"state":"waiting"},"usage":{"context":{"used_tokens":168000,"context_window_size":400000}}}}
@@ -124,15 +136,15 @@ JSON
   [ "$output" = '1 ██░░░ 42%' ]
 }
 
-@test "codex: use the displayed service tier and format small credit amounts" {
+@test "codex: use the displayed service tier" {
   export CLAUDE_STATUSLINE_HIDE=model
-  export CLAUDE_STATUSLINE_SHOW=credits
+  export CLAUDE_STATUSLINE_SHOW=effort
   run read_footer <<'JSON'
-{"thread":{"model":{"service_tier":"priority","service_tier_display_name":"Ultra Fast"},"usage":{"cost":{"total_credits":0.004}}}}
-{"thread":{"model":{"service_tier":"priority","service_tier_display_name":"Standard"},"usage":{"cost":{"total_credits":1}}}}
-{"thread":{"model":{"service_tier":"ultrafast"},"usage":{"cost":{"total_credits":0}}}}
+{"thread":{"model":{"service_tier":"priority","service_tier_display_name":"Ultra Fast"}}}
+{"thread":{"model":{"service_tier":"priority","service_tier_display_name":"Standard"}}}
+{"thread":{"model":{"service_tier":"ultrafast"}}}
 JSON
-  [ "$output" = $'1 ultrafast / <0.01 credits\n2 1 credit\n3 ultrafast' ]
+  [ "$output" = $'1 ultrafast\n2 \n3 ultrafast' ]
 }
 
 @test "codex: strip controls from thread names and skip oversized names before truncation" {

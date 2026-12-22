@@ -114,16 +114,14 @@ Check the registration with `codex mcp get claude-code-statusline`. Reinstalling
 
 If the installer can't read your Codex settings, fix the reported error and rerun the same command. If you registered a different copy, save its options before removing it with `codex mcp remove claude-code-statusline`.
 
-The model includes reasoning effort. Fast mode appears when active. Hide these with `reasoning` and `fast` in `CLAUDE_STATUSLINE_HIDE`.
-
 Set [the usual options](#configuration) in `~/.codex/config.toml`. Restart Codex after editing.
 
 ```toml
 [mcp_servers.claude-code-statusline.env]
-CLAUDE_STATUSLINE_SHOW = "session,credits"
+CLAUDE_STATUSLINE_SHOW = "session,effort"
 ```
 
-`credits` shows the credits used by this thread, in Codex only. `session` shows the thread name. Codex supplies no prompt cache countdown. Nerd Font icons aren't on by default in Rex here: add `CLAUDE_STATUSLINE_ICONS = "nerd"` to turn them on. Fields appear when Codex supplies the data.
+`effort` shows the reasoning effort after the model, and `fast` in Fast mode. `session` shows the thread name. `cost` appears only on the business and enterprise plans Codex reports it for. Codex supplies no prompt cache countdown. Nerd Font icons aren't on by default in Rex here: add `CLAUDE_STATUSLINE_ICONS = "nerd"` to turn them on. Fields appear when Codex supplies the data.
 
 
 ## Updates

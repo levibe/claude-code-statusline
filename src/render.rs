@@ -106,6 +106,7 @@ pub struct Span {
 }
 
 impl Field {
+    #[cfg(test)]
     pub fn plain(text: impl Into<String>) -> Self {
         let mut field = Self::default();
         field.push(None, text);
@@ -240,13 +241,7 @@ pub fn fields(status: &StatusSnapshot, g: &Glyphs) -> Rows {
         first.push(branch(label, g));
     }
     first.extend(status.diff.as_ref().and_then(diff));
-    // Fast mode follows the model and its effort, as Codex's own footer
-    // shows them: gpt-5.5 high fast
-    match (&status.model, status.speed) {
-        (Some(name), speed) => first.push(model(g, name, speed, status.ctx_size)),
-        (None, Some(speed)) => first.push(Field::plain(speed)),
-        (None, None) => {}
-    }
+    first.extend(model(g, status));
     if let Some(used) = status.context {
         first.push(context(used.clamp(0, 100)));
     }
@@ -260,24 +255,10 @@ pub fn fields(status: &StatusSnapshot, g: &Glyphs) -> Rows {
     if let Some(c) = &status.cache {
         second.extend(cache(c.warm, c.remaining));
     }
-    if let Some(value) = status.credits {
-        second.push(credits(value));
-    }
     if let Some(version) = status.update {
         second.push(Field::colored(GREEN, format!("✔ statusline {version}")));
     }
     [first, second]
-}
-
-fn credits(value: f64) -> Field {
-    let amount = if value < 0.01 {
-        "<0.01".to_owned()
-    } else {
-        format!("{value:.2}")
-    };
-    let amount = amount.trim_end_matches('0').trim_end_matches('.');
-    let unit = if amount == "1" { "credit" } else { "credits" };
-    Field::plain(format!("{amount} {unit}"))
 }
 
 fn pr(s: &crate::pr::Status) -> Field {
@@ -336,15 +317,22 @@ fn diff(d: &Diff) -> Option<Field> {
     (!field.spans.is_empty()).then_some(field)
 }
 
-fn model(g: &Glyphs, name: &str, speed: Option<&str>, ctx_size: i64) -> Field {
-    let mut field = Field::colored(LIGHT, format!("{}{name}", g.model));
-    if let Some(speed) = speed {
-        field.append(CYAN, speed);
+/// The model, then its effort level and fast mode: gpt-5.5 high fast. The
+/// level is dim, so it doesn't read as part of the name.
+fn model(g: &Glyphs, status: &StatusSnapshot) -> Option<Field> {
+    let name = status.model.as_ref();
+    let parts = [
+        name.map(|name| (LIGHT, format!("{}{name}", g.model))),
+        status.effort.clone().map(|level| (DIM, level)),
+        status.speed.map(|speed| (CYAN, speed.to_owned())),
+        name.filter(|_| status.ctx_size >= 1_000_000)
+            .map(|_| (LIGHT, "1M".to_owned())),
+    ];
+    let mut field = Field::default();
+    for (color, text) in parts.into_iter().flatten() {
+        field.append(color, text);
     }
-    if ctx_size >= 1_000_000 {
-        field.append(LIGHT, "1M");
-    }
-    field
+    (!field.spans.is_empty()).then_some(field)
 }
 
 /// A 5-character bar in 4 shades (░▒▓█), 20 visual steps.
@@ -504,10 +492,17 @@ mod tests {
     }
 
     #[test]
-    fn fast_mode_joins_the_model_in_cyan() {
-        let mut field = Field::colored(LIGHT, "✦ gpt high");
+    fn effort_is_dim_and_fast_mode_cyan() {
+        let status = StatusSnapshot {
+            model: Some("gpt".into()),
+            effort: Some("high".into()),
+            speed: Some("fast"),
+            ..StatusSnapshot::default()
+        };
+        let mut field = Field::colored(LIGHT, "✦ gpt");
+        field.append(DIM, "high");
         field.append(CYAN, "fast");
-        assert_eq!(model(&PLAIN, "gpt high", Some("fast"), 0), field);
+        assert_eq!(model(&PLAIN, &status), Some(field));
     }
 
     #[test]

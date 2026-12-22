@@ -186,21 +186,12 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
             .filter(|s| s.len() <= TEXT_LIMIT)
             .and_then(printable);
     }
-    let mut model = text(&["thread", "model", "display_name"])
+    status.model = text(&["thread", "model", "display_name"])
         .and_then(printable)
-        .unwrap_or_else(|| "unknown".to_owned());
-    if !settings.hide.has("reasoning")
-        && let Some(level) = text(&["thread", "model", "reasoning_level"]).and_then(printable)
-    {
-        model.push(' ');
-        model.push_str(&level);
-    }
-    status.model = Some(model);
-    if !settings.hide.has("fast") {
+        .or_else(|| Some("unknown".to_owned()));
+    if settings.opted_in("effort") {
+        status.effort = text(&["thread", "model", "reasoning_level"]).and_then(printable);
         status.speed = speed(&state["thread"]["model"]);
-    }
-    if settings.opted_in("credits") {
-        status.credits = number(&["thread", "usage", "cost", "total_credits"]).filter(|c| *c > 0.0);
     }
     let (five_hour, seven_day) = rate_windows(at(&["account", "rate_limits"]));
 
