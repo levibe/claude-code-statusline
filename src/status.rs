@@ -163,6 +163,8 @@ pub struct Repo {
     pub branch: Option<git::Branch>,
     pub diff: Option<git::Diff>,
     pub ahead_behind: Option<(u64, u64)>,
+    /// Git couldn't finish counting, so `ahead_behind` says nothing.
+    pub ahead_behind_failed: bool,
 }
 
 impl Repo {
@@ -170,21 +172,24 @@ impl Repo {
         !cwd.is_empty() && ["branch", "diff", "pr"].iter().any(|n| !hide.has(n))
     }
 
-    /// `start` is the folder `dir` names, or None when it's off.
-    pub fn read(cwd: &str, start: Option<&str>, hide: &Names) -> Self {
+    /// `start` is the folder `dir` names, or None when it's off. An error
+    /// means git couldn't finish finding the branch.
+    pub fn read(cwd: &str, start: Option<&str>, hide: &Names) -> std::io::Result<Self> {
         if !Self::needed(cwd, hide) {
-            return Self::default();
+            return Ok(Self::default());
         }
         thread::scope(|s| {
             let diff = (!hide.has("diff")).then(|| s.spawn(|| git::diff(cwd)));
             let ahead = (!hide.has("branch")).then(|| s.spawn(|| git::ahead_behind(cwd)));
-            let branch = git::branch(cwd, !hide.has("branch"));
-            Self {
+            let branch = git::branch(cwd, !hide.has("branch"))?;
+            let ahead = ahead.map(|h| h.join().unwrap()).transpose();
+            Ok(Self {
                 dir: start.and_then(|s| dir_name(s, branch.as_ref())),
                 branch,
                 diff: diff.and_then(|h| h.join().ok()).flatten(),
-                ahead_behind: ahead.and_then(|h| h.join().ok()).flatten(),
-            }
+                ahead_behind_failed: ahead.is_err(),
+                ahead_behind: ahead.ok().flatten().flatten(),
+            })
         })
     }
 }

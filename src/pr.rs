@@ -183,7 +183,11 @@ pub fn refresh(cwd: &str, branch: &str, number: &str, path: &str) {
 
     // gh answered for whatever is checked out; if that's no longer
     // `branch`, the answer isn't this cache's
-    if crate::git::branch(cwd, false).is_none_or(|b| b.name != branch) {
+    if crate::git::branch(cwd, false)
+        .ok()
+        .flatten()
+        .is_none_or(|b| b.name != branch)
+    {
         return;
     }
 

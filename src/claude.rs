@@ -164,7 +164,8 @@ fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot 
             &p.cwd,
             settings.opted_in("dir").then_some(start.as_str()),
             &settings.hide,
-        );
+        )
+        .unwrap_or_default();
         (repo, tpm.and_then(|h| h.join().ok()).unwrap_or(0))
     });
     let (model, ctx_size) = session::resolve_model(

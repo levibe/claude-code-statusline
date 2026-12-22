@@ -7,7 +7,7 @@
 
 use std::ffi::OsStr;
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Result};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
@@ -35,15 +35,11 @@ const UNTRACKED_LINE_CAP: u64 = 10_000;
 const BINARY_SNIFF_BYTES: u64 = 8000;
 
 /// Keep empty output distinct from a command that couldn't finish.
-fn git_stdout(cwd: &str, args: &[&str]) -> std::io::Result<Vec<u8>> {
+fn git_stdout(cwd: &str, args: &[&str]) -> Result<Vec<u8>> {
     git_stdout_within(cwd, args, TIMEOUT.get().copied())
 }
 
-fn git_stdout_within(
-    cwd: &str,
-    args: &[&str],
-    limit: Option<Duration>,
-) -> std::io::Result<Vec<u8>> {
+fn git_stdout_within(cwd: &str, args: &[&str], limit: Option<Duration>) -> Result<Vec<u8>> {
     let mut cmd = Command::new("git");
     cmd.arg("--no-optional-locks")
         .arg("-C")
@@ -60,11 +56,11 @@ fn git_stdout_within(
 
 /// stdout with trailing newlines removed, whatever the exit status (like a
 /// shell `$(…)`): `rev-parse --abbrev-ref HEAD` in an empty repo fails but
-/// still prints HEAD.
-fn git(cwd: &str, args: &[&str]) -> String {
-    String::from_utf8_lossy(&git_stdout(cwd, args).unwrap_or_default())
+/// still prints HEAD. An error means git couldn't finish.
+fn git(cwd: &str, args: &[&str]) -> Result<String> {
+    Ok(String::from_utf8_lossy(&git_stdout(cwd, args)?)
         .trim_end_matches('\n')
-        .to_owned()
+        .to_owned())
 }
 
 pub struct Branch {
@@ -101,8 +97,8 @@ impl Project {
 }
 
 /// The current branch, a short SHA on detached HEAD, or the symbolic ref in a
-/// repo with no commits. None outside a repo.
-pub fn branch(cwd: &str, detect_worktree: bool) -> Option<Branch> {
+/// repo with no commits. None outside a repo, an error if git couldn't finish.
+pub fn branch(cwd: &str, detect_worktree: bool) -> Result<Option<Branch>> {
     thread::scope(|s| {
         // In a linked worktree the per-worktree git dir (.git/worktrees/<name>)
         // differs from the shared common dir (.git); in the main checkout they
@@ -123,42 +119,45 @@ pub fn branch(cwd: &str, detect_worktree: bool) -> Option<Branch> {
                 )
             })
         });
-        let branch = name(cwd)?;
-        let paths = paths.and_then(|h| h.join().ok());
-        Some(with_worktree(branch, paths.as_deref()))
+        let Some(branch) = name(cwd)? else {
+            return Ok(None);
+        };
+        let paths = paths.map(|h| h.join().unwrap()).transpose()?;
+        Ok(Some(with_worktree(branch, paths.as_deref())))
     })
 }
 
 /// Commits ahead of and behind the upstream branch, as of the last fetch.
-/// None without an upstream.
-pub fn ahead_behind(cwd: &str) -> Option<(u64, u64)> {
+/// None without an upstream, an error if git couldn't finish.
+pub fn ahead_behind(cwd: &str) -> Result<Option<(u64, u64)>> {
     let out = git(
         cwd,
         &["rev-list", "--left-right", "--count", "HEAD...@{upstream}"],
-    );
-    let (ahead, behind) = out.split_once('\t')?;
-    Some((ahead.parse().ok()?, behind.parse().ok()?))
+    )?;
+    Ok(out
+        .split_once('\t')
+        .and_then(|(ahead, behind)| Some((ahead.parse().ok()?, behind.parse().ok()?))))
 }
 
-fn name(cwd: &str) -> Option<Branch> {
-    let mut name = git(cwd, &["rev-parse", "--abbrev-ref", "HEAD"]);
+fn name(cwd: &str) -> Result<Option<Branch>> {
+    let mut name = git(cwd, &["rev-parse", "--abbrev-ref", "HEAD"])?;
     let detached = name == "HEAD";
     if detached {
-        name = git(cwd, &["rev-parse", "--short", "HEAD"]);
+        name = git(cwd, &["rev-parse", "--short", "HEAD"])?;
     }
     if name.is_empty() {
-        name = git(cwd, &["symbolic-ref", "--short", "HEAD"]);
+        name = git(cwd, &["symbolic-ref", "--short", "HEAD"])?;
     }
     if name.is_empty() {
-        return None;
+        return Ok(None);
     }
-    Some(Branch {
+    Ok(Some(Branch {
         name,
         detached,
         worktree: false,
         folder: None,
         project: None,
-    })
+    }))
 }
 
 /// Mark `branch` as a linked worktree from the rev-parse `paths` (git dir,
@@ -242,7 +241,7 @@ pub fn diff(cwd: &str) -> Option<Diff> {
     // Against HEAD, so in a repo with no commits these fail and print
     // nothing; the -- keeps git from reading HEAD as a path when it isn't a
     // revision. Binary files show in --numstat as "-".
-    let binary = |filter: &str| -> std::io::Result<u64> {
+    let binary = |filter: &str| -> Result<u64> {
         let out = git_stdout(cwd, &["diff", filter, "--numstat", "HEAD", "--"])?;
         Ok(out
             .split(|&b| b == b'\n')

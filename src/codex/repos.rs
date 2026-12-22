@@ -2,6 +2,7 @@
 //! fields right away. Later reads use the last completed scan during a refresh.
 
 use std::collections::HashMap;
+use std::io;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -18,7 +19,7 @@ struct Entry {
     repo: Repo,
     last_read: Instant,
     started: Option<Instant>,
-    job: Option<JoinHandle<Repo>>,
+    job: Option<JoinHandle<io::Result<Repo>>>,
 }
 
 impl Repos {
@@ -46,15 +47,18 @@ impl Repos {
         });
         entry.last_read = now;
         if let Some(job) = entry.job.take_if(|j| j.is_finished())
-            && let Ok(mut repo) = job.join()
+            // Without the branch the scan says nothing: keep the last one
+            && let Ok(Ok(mut repo)) = job.join()
         {
-            // A timed-out scan says nothing about whether the tree is clean.
-            if repo.diff.is_none()
-                && let (Some(old), Some(new)) = (&entry.repo.branch, &repo.branch)
+            // Nor does a timed-out diff or commit count mean there are none
+            if let (Some(old), Some(new)) = (&entry.repo.branch, &repo.branch)
                 && old.name == new.name
                 && old.detached == new.detached
             {
-                repo.diff = entry.repo.diff;
+                repo.diff = repo.diff.or(entry.repo.diff);
+                if repo.ahead_behind_failed {
+                    repo.ahead_behind = entry.repo.ahead_behind;
+                }
             }
             entry.repo = repo;
         }
@@ -106,7 +110,7 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         cache.0.get_mut(&busy).unwrap().job = Some(thread::spawn(move || {
             rx.recv_timeout(Duration::from_secs(2)).unwrap();
-            Repo::default()
+            Ok(Repo::default())
         }));
         let hide = Names("diff,pr".into());
         assert!(cache.get(".", false, &hide).unwrap().branch.is_none());
@@ -114,7 +118,15 @@ mod tests {
         assert!(!cache.0.contains_key(&(MAX_WORKSPACES - 2).to_string()));
         tx.send(()).unwrap();
         for key in [busy.as_str(), "."] {
-            cache.0.remove(key).unwrap().job.unwrap().join().unwrap();
+            cache
+                .0
+                .remove(key)
+                .unwrap()
+                .job
+                .unwrap()
+                .join()
+                .unwrap()
+                .unwrap();
         }
     }
 
@@ -132,11 +144,11 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let job = thread::spawn(move || {
             rx.recv_timeout(Duration::from_secs(2)).unwrap();
-            Repo {
+            Ok(Repo {
                 branch: Some(branch()),
                 ahead_behind: Some((2, 0)),
                 ..Repo::default()
-            }
+            })
         });
         cache.0.insert(
             "/repo".into(),
@@ -174,5 +186,57 @@ mod tests {
             assert!(cache.0["/repo"].job.is_none());
             assert_eq!(cache.0["/repo"].repo.diff.unwrap().added, 7);
         }
+    }
+
+    #[test]
+    fn timed_out_git_keeps_the_last_result() {
+        let repo = |name: &str, ahead_behind, failed| Repo {
+            branch: Some(crate::git::Branch {
+                name: name.into(),
+                detached: false,
+                worktree: false,
+                folder: None,
+                project: None,
+            }),
+            ahead_behind,
+            ahead_behind_failed: failed,
+            ..Repo::default()
+        };
+        // What one scan leaves behind, over a branch with 1 commit to push
+        let after = |scan: io::Result<Repo>| {
+            let mut cache = Repos::default();
+            let job = thread::spawn(|| scan);
+            while !job.is_finished() {
+                thread::yield_now();
+            }
+            cache.0.insert(
+                "/repo".into(),
+                Entry {
+                    repo: repo("feature", Some((1, 0)), false),
+                    last_read: Instant::now(),
+                    started: Some(Instant::now()),
+                    job: Some(job),
+                },
+            );
+            let hide = Names::default();
+            let shown = cache.get("/repo", false, &hide).unwrap();
+            let name = shown.branch.as_ref().map(|b| b.name.clone());
+            (name.unwrap_or_default(), shown.ahead_behind)
+        };
+        let feature = |ahead_behind| ("feature".to_owned(), ahead_behind);
+        let timed_out = io::Error::from(io::ErrorKind::TimedOut);
+        assert_eq!(after(Err(timed_out)), feature(Some((1, 0))));
+        assert_eq!(
+            after(Ok(repo("feature", None, true))),
+            feature(Some((1, 0)))
+        );
+        // Its upstream is gone, or it's another branch
+        assert_eq!(after(Ok(repo("feature", None, false))), feature(None));
+        assert_eq!(
+            after(Ok(repo("other", None, true))),
+            ("other".to_owned(), None)
+        );
+        // Not a repo any more
+        assert_eq!(after(Ok(Repo::default())), (String::new(), None));
     }
 }
