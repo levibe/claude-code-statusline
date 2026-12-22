@@ -256,6 +256,16 @@ load 'helpers'
   [[ "$output" == *$'\033[38;5;57m'"ϟ"* ]] || false
 }
 
+@test "bolt: red and violet use their own RGB when COLORTERM is truecolor" {
+  export COLORTERM=truecolor
+  add_message 10 0 0 1000 10000
+  run run_tpm
+  [[ "$output" == *$'\033[38;2;255;79;75m'"ϟ"* ]] || false
+  add_message 5 0 0 11000 20000
+  run run_tpm
+  [[ "$output" == *$'\033[38;2;104;65;255m'"ϟ"* ]] || false
+}
+
 @test "bolt: hot pink at 1M tpm" {
   add_message 10 0 0 1000 1500000
   run run_tpm

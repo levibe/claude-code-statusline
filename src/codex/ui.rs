@@ -112,7 +112,7 @@ fn styled(field: &Field) -> Value {
 }
 
 fn color(fg: Fg) -> Option<String> {
-    let (r, g, b) = fg.rgb()?;
+    let (r, g, b) = fg.to_rgb()?;
     // Use theme colors for neutral text and preserve warning and branch hues.
     if r == g && g == b {
         return Some(
@@ -140,7 +140,7 @@ mod tests {
             ],
             vec![
                 Field::colored(Fg::new(220), "#7 draft").linked("https://github.com/o/r/pull/7"),
-                Field::colored(Fg::faint(249), "2h 5m"),
+                Field::colored(Fg::faint(249, (194, 194, 194)), "2h 5m"),
             ],
         ];
         let out = tree(&rows);
