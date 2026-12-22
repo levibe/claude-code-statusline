@@ -84,7 +84,7 @@ def_color yellow_green 148 '' '178;212;78'
 def_color green 114 '' '118;219;120'
 def_color cyan 116
 def_color mauve 182
-def_color blue 63
+def_color blue 63 '' '91;139;255'
 def_color violet 57 '' '104;65;255'
 def_color pink 198
 def_color white 255

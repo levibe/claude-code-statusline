@@ -89,6 +89,13 @@ refresh_pr() {
   [[ "$output" == *$'\033]8;;https://x/run/1\a\033[38;5;203m#57 test (ubuntu) failed'* ]] || false
 }
 
+@test "pr: merged, in its own purple when COLORTERM is truecolor" {
+  fake_pr active '{state: "MERGED"}'
+  export COLORTERM=truecolor
+  run_pr
+  [[ "$output" == *$'\033[38;2;167;147;244m#57 merged'* ]] || false
+}
+
 @test "pr: hiding it skips gh" {
   fake_pr active
   export CLAUDE_STATUSLINE_HIDE=pr

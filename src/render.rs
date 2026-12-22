@@ -18,7 +18,9 @@ const GREEN: Fg = Fg::rgb(114, (118, 219, 120));
 const WHITE: Fg = Fg::new(255);
 const LIGHT: Fg = Fg::new(252);
 const CYAN: Fg = Fg::new(116);
+const BLUE: Fg = Fg::rgb(63, (91, 139, 255));
 const VIOLET: Fg = Fg::rgb(57, (104, 65, 255));
+const PURPLE: Fg = Fg::rgb(140, (167, 147, 244));
 const COUNTDOWN: Fg = Fg::faint(249, (194, 194, 194));
 
 /// Line 1's glyphs. `folder` leads the folder's name and `folder_mark`
@@ -296,7 +298,7 @@ fn pr(s: &crate::pr::Status) -> Field {
         State::Draft => (DIM, "draft".to_owned()),
         State::Open => (DIM, "open".to_owned()),
         State::Ready => (GREEN, "ready to merge".to_owned()),
-        State::Merged => (Fg::new(140), "merged".to_owned()), // GitHub's merged purple
+        State::Merged => (PURPLE, "merged".to_owned()), // purple as on GitHub
     };
     Field::colored(color, format!("#{} {reason}", s.number)).linked(&s.link)
 }
@@ -454,7 +456,7 @@ fn rate_window(label: &str, pct: i64, remaining: Option<i64>) -> Field {
 /// while comfortably warm.
 fn cache(warm: bool, left: i64) -> Option<Field> {
     if !warm || left <= 0 {
-        return Some(Field::colored(Fg::new(63), "cache cold")); // blue
+        return Some(Field::colored(BLUE, "cache cold"));
     }
     if left > CACHE_SHOW_S {
         return None;
