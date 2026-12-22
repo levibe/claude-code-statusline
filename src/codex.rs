@@ -213,7 +213,7 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
         cwd,
         pr::Request {
             number: None,
-            host: pr::Host::Codex,
+            cache: "codex",
         },
     );
     prepare_labels(&mut status);

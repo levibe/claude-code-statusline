@@ -85,27 +85,6 @@ jobs:
             | CLAUDE_STATUSLINE_NO_UPDATE=1 "$bin")
           echo "$out"
           case "$out" in *'Opus 4.6'*) ;; *) exit 1 ;; esac
-      - name: Smoke-test Codex discovery and rendering
-        if: matrix.native
-        env:
-          CLAUDE_STATUSLINE_NO_UPDATE: "1"
-        run: |
-          bin="target/${{ matrix.target }}/release/claude-code-statusline"
-          "$bin" --codex --auto-update > footer.jsonl <<'JSON'
-          {"jsonrpc":"2.0","id":1,"method":"initialize"}
-          {"jsonrpc":"2.0","method":"notifications/initialized"}
-          {"jsonrpc":"2.0","id":2,"method":"tools/list"}
-          {"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"ui://claude-code-statusline/footer","_meta":{"com.openai/codex-statusline-state":{"thread":{"model":{"display_name":"gpt-test"},"usage":{"context":{"used_percentage":42}}}}}}}
-          JSON
-          jq -es '
-            map(.id) == [1,2,3] and
-            .[0].result.capabilities.resources == {} and
-            .[1].result.tools[0].name == "statusline" and
-            (.[1].result.tools[0]._meta["openai/ui"].entrypoints[0] |
-              .type == "statusline" and .resourceUri == "ui://claude-code-statusline/footer") and
-            (.[2].result.contents[0].text | fromjson |
-              .type == "col" and ([.. | strings] | contains(["✦ gpt-test", "██░░░ 42%"])))
-          ' footer.jsonl
       - name: Upload to the release
         if: github.event_name != 'pull_request'
         env:

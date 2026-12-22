@@ -71,10 +71,8 @@ run_bin() {
   unset CLAUDE_STATUSLINE_NO_UPDATE
   # Block the claim with a stale directory at the stamp. The lock proves a
   # check was attempted, but the stamp can't be written so no download starts.
-  local dir="$XDG_CACHE_HOME/claude-code-statusline" path hash stamp
-  path="$(cd "$(dirname "$bin")" && pwd -P)/$(basename "$bin")"
-  hash=$(printf %s "$path" | shasum -a 256 | cut -d ' ' -f 1)
-  stamp="$dir/last-update-check-$hash"
+  local dir="$XDG_CACHE_HOME/claude-code-statusline"
+  local stamp="$dir/last-update-check"
   mkdir -p "$stamp"
   touch -t 200001010000 "$stamp"
   run "$bin" --codex --auto-update </dev/null
@@ -92,5 +90,5 @@ run_bin() {
   [ "$status" -eq 0 ]
   run "$bin" <<< '{}'
   [ "$status" -eq 0 ]
-  [ "$(ls "$dir" | grep last-update-check)" = "$(basename "$stamp")" ]
+  [ ! -e "$stamp.lock" ]
 }

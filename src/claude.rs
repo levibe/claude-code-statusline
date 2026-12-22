@@ -202,7 +202,7 @@ fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot 
         start,
         pr::Request {
             number: p.pr_number,
-            host: pr::Host::Claude,
+            cache: "",
         },
     );
     status.collect_limits(settings, &p.session_id, p.five_hour, p.seven_day, now);

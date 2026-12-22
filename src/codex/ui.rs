@@ -34,60 +34,27 @@ pub(super) fn tree(lines: &Rows) -> Value {
     json!({ "type": "col", "props": { "gap": 0 }, "children": rows })
 }
 
-/// Failed checks can supply their own URL. Keep the label even if the
-/// destination isn't an absolute web URL Codex accepts.
+/// Whether to link `url`. One link Codex rejects would blank the whole footer
+/// and a failed check can supply its own, so take only plain https names: no
+/// ports, IP addresses or international domains.
 fn web_link(url: &str) -> bool {
-    if url.len() > 8192
-        || url
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let label = |l: &str| {
+        !l.is_empty()
+            && !l.to_ascii_lowercase().starts_with("xn--")
+            && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    // URL parsers read a last label that starts with a digit as an IP address
+    let named = |l: &str| l.starts_with(|c: char| c.is_ascii_alphabetic());
+    url.len() <= 8192
+        && host.split('.').all(label)
+        && host.rsplit('.').next().is_some_and(named)
+        && !url
             .chars()
             .any(|c| c.is_control() || c.is_whitespace() || crate::input::is_invisible_format(c))
-    {
-        return false;
-    }
-    let Ok(uri) = url.parse::<ureq::http::Uri>() else {
-        return false;
-    };
-    let Some(authority) = uri.authority() else {
-        return false;
-    };
-    let host = authority.host();
-    if !matches!(uri.scheme_str(), Some("http" | "https")) || host.is_empty() {
-        return false;
-    }
-    if authority.as_str() != host {
-        let Some(port) = authority
-            .as_str()
-            .strip_prefix(host)
-            .and_then(|s| s.strip_prefix(':'))
-        else {
-            return false;
-        };
-        if !port.bytes().all(|b| b.is_ascii_digit()) || port.parse::<u16>().is_err() {
-            return false;
-        }
-    }
-    if let Some(ip) = host.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-        return ip.parse::<std::net::Ipv6Addr>().is_ok();
-    }
-    // HTTP Uri accepts authorities that web URL parsers reject. Keep plain
-    // ASCII names and require canonical IPv4 for numeric final labels.
-    let host = host.strip_suffix('.').unwrap_or(host);
-    let last = host.rsplit('.').next().unwrap_or_default();
-    if last.bytes().all(|b| b.is_ascii_digit())
-        || last
-            .to_ascii_lowercase()
-            .strip_prefix("0x")
-            .is_some_and(|digits| digits.bytes().all(|b| b.is_ascii_hexdigit()))
-    {
-        return host.parse::<std::net::Ipv4Addr>().is_ok();
-    }
-    host.split('.').all(|label| {
-        !label.is_empty()
-            && !label.to_ascii_lowercase().starts_with("xn--")
-            && label
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
-    })
 }
 
 fn styled(field: &Field) -> Value {
@@ -191,26 +158,29 @@ mod tests {
     fn invalid_links_keep_the_label() {
         for url in [
             "file:///etc/passwd",
+            "http://example.org/",
             "https://",
-            "https://[invalid",
-            "https://host:99999",
-            "https://host:+80",
-            "https://[::1]extra:80",
-            "https://user@host:8080",
-            "https://999.999.999.999/check",
-            "https://example.123./",
+            "https:///path",
+            "https://host:8080/",
+            "https://user@host/",
+            "https://[::1]/",
+            "https://127.0.0.1/",
             "https://example.0xff/",
+            "https://a..b/",
             "https://xn--.com/",
-            "https://bad host",
+            "https://bad host/",
+            "https://bad\\host/",
             "https://example.org/\u{202e}check",
-            "https://example.org/check#\u{2066}run",
             &format!("https://a/{}", "x".repeat(8192)),
         ] {
             let out = styled(&Field::plain("x").linked(url));
             assert_eq!(out["children"], json!(["x"]), "{url}");
         }
-        assert!(web_link("https://example.org:8080/path?test=1#L3"));
-        assert!(web_link("https://127.0.0.1:8080/"));
-        assert!(web_link("http://[::1]:8080/"));
+        for url in [
+            "https://github.com/o/r/pull/7",
+            "https://ci.my-host.example?a=1#L3",
+        ] {
+            assert!(web_link(url), "{url}");
+        }
     }
 }

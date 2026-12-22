@@ -139,9 +139,8 @@ fn is_fresh(stamp: &Path) -> bool {
 /// Run a check and, unless it's worth retrying within the hour, push the
 /// next one out a full day.
 pub fn run_and_record() -> Result<Outcome, Failure> {
-    let stamp = stamp_path();
     let result = run();
-    if let Some(stamp) = stamp {
+    if let Some(stamp) = stamp_path() {
         record(&result, &stamp);
     }
     result
@@ -183,11 +182,7 @@ pub fn recent_update(until: Option<SystemTime>, now: SystemTime) -> Option<&'sta
 }
 
 fn stamp_path() -> Option<PathBuf> {
-    // A shared installation checks once for both hosts. Separate copies must
-    // each get a chance to update even if one of them runs much more often.
-    let exe = fs::canonicalize(crate::run::executable()?).ok()?;
-    let key = checksum_hex(exe.as_os_str().as_encoded_bytes());
-    Some(cache_dir()?.join(format!("last-update-check-{key}")))
+    Some(cache_dir()?.join("last-update-check"))
 }
 
 /// $XDG_CACHE_HOME/claude-code-statusline when that's an absolute path,

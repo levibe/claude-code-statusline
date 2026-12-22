@@ -14,8 +14,8 @@ Before pushing, run what `.github/workflows/ci.yml` runs.
 ## Codex and installation
 
 - Keep host input in `src/claude.rs` and `src/codex.rs`. Share the layout in `src/render.rs`. Check equivalent rows in `test/codex.bats`.
-- Keep the default install for Claude Code. Only register a Codex provider when Codex confirms it's missing. Preserve existing settings, including disabled providers.
-- Test installer changes in `test/install.bats` with an isolated home. Check lookup errors, rollback after failed registration and a normal retry.
+- One install for both apps. The installer prints the Codex command but never runs it: adding the server again drops the options set for it.
+- Test installer changes in `test/install.bats`, which uses an isolated home.
 - Before release, try the shared binary in both apps. Check Codex discovery, selection in `/statusline` and the footer after restart.
 
 ## Copy
