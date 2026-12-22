@@ -208,8 +208,8 @@ eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" "$jq_printable"'
   "used=\(get(.context_window.used_percentage) | int | @sh)",
   "used_tokens=\(get(.context_window.total_input_tokens) | int | @sh)",
   "model=\(get(.model.display_name) | if type == "string" then sub(" *\\(.*\\)"; "") else "unknown" end | @sh)",
-  "effort=\(get(.effort.level) | if type == "string" and test("\\A[a-z]+\\z") then . else "" end | @sh)",
-  "fast=\(if get(.fast_mode) == true then "fast" else "" end | @sh)",
+  "effort=\(get(.effort.level) | if type == "string" and test("\\A[a-z]+\\z") then (.[:1] | ascii_upcase) + .[1:] else "" end | @sh)",
+  "fast=\(if get(.fast_mode) == true then "Fast" else "" end | @sh)",
   "duration_ms=\(get(.cost.total_duration_ms) | int | @sh)",
   "cost_cents=\(get(.cost.total_cost_usd) | if type == "number" and . > 0 and . < 1e9 then . * 100 + 0.5 | floor else 0 end | @sh)",
   "rl_5h_pct=\(get(.rate_limits.five_hour.used_percentage) | str | @sh)",
@@ -861,9 +861,11 @@ model_part() {
 if ! hidden model; then
   model_part "${light}${model_glyph}%s${reset}" "$model"
 fi
-if shown effort && ! hidden effort; then
-  [ -n "$effort" ] && model_part "${dim}%s${reset}" "$effort"
-  [ -n "$fast" ] && model_part "${cyan}%s${reset}" "$fast"
+if [ -n "$effort" ] && shown effort && ! hidden effort; then
+  model_part "${dim}%s${reset}" "$effort"
+fi
+if [ -n "$fast" ] && ! hidden fast; then
+  model_part "${cyan}%s${reset}" "$fast"
 fi
 if ! hidden context; then
   emit "${ctx_color}%s %s%%${reset}" "$bar" "$used"
