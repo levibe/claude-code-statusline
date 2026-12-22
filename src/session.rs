@@ -137,6 +137,16 @@ impl UsageState {
         }
     }
 
+    /// First use lasts until the conversation starts, with nothing to record:
+    /// for a host that doesn't redraw while idle, where a timed window could
+    /// stay on screen long after it ended.
+    pub fn until_started(started: bool) -> Self {
+        UsageState {
+            create_at: None,
+            first_usage: !started,
+        }
+    }
+
     /// Start the first-use window. Deferred until a window actually renders,
     /// so partial data doesn't burn the grace period.
     pub fn record_shown(&self, now: i64) {

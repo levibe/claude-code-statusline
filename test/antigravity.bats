@@ -81,11 +81,10 @@ add_step() {
   [ "$(plain)" = $'✦ Claude Opus 5.5  ██▒░░ 50%\n5h 95%' ]
 }
 
-@test "antigravity: quiet limits hide after first use" {
-  local quota='.quota."gemini-5h" = {remaining_fraction: 1}'
-  run run_agy "$quota"
-  [ "$(plain)" = $'✦ Gemini Carbon  ██▒░░ 50%\n5h 0%' ]
-  expire_first_usage
+@test "antigravity: quiet limits hide from the first message on" {
+  local quota='.quota."gemini-5h" = {remaining_fraction: 0.97}'
+  run run_agy "$quota | .session_id = \"\""
+  [ "$(plain)" = $'✦ Gemini Carbon  ██▒░░ 50%\n5h 3%' ]
   run run_agy "$quota"
   [ "$(plain)" = '✦ Gemini Carbon  ██▒░░ 50%' ]
 }

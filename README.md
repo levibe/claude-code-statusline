@@ -223,7 +223,7 @@ To work on it, you also need the tools in [Development](#development).
 - In Claude Code, 100% context is where it autocompacts, about 33k tokens before its autocompact window fills. With autocompact off in your user or project settings, it's the full context window. `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, which compacts earlier, isn't counted
 - In Codex, 100% context is 90% of the model's window, where it compacts, or `model_auto_compact_token_limit` in `~/.codex/config.toml` if that's lower. Limits set anywhere else, such as a profile, aren't counted. If you moved that folder with `CODEX_HOME`, set it in the server's `env` too
 - In Antigravity, 100% context is where it autocompacts, as it reports it. After compacting, the old percentage stays until the next response
-- In Antigravity, rate limits are the ones the current model uses: Gemini models share one pair, Claude and GPT models another. Orchestrator can use both, so it shows none
+- In Antigravity, rate limits are the ones the current model uses: Gemini models share one pair, Claude and GPT models another. Orchestrator can use both, so it shows none. First use lasts until your first message
 - In Antigravity, Git gets 4 seconds a redraw, and what it hasn't finished by then is left out: Antigravity stops a statusline that takes longer than 5
 - Tracks text diffs, untracked files, and binary file changes (binary files count as +1 added or -1 removed)
 - Counts untracked lines up to 10k, then shows the total as a floor (`+10k+`), so huge untracked files don't slow it down
