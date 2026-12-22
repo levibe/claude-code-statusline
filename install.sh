@@ -96,9 +96,13 @@ fi
 # isn't documented
 agy="$HOME/.gemini/antigravity-cli"
 if command -v agy >/dev/null 2>&1 || [ -d "$agy" ]; then
-  printf '\n%s\n\n%s\n' "If you haven't yet, turn it on in Antigravity by adding this to ~/.gemini/antigravity-cli/settings.json (replacing any statusLine entry):" \
-    '  "statusLine": {
+  entry='  "statusLine": {
     "type": "command",
     "command": "'"$json"'"
   }'
+  if [ -f "$agy/settings.json" ]; then
+    printf '\n%s\n\n%s\n' "If you haven't yet, turn it on in Antigravity by adding this to ~/.gemini/antigravity-cli/settings.json (replacing any statusLine entry):" "$entry"
+  else
+    printf '\nTo turn it on in Antigravity, create ~/.gemini/antigravity-cli/settings.json with:\n\n{\n%s\n}\n' "$entry"
+  fi
 fi

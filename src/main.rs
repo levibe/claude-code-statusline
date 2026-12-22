@@ -7,7 +7,8 @@
 //! countdown in its last 15 minutes and once cold; the binary's version for 15
 //! minutes after it's installed or updates itself. Indicators without data are hidden.
 //!
-//! The Antigravity CLI pipes a payload of its own (antigravity.rs). With --codex it runs as Codex's status line provider instead (codex.rs).
+//! The Antigravity CLI pipes a payload of its own (antigravity.rs). With
+//! --codex it runs as Codex's status line provider instead (codex.rs).
 
 mod ansi;
 mod antigravity;

@@ -74,11 +74,20 @@ SH
   [[ "$output" != *Antigravity* ]] || false
 
   export CLAUDE_STATUSLINE_INSTALL="$HOME/our team's statusline"
-  mkdir -p "$HOME/.gemini/antigravity-cli"
+  local settings="$HOME/.gemini/antigravity-cli/settings.json" command
+  mkdir -p "$(dirname "$settings")"
   run sh "$installer"
   [ "$status" -eq 0 ]
-  [ ! -e "$HOME/.gemini/antigravity-cli/settings.json" ]
-  local command
+  [ ! -e "$settings" ]
+  # No settings yet: a whole file to create
+  command=$(printf '%s\n' "$output" | sed -n '/Antigravity/,$p' | sed 1d | jq -er '.statusLine.command')
+  [ "$(sh -c "$command --version")" = "$("$ASSET" --version)" ]
+
+  echo '{"colorScheme":"x"}' > "$settings"
+  run sh "$installer"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$settings")" = '{"colorScheme":"x"}' ]
+  # Only the entry to add
   command=$({ echo '{'; printf '%s\n' "$output" | sed -n '/Antigravity/,$p' | sed 1d; echo '}'; } | jq -er '.statusLine.command')
   [ "$(sh -c "$command --version")" = "$("$ASSET" --version)" ]
 }

@@ -14,7 +14,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::run;
 
@@ -28,6 +28,14 @@ pub fn limit_runtime() {
     let _ = TIMEOUT.set(Duration::from_secs(10));
 }
 
+/// When every git command must be done by, once set: Antigravity kills a run
+/// after 5 seconds, and gives up on the command after 30 in a row.
+static DEADLINE: OnceLock<Instant> = OnceLock::new();
+
+pub fn finish_within(limit: Duration) {
+    let _ = DEADLINE.set(Instant::now() + limit);
+}
+
 /// Untracked text lines are counted up to this many, then shown as a floor.
 const UNTRACKED_LINE_CAP: u64 = 10_000;
 /// Bytes inspected for a NUL when deciding whether a file is binary (git's
@@ -36,7 +44,10 @@ const BINARY_SNIFF_BYTES: u64 = 8000;
 
 /// Keep empty output distinct from a command that couldn't finish.
 fn git_stdout(cwd: &str, args: &[&str]) -> Result<Vec<u8>> {
-    git_stdout_within(cwd, args, TIMEOUT.get().copied())
+    let left = DEADLINE
+        .get()
+        .map(|d| d.saturating_duration_since(Instant::now()));
+    git_stdout_within(cwd, args, left.or_else(|| TIMEOUT.get().copied()))
 }
 
 fn git_stdout_within(cwd: &str, args: &[&str], limit: Option<Duration>) -> Result<Vec<u8>> {

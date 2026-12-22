@@ -8,14 +8,17 @@
 //! The payload also carries the account's email address: never store or show it.
 
 use std::thread;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 
 use crate::input::{at, cost_cents, printable};
 use crate::limits::RateWindow;
 use crate::status::{Repo, StatusSnapshot, seconds};
-use crate::{Settings, ansi, host, pr, render, tpm, update};
+use crate::{Settings, ansi, git, host, pr, render, tpm, update};
+
+/// Leaves a second to draw the rest before Antigravity's 5-second limit.
+const GIT_TIME: Duration = Duration::from_secs(4);
 
 /// The payload, if Antigravity sent it.
 pub fn payload(raw: &[u8]) -> Option<Value> {
@@ -30,6 +33,7 @@ pub fn statusline(
     now: SystemTime,
     truecolor: bool,
 ) -> String {
+    git::finish_within(GIT_TIME);
     let snapshot = snapshot(payload, settings, now);
     ansi::encode(&render::fields(&snapshot, &settings.glyphs), truecolor)
 }
@@ -109,17 +113,19 @@ fn model_name<'a>(name: &'a str, effort: Option<&str>) -> &'a str {
 }
 
 /// The 5-hour and weekly limits the model draws on. Claude and GPT models
-/// share one pair ("3p", third party) and Google's own share the other.
+/// share one pair ("3p", third party) and Google's own share the other. None
+/// for Orchestrator, which can plan with one and build with the other.
 fn rate_windows(
     quota: &Value,
     model: &str,
     now: SystemTime,
 ) -> (Option<RateWindow>, Option<RateWindow>) {
-    let third_party = ["Claude", "GPT"].iter().any(|n| model.starts_with(n));
-    let (five_hour, weekly) = if third_party {
+    let (five_hour, weekly) = if model.starts_with("Gemini") {
+        ("gemini-5h", "gemini-weekly")
+    } else if model.starts_with("Claude") || model.starts_with("GPT") {
         ("3p-5h", "3p-weekly")
     } else {
-        ("gemini-5h", "gemini-weekly")
+        return (None, None);
     };
     (
         rate_window(&quota[five_hour], now),
@@ -131,6 +137,7 @@ fn rate_window(bucket: &Value, now: SystemTime) -> Option<RateWindow> {
     if bucket["disabled"] == true {
         return None;
     }
+    // Antigravity leaves this out when it doesn't know, which isn't 0 left
     let used = 1.0 - bucket["remaining_fraction"].as_f64()?.clamp(0.0, 1.0);
     let resets_at = bucket["reset_time"]
         .as_str()
@@ -184,10 +191,11 @@ mod tests {
         });
         let used = |model| rate_windows(&quota, model, now).0.unwrap().used_tenths;
         assert_eq!(used("Gemini Carbon (Low)"), 100);
-        assert_eq!(used("Orchestrator (Neon)"), 100);
         assert_eq!(used("Claude Opus 5.5 (High)"), 800);
         assert_eq!(used("GPT-OSS 120B (Medium)"), 800);
         assert!(rate_windows(&quota, "Gemini Carbon", now).1.is_none());
+        assert!(rate_windows(&quota, "Orchestrator (Neon)", now).0.is_none());
+        assert!(rate_windows(&quota, "", now).0.is_none());
     }
 
     #[test]

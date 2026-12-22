@@ -54,7 +54,7 @@ add_step() {
   [ "$(plain)" = '✦ Gemini Carbon  ██▒░░ 50%' ]
   export CLAUDE_STATUSLINE_SHOW=session,dir,effort,cost
   run run_agy "$all"
-  [ "$(plain)" = '@Fix the parser  app/  ✦ Gemini Carbon low  ██▒░░ 50%  $0.42' ]
+  [ "$(plain)" = '@Fix the parser  app/  ✦ Gemini Carbon Low  ██▒░░ 50%  $0.42' ]
 }
 
 @test "antigravity: never shows the account's email" {
@@ -110,5 +110,28 @@ add_step() {
 @test "antigravity: malformed fields hide only themselves" {
   run run_agy '.quota = "x" | .cost = [] | .transcript_path = 3 | .workspace = 1 | .conversation_title = {}'
   [ "$status" -eq 0 ]
+  [ "$(plain)" = '✦ Gemini Carbon  ██▒░░ 50%' ]
+}
+
+@test "antigravity: a used-up limit shows, one with no value doesn't" {
+  run run_agy '.quota = {"gemini-5h": {remaining_fraction: 0, reset_in_seconds: 0}, "gemini-weekly": {reset_in_seconds: 60}}'
+  [ "$(plain)" = $'✦ Gemini Carbon  ██▒░░ 50%\n5h 100% 0s' ]
+}
+
+@test "antigravity: no limits without a model, or for Orchestrator" {
+  local quota='.quota."gemini-5h" = {remaining_fraction: 0.1}'
+  run run_agy "$quota | .model = null"
+  [ "$(plain)" = '██▒░░ 50%' ]
+  run run_agy "$quota | .model.display_name = \"Orchestrator (Neon)\""
+  [ "$(plain)" = '✦ Orchestrator (Neon)  ██▒░░ 50%' ]
+}
+
+@test "antigravity: a Git that hangs leaves the rest within 5 seconds" {
+  mkdir "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/sh\nsleep 20\n' > "$BATS_TEST_TMPDIR/bin/git"
+  chmod +x "$BATS_TEST_TMPDIR/bin/git"
+  local start=$SECONDS
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" run run_agy '.workspace.current_dir = "/tmp"'
+  [ $((SECONDS - start)) -le 5 ]
   [ "$(plain)" = '✦ Gemini Carbon  ██▒░░ 50%' ]
 }
