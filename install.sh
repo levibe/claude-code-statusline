@@ -54,7 +54,9 @@ check_registration() {
   # Re-adding a server drops its configured environment and other settings.
   if [ "$found" = yes ]; then
     conflict="Codex already has a different $server entry. Keep it or run 'codex mcp remove $server' before reinstalling."
-    if [ "$current" = "$server (disabled)" ]; then
+    disabled=no
+    case "$current" in "$server (disabled)" | "$server (disabled: "*) disabled=yes ;; esac
+    if [ "$disabled" = yes ]; then
       # Only the JSON output includes the command for a disabled entry.
       command -v jq >/dev/null 2>&1 ||
         fail "Enable $server in Codex or install jq to check its path before reinstalling."
@@ -128,13 +130,21 @@ rollback() {
     rm -f "$dest"
   fi
 }
-# Codex can save the registration and then fail or be interrupted
+# Codex can save the registration and then fail or be interrupted. Prints yes,
+# no, or unknown when Codex can't say.
 registered() {
-  codex mcp get "$server" </dev/null 2>/dev/null | grep -Fqx "  command: $installed"
+  if saved=$(codex mcp get "$server" </dev/null 2>&1); then
+    if printf '%s\n' "$saved" | grep -Fqx "  command: $installed"; then echo yes; else echo no; fi
+  else
+    case "$saved" in
+      *"No MCP server named '$server'"*) echo no ;;
+      *) echo unknown ;;
+    esac
+  fi
 }
 cleanup() {
   trap '' HUP INT TERM
-  if [ "$pending" = yes ] && ! registered; then rollback; fi
+  if [ "$pending" = yes ] && [ "$(registered)" = no ]; then rollback; fi
   rm -f "$staged"
   if [ -n "$previous" ]; then rm -f "$previous"; fi
 }
@@ -183,9 +193,16 @@ if ! mv -f "$staged" "$dest"; then
   fail "Couldn't install to $dest."
 fi
 if [ "$register" = yes ]; then
-  if ! codex mcp add "$server" -- "$installed" --codex --auto-update </dev/null && ! registered; then
-    rollback
-    fail "Couldn't register the binary with Codex. Fix the Codex error and retry."
+  if ! codex mcp add "$server" -- "$installed" --codex --auto-update </dev/null; then
+    case "$(registered)" in
+      no)
+        rollback
+        fail "Couldn't register the binary with Codex. Fix the Codex error and retry." ;;
+      unknown)
+        # Deleting a binary Codex may point at would break its statusline
+        pending=no
+        fail "Installed $dest, but couldn't check that Codex registered it. Fix the Codex error, then run 'codex mcp get $server'. If it's missing, run 'codex mcp add $server -- \"$installed\" --codex --auto-update'." ;;
+    esac
   fi
   pending=no
 fi

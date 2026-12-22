@@ -53,6 +53,7 @@ case "$2" in
     if [ -f "$CODEX_HOME/stop-before-add" ]; then kill -TERM "$PPID"; exit 0; fi
     if [ -f "$CODEX_HOME/stop-after-add" ]; then kill -TERM "$PPID"; fi
     printf '  command: %s\n  args: %s %s\n' "$5" "$6" "$7" > "$CODEX_HOME/registered"
+    if [ -f "$CODEX_HOME/break-after-add" ]; then touch "$CODEX_HOME/lookup-error"; exit 1; fi
     [ ! -f "$CODEX_HOME/fail-after-add" ] || exit 1 ;;
   *) exit 1 ;;
 esac
@@ -94,6 +95,10 @@ SH
   run sh "$installer" --codex
   [ "$status" -eq 0 ]
   cmp "$ASSET" "$shared"
+  [[ "$output" == *"still disabled"* ]] || false
+  echo 'claude-code-statusline (disabled: by policy)' > "$CODEX_HOME/registered"
+  run sh "$installer" --codex
+  [ "$status" -eq 0 ]
   [[ "$output" == *"still disabled"* ]] || false
   export CLAUDE_STATUSLINE_INSTALL="$HOME/other"
   run sh "$installer" --codex
@@ -201,6 +206,15 @@ SH
   run sh "$installer" --codex
   [ "$status" -eq 0 ]
   cmp "$ASSET" "$shared"
+}
+
+@test "install: if Codex can't say whether it registered, keep the binary and explain" {
+  touch "$CODEX_HOME/break-after-add"
+  run sh "$installer" --codex
+  [ "$status" -ne 0 ]
+  cmp "$ASSET" "$shared"
+  [[ "$output" == *"codex mcp get claude-code-statusline"* ]] || false
+  [ "$(ls -A "$(dirname "$shared")")" = statusline ]
 }
 
 @test "install: failed registration restores an existing Claude binary" {
