@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+
+- Remove the `1M` marker after the model name
+
 ## 1.15.2
 
 ### Changed

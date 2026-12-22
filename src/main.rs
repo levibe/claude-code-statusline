@@ -178,7 +178,7 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
         )
     });
 
-    let (model, ctx_size) = session::resolve_model(&sid, &p.model, p.ctx_size, p.duration_ms);
+    let model = session::resolve_model(&sid, &p.model, p.duration_ms);
     // Claude Code measures used_percentage against the autocompact window;
     // the clamp keeps a malformed payload from widening line 1
     let used = p.used.clamp(0, 100);
@@ -222,7 +222,7 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
         }
     }
     if !hide.has("model") {
-        line1.push(render::model(&model, ctx_size));
+        line1.push(render::model(&model));
     }
     if !hide.has("context") {
         line1.push(render::context(used));
