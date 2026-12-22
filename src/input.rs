@@ -1,4 +1,4 @@
-//! Validation and normalization shared by the two input formats.
+//! Validation and normalization shared by the input formats.
 
 /// Lowercase hex, two digits a byte.
 pub fn hex(bytes: &[u8]) -> String {

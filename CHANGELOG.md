@@ -5,6 +5,7 @@
 ### Added
 
 - Show the statusline in the Codex CLI
+- Show the statusline in the Antigravity CLI (binary only)
 - Show reasoning effort and fast mode after the model with `CLAUDE_STATUSLINE_SHOW=effort`
 - Check for updates when the installed Codex statusline starts
 

@@ -67,3 +67,18 @@ SH
   [ "$status" -ne 0 ]
   [ "$(cat "$CLAUDE_STATUSLINE_INSTALL")" = original ]
 }
+
+@test "install: with Antigravity on the machine, prints its settings without changing them" {
+  run sh "$installer"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *Antigravity* ]] || false
+
+  export CLAUDE_STATUSLINE_INSTALL="$HOME/our team's statusline"
+  mkdir -p "$HOME/.gemini/antigravity-cli"
+  run sh "$installer"
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.gemini/antigravity-cli/settings.json" ]
+  local command
+  command=$({ echo '{'; printf '%s\n' "$output" | sed -n '/Antigravity/,$p' | sed 1d; echo '}'; } | jq -er '.statusLine.command')
+  [ "$(sh -c "$command --version")" = "$("$ASSET" --version)" ]
+}

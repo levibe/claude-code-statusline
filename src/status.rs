@@ -1,5 +1,5 @@
 //! Resolve workspace and session data before laying out the footer.
-//! The two hosts choose when to refresh Git and how to measure throughput.
+//! Each host chooses when to refresh Git and how to measure throughput.
 
 use std::env;
 use std::thread;

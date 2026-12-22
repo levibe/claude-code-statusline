@@ -7,9 +7,10 @@
 //! countdown in its last 15 minutes and once cold; the binary's version for 15
 //! minutes after it's installed or updates itself. Indicators without data are hidden.
 //!
-//! With --codex it runs as Codex's status line provider instead (codex.rs).
+//! The Antigravity CLI pipes a payload of its own (antigravity.rs). With --codex it runs as Codex's status line provider instead (codex.rs).
 
 mod ansi;
+mod antigravity;
 mod claude;
 mod codex;
 mod context;
@@ -88,7 +89,7 @@ fn main() -> ExitCode {
         Some(other) => {
             eprintln!(
                 "unknown argument {other:?}\n\nusage: {} [--version | --update | --codex [--auto-update]]\n\
-                 Reads the Claude Code statusline payload on stdin, or with --codex\n\
+                 Reads the Claude Code or Antigravity payload on stdin, or with --codex\n\
                  serves Codex's status line over MCP.",
                 env!("CARGO_PKG_NAME")
             );
@@ -103,7 +104,12 @@ fn main() -> ExitCode {
     let mut raw = Vec::new();
     let _ = io::stdin().read_to_end(&mut raw);
     let truecolor = matches!(env::var("COLORTERM").as_deref(), Ok("truecolor" | "24bit"));
-    let out = claude::statusline(&raw, &Settings::from_env(), SystemTime::now(), truecolor);
+    let settings = Settings::from_env();
+    let now = SystemTime::now();
+    let out = match antigravity::payload(&raw) {
+        Some(payload) => antigravity::statusline(&payload, &settings, now, truecolor),
+        None => claude::statusline(&raw, &settings, now, truecolor),
+    };
     let mut stdout = io::stdout().lock();
     let _ = stdout.write_all(out.as_bytes());
     let _ = stdout.flush();

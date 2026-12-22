@@ -26,7 +26,7 @@ asset="claude-code-statusline-$os-$arch"
 base="https://github.com/levibe/claude-code-statusline/releases/latest/download"
 dest="${CLAUDE_STATUSLINE_INSTALL:-$HOME/.claude/statusline}"
 case "$dest" in /*) ;; *) dest="$PWD/$dest" ;; esac
-# The path settings.json and Codex should run: the one asked for, even when
+# The path each app should run: the one asked for, even when
 # it's a link. Shortened to ~/... when it's plain; quoted whole when the shell
 # would otherwise split or expand it.
 case "$dest" in
@@ -90,4 +90,15 @@ fi
 if command -v codex >/dev/null 2>&1; then
   printf '\n%s\n\n  %s\n' "If you haven't yet, turn it on in Codex by running this, then choosing claude-code-statusline in /statusline:" \
     "codex mcp add claude-code-statusline -- $command --codex --auto-update"
+fi
+
+# Its /statusline command would save this too, but how it takes a quoted path
+# isn't documented
+agy="$HOME/.gemini/antigravity-cli"
+if command -v agy >/dev/null 2>&1 || [ -d "$agy" ]; then
+  printf '\n%s\n\n%s\n' "If you haven't yet, turn it on in Antigravity by adding this to ~/.gemini/antigravity-cli/settings.json (replacing any statusLine entry):" \
+    '  "statusLine": {
+    "type": "command",
+    "command": "'"$json"'"
+  }'
 fi
