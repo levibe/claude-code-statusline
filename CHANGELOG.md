@@ -6,6 +6,10 @@
 
 - Adjust the colors in terminals with 24-bit color: brighter purple bolt and reset times, less pink red, more vivid green, softer yellows
 
+### Removed
+
+- Remove the `1M` marker after the model name
+
 ## 1.15.2
 
 ### Changed

@@ -127,7 +127,7 @@ Or add it to the `env` block in the same file, which the statusline inherits:
 |---|---|
 | `branch` | Branch name, worktree marker, and commits to push and pull |
 | `diff` | Uncommitted additions and deletions |
-| `model` | Model name and 1M marker |
+| `model` | Model name |
 | `context` | Context usage bar and percentage |
 | `tpm` | Throughput (tokens per minute) |
 | `pr` | Pull request |

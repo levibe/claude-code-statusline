@@ -42,24 +42,9 @@ load 'helpers'
   [[ "$(plain)" == *"✦ Opus 4.6"* ]] || false
 }
 
-# ─── Context window size indicator ───
-
-@test "model: shows 1M suffix for 1M context" {
+@test "model: no size after the name, whatever the context window" {
   run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" "" "" "" "" 1000000
-  [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ Opus 4.6 1M"* ]] || false
-}
-
-@test "model: no 1M suffix for 200k context" {
-  run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" "" "" "" "" 200000
-  [ "$status" -eq 0 ]
-  [[ "$(plain)" != *"1M"* ]] || false
-}
-
-@test "model: no 1M suffix when context_window_size missing" {
-  run run_sl "Opus 4.6"
-  [ "$status" -eq 0 ]
-  [[ "$(plain)" != *"1M"* ]] || false
+  [ "$(plain)" = "✦ Opus 4.6  █░░░░ 25%" ]
 }
 
 @test "model: rejects garbled 'Op.6'" {
@@ -120,15 +105,6 @@ load 'helpers'
   [ "$(cached_model)" = "Opus 4.6" ]
 }
 
-@test "cache: ctx_size restored from cache alongside model" {
-  # Opus with 1M context cached
-  invoke "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" "" "" "" "" 1000000
-  # Same duration, different model+ctx_size from CC -- cache should win for both
-  run run_sl "Sonnet 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" "" "" "" "" 200000
-  [[ "$(plain)" == *"✦ Opus 4.6 1M"* ]] || false
-  [ "$(cached_ctx_size)" = "1000000" ]
-}
-
 @test "cache: updated when duration increases with known model" {
   invoke "Opus 4.6" 25 "$TEST_SID" 60000
   run run_sl "Sonnet 4.6" 25 "$TEST_SID" 120000
@@ -178,13 +154,15 @@ load 'helpers'
   [ "$(cached_model)" = "Sonnet 4.6" ]
 }
 
-@test "cache: legacy 2-line cache migrates without flicker" {
-  # Simulate a pre-upgrade 2-line cache (model + duration, no ctx_size)
-  printf 'Opus 4.6\n60000\n' > "/tmp/claude-code-statusline-model-${TEST_SID}"
-  # Same duration -- "no new activity" path should restore cached model
-  run run_sl "Sonnet 4.6" 25 "$TEST_SID" 60000 5000 3000 "" "" "" "" "" "" 200000
+@test "cache: a 3-line cache from before 1.16 keeps its model and duration" {
+  printf 'Opus 4.6\n1000000\n60000\n' > "/tmp/claude-code-statusline-model-${TEST_SID}"
+  # Same duration: no new activity, so the cached model shows
+  run run_sl "Sonnet 4.6" 25 "$TEST_SID" 60000
   [[ "$(plain)" == *"✦ Opus 4.6"* ]] || false
-  [ "$(cached_model)" = "Opus 4.6" ]
+  # New activity rewrites it in two lines
+  run run_sl "Sonnet 4.6" 25 "$TEST_SID" 120000
+  [[ "$(plain)" == *"✦ Sonnet 4.6"* ]] || false
+  [ "$(cat "/tmp/claude-code-statusline-model-${TEST_SID}")" = $'Sonnet 4.6\n120000' ]
 }
 
 @test "cache: empty session_id bypasses caching" {

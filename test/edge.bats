@@ -52,7 +52,7 @@ load 'helpers'
   json='{"session_id":"'"$TEST_SID"'","model":"Opus 4.6","context_window":{"used_percentage":50,"context_window_size":1000000},"cost":{"total_duration_ms":60000}}'
   run sh -c 'printf "%s" "$1" | sh "$2"' _ "$json" "$SCRIPT"
   [ "$status" -eq 0 ]
-  [[ "$(plain)" == *"✦ unknown 1M"* ]] || false
+  [[ "$(plain)" == *"✦ unknown"* ]] || false
   [[ "$(plain)" == *" 50%"* ]] || false
   json='{"session_id":"'"$TEST_SID"'-a","model":{"display_name":"Opus 4.6"},"context_window":5}'
   run sh -c 'printf "%s" "$1" | sh "$2"' _ "$json" "$SCRIPT"

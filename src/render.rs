@@ -293,13 +293,8 @@ pub fn diff(d: &Diff) -> Option<String> {
     (!s.is_empty()).then_some(s)
 }
 
-pub fn model(name: &str, ctx_size: i64) -> String {
-    let one_m = if ctx_size >= 1_000_000 {
-        format!(" {LIGHT}1M{RESET}")
-    } else {
-        String::new()
-    };
-    format!("{LIGHT}{}{name}{RESET}{one_m}", glyphs().model)
+pub fn model(name: &str) -> String {
+    format!("{LIGHT}{}{name}{RESET}", glyphs().model)
 }
 
 /// A 5-character bar in 4 shades (░▒▓█), 20 visual steps.

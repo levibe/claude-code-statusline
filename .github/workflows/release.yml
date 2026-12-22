@@ -2,7 +2,8 @@
 # published release. The self-updater, install.sh and the README look for
 # these exact asset names. Pull requests run the same builds without the tag
 # check or upload, so a target that no longer builds shows up before a
-# release depends on it.
+# release depends on it. GitHub's Macs are scarce, so on a pull request CI's
+# one macOS job makes both macOS builds instead.
 name: Release
 
 on:
@@ -19,16 +20,31 @@ permissions:
   contents: write
 
 jobs:
+  targets:
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.pick.outputs.include }}
+    steps:
+      - id: pick
+        env:
+          # native: the runner can run the binary, so it's smoke-tested
+          LINUX: >-
+            [{"runner":"ubuntu-24.04","target":"x86_64-unknown-linux-musl","asset":"claude-code-statusline-linux-x86_64","native":true},
+            {"runner":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-musl","asset":"claude-code-statusline-linux-aarch64","native":true}]
+          MACOS: >-
+            [{"runner":"macos-latest","target":"aarch64-apple-darwin","asset":"claude-code-statusline-macos-aarch64","native":true},
+            {"runner":"macos-latest","target":"x86_64-apple-darwin","asset":"claude-code-statusline-macos-x86_64","native":false}]
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then MACOS='[]'; fi
+          include=$(jq -cn --argjson linux "$LINUX" --argjson macos "$MACOS" '$linux + $macos')
+          echo "include=$include" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: targets
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # native: the runner can run the binary, so it's smoke-tested
-          - { runner: macos-latest, target: aarch64-apple-darwin, asset: claude-code-statusline-macos-aarch64, native: true }
-          - { runner: macos-latest, target: x86_64-apple-darwin, asset: claude-code-statusline-macos-x86_64, native: false }
-          - { runner: ubuntu-24.04, target: x86_64-unknown-linux-musl, asset: claude-code-statusline-linux-x86_64, native: true }
-          - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, asset: claude-code-statusline-linux-aarch64, native: true }
+        include: ${{ fromJSON(needs.targets.outputs.include) }}
     runs-on: ${{ matrix.runner }}
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}

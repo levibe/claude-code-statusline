@@ -60,11 +60,10 @@ make_repo() {
 
 # ─── model / context ───
 
-@test "hide: model hides the model name and 1M marker" {
+@test "hide: model hides the model name" {
   add_message 10 0 0 1000 3000
   CLAUDE_STATUSLINE_HIDE=model run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 0 0 "" "$(transcript_path)" "" "" "" "" 1000000
   [[ "$(plain)" != *"✦"* ]] || false
-  [[ "$(plain)" != *"1M"* ]] || false
   [ "$(plain)" = "█░░░░ 25%  ϟ 3.0k tpm" ]
 }
 
