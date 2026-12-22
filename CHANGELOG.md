@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Show the autocompact window after the context percentage (`20% of 400k`), opt-in with `CLAUDE_STATUSLINE_SHOW=window`
+
+### Removed
+
+- Remove the `1M` marker after the model name
+
 ## 1.15.2
 
 ### Changed

@@ -94,7 +94,7 @@ fn main() -> ExitCode {
 
 /// Indicator names from an environment variable: CLAUDE_STATUSLINE_HIDE
 /// (branch, diff, model, context, tpm, pr, limits, cache) or the opt-in
-/// CLAUDE_STATUSLINE_SHOW (session, host, dir, cost). A comma-separated list; spaces are
+/// CLAUDE_STATUSLINE_SHOW (session, host, dir, window, cost). A comma-separated list; spaces are
 /// tolerated and unknown names ignored. A hidden indicator also skips the work
 /// behind it.
 struct Names(String);
@@ -178,7 +178,7 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
         )
     });
 
-    let (model, ctx_size) = session::resolve_model(&sid, &p.model, p.ctx_size, p.duration_ms);
+    let model = session::resolve_model(&sid, &p.model, p.duration_ms);
     // Claude Code measures used_percentage against the autocompact window;
     // the clamp keeps a malformed payload from widening line 1
     let used = p.used.clamp(0, 100);
@@ -222,10 +222,13 @@ fn statusline(p: &Payload, now: SystemTime) -> String {
         }
     }
     if !hide.has("model") {
-        line1.push(render::model(&model, ctx_size));
+        line1.push(render::model(&model));
     }
     if !hide.has("context") {
-        line1.push(render::context(used));
+        let window = (show.has("window") && !hide.has("window"))
+            .then(|| limits::percent_basis(p.used, p.context_tokens))
+            .flatten();
+        line1.push(render::context(used, window));
     }
     line1.extend(render::tpm(tpm));
     if show.has("cost") && !hide.has("cost") {

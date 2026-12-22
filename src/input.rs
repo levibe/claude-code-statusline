@@ -26,7 +26,8 @@ pub struct Payload {
     pub used: i64,
     /// Validated model name, or "unknown".
     pub model: String,
-    pub ctx_size: i64,
+    /// Tokens in the context, from the most recent response.
+    pub context_tokens: i64,
     pub duration_ms: i64,
     /// Session cost in US cents, rounded; 0 when missing, not a positive
     /// number, under half a cent, or a billion dollars or more.
@@ -62,7 +63,7 @@ impl Payload {
             transcript_path: text(at(&["transcript_path"])),
             used: floor(at(&["context_window", "used_percentage"])),
             model,
-            ctx_size: floor(at(&["context_window", "context_window_size"])),
+            context_tokens: floor(at(&["context_window", "total_input_tokens"])),
             duration_ms: floor(at(&["cost", "total_duration_ms"])),
             // Rounded to the cent, as statusline.sh rounds it in jq: floor
             // alone would show 0.29 (28.999… cents in binary) as $0.28

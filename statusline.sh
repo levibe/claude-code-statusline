@@ -192,11 +192,27 @@ jq_printable='def printable: gsub("[[:cntrl:]\u00ad\u061c\u180e\u200b\u200c\u200
 # back to its default instead of failing the whole extraction (or, for an
 # array, quoting as several words that eval would run as a command). printf,
 # not echo: sh's echo interprets backslash escapes inside the JSON.
+# window is reset first: a variable of that name may be in the environment
+window=0
 eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" "$jq_printable"'
   ($home | sub("/+$"; "")) as $home |
   def get(f): try f catch null;
   def str: if type == "string" or type == "number" then tostring else "" end;
   def int: if type == "number" then floor else 0 end;
+  # The size $p is measured against, which the payload only implies: the
+  # autocompact window, or the model window with autocompact off. $t tokens
+  # are $p percent of it, rounded, so it lies in ($t*200/(2*$p+1),
+  # $t*200/(2*$p-1)]. Take the roundest size in that range, the nearest to
+  # $t*100/$p if several are as round. Up to 10% the range is too wide to
+  # settle on one.
+  def basis($p; $t):
+    if $p < 11 or $p > 99 or $t < 1 or $t >= 1e9 then 0
+    else first((100000, 50000, 10000, 5000, 1000) as $step
+      | ($t * 200 / ((2 * $p - 1) * $step) | floor) as $n
+      | ($n - ($t * 200 / ((2 * $p + 1) * $step) | floor)) as $fit
+      | if $fit == 0 then empty
+        elif $fit == 1 then $n * $step
+        else (($t * 200 + $p * $step) / (2 * $p * $step) | floor) * $step end) // 0 end;
   "cwd=\(get(.cwd) | str | @sh)",
   "dir_name=\((get(.workspace.project_dir) | str) as $p | if $p != "" then $p else get(.cwd) | str end | if $home != "" and sub("/+$"; "") == $home then "~" else split("/") | map(select(. != "")) | last // "" end | (printable // "") | @sh)",
   "start_dir=\((get(.workspace.project_dir) | str) as $p | if $p != "" then $p else get(.cwd) | str end | @sh)",
@@ -204,7 +220,7 @@ eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" "$jq_printable"'
   "transcript_path=\(get(.transcript_path) | str | @sh)",
   "used=\(get(.context_window.used_percentage) | int | @sh)",
   "model=\(get(.model.display_name) | if type == "string" then sub(" *\\(.*\\)"; "") else "unknown" end | @sh)",
-  "ctx_size=\(get(.context_window.context_window_size) | int | @sh)",
+  "window=\((get(.context_window.used_percentage) | int) as $p | (get(.context_window.total_input_tokens) | int) as $t | basis($p; $t) | @sh)",
   "duration_ms=\(get(.cost.total_duration_ms) | int | @sh)",
   "cost_cents=\(get(.cost.total_cost_usd) | if type == "number" and . > 0 and . < 1e9 then . * 100 + 0.5 | floor else 0 end | @sh)",
   "rl_5h_pct=\(get(.rate_limits.five_hour.used_percentage) | str | @sh)",
@@ -218,7 +234,7 @@ eval "$(printf '%s' "$input" | jq -r --arg home "${HOME:-}" "$jq_printable"'
 # Defaults if jq fails or fields are missing
 cwd=${cwd:-}; session_id=${session_id:-}; transcript_path=${transcript_path:-}
 dir_name=${dir_name:-}; start_dir=${start_dir:-}
-used=${used:-0}; model=${model:-unknown}; ctx_size=${ctx_size:-0}
+used=${used:-0}; model=${model:-unknown}; window=${window:-0}
 duration_ms=${duration_ms:-0}; cost_cents=${cost_cents:-0}
 rl_5h_pct=${rl_5h_pct:-}; rl_5h_reset=${rl_5h_reset:-}
 rl_7d_pct=${rl_7d_pct:-}; rl_7d_reset=${rl_7d_reset:-}
@@ -249,8 +265,8 @@ safe_id=$(printf '%s' "$session_id" | tr -dc 'a-zA-Z0-9_-')
 # Indicators to hide, from CLAUDE_STATUSLINE_HIDE: a comma-separated list of
 # names (branch, diff, model, context, tpm, limits, cache). Spaces are
 # tolerated and unknown names are ignored. A hidden indicator also skips the
-# work behind it. Opt-in indicators (session, host, dir, cost) are listed the same
-# way in CLAUDE_STATUSLINE_SHOW.
+# work behind it. Opt-in indicators (session, host, dir, window, cost) are listed the
+# same way in CLAUDE_STATUSLINE_SHOW.
 hide_list=",$(printf '%s' "${CLAUDE_STATUSLINE_HIDE:-}" | tr -d ' '),"
 show_list=",$(printf '%s' "${CLAUDE_STATUSLINE_SHOW:-}" | tr -d ' '),"
 hidden() {
@@ -391,10 +407,10 @@ fi
 # Per-session model cache — prevents global model changes in other sessions
 # from affecting this session's display before it has new activity.
 #
-# State file format (3 lines):
+# State file format (2 lines):
 #   line 1: last known model string for this session
-#   line 2: context_window_size at the time that model was recorded
-#   line 3: duration_ms at the time that model was recorded
+#   line 2: duration_ms at the time that model was recorded
+# Before 1.16, line 2 was the context size and line 3 the duration.
 #
 # Update rule: only replace the cached model when duration_ms has increased,
 # meaning this session processed a real assistant turn.
@@ -403,34 +419,27 @@ if [ -n "$safe_id" ]; then
   model_file="/tmp/${MODEL_STATE_PREFIX}-${safe_id}"
   if [ -f "$model_file" ]; then
     cached_model=$(sed -n '1p' "$model_file")
-    cached_ctx_size=$(sed -n '2p' "$model_file")
     cached_duration=$(sed -n '3p' "$model_file")
-    # Migrate legacy 2-line cache: line 2 was duration_ms, line 3 missing
-    if [ -n "$cached_ctx_size" ] && [ -z "$cached_duration" ]; then
-      cached_duration="$cached_ctx_size"
-      cached_ctx_size=0
-    fi
-    # Reject non-numeric cached values (e.g. from a corrupted/truncated file)
-    case "$cached_ctx_size" in ""|*[!0-9]*) cached_ctx_size=0 ;; esac
+    [ -n "$cached_duration" ] || cached_duration=$(sed -n '2p' "$model_file")
+    # Reject a non-numeric cached value (e.g. from a corrupted/truncated file)
     case "$cached_duration" in ""|*[!0-9]*) cached_duration=0 ;; esac
-    strip_zeros cached_ctx_size; strip_zeros cached_duration
+    strip_zeros cached_duration
     if [ "$duration_ms" -lt "$cached_duration" ] 2>/dev/null; then
       # duration_ms went backwards → session restarted; reset cache
-      [ "$model" != "unknown" ] && write_state "$model_file" '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms"
+      [ "$model" != "unknown" ] && write_state "$model_file" '%s\n%s\n' "$model" "$duration_ms"
     elif [ "$duration_ms" -gt "$cached_duration" ] 2>/dev/null && [ "$model" != "unknown" ]; then
       # New activity with a known model → update cache
-      write_state "$model_file" '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms"
+      write_state "$model_file" '%s\n%s\n' "$model" "$duration_ms"
     else
-      # No new activity, or model is unknown → keep cached model + context size
+      # No new activity, or model is unknown → keep cached model
       if [ -n "$cached_model" ]; then
         model="$cached_model"
-        ctx_size="$cached_ctx_size"
       fi
     fi
   elif [ "$model" != "unknown" ]; then
     # First invocation for this session → initialize cache
     # Skip initialization if model is unknown (jq failure) to avoid caching a bad value
-    write_state "$model_file" '%s\n%s\n%s\n' "$model" "$ctx_size" "$duration_ms"
+    write_state "$model_file" '%s\n%s\n' "$model" "$duration_ms"
   fi
 fi
 
@@ -814,12 +823,17 @@ if [ -n "$diff_stat" ]; then
 fi
 if ! hidden model; then
   emit "${light}${model_glyph}%s${reset}" "$model"
-  if [ "$ctx_size" -ge 1000000 ] 2>/dev/null; then
-    printf " ${light}1M${reset}"
-  fi
 fi
 if ! hidden context; then
   emit "${ctx_color}%s %s%%${reset}" "$bar" "$used"
+  if shown window && ! hidden window && [ "$window" -gt 0 ]; then
+    if [ $((window % 1000000)) -eq 0 ]; then
+      window_display="$((window / 1000000))M"
+    else
+      window_display="$((window / 1000))k"
+    fi
+    printf " ${dim}of %s${reset}" "$window_display"
+  fi
 fi
 if [ "$tpm" -gt 0 ]; then
   if [ "$tpm" -ge 100000000 ]; then

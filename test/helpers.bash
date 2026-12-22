@@ -202,12 +202,8 @@ cached_model() {
   sed -n '1p' "/tmp/claude-code-statusline-model-${1:-$TEST_SID}"
 }
 
-cached_ctx_size() {
-  sed -n '2p' "/tmp/claude-code-statusline-model-${1:-$TEST_SID}"
-}
-
 cached_duration() {
-  sed -n '3p' "/tmp/claude-code-statusline-model-${1:-$TEST_SID}"
+  sed -n '2p' "/tmp/claude-code-statusline-model-${1:-$TEST_SID}"
 }
 
 # Expire the first-usage display window for a session

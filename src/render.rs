@@ -272,17 +272,13 @@ pub fn diff(d: &Diff) -> Option<String> {
     (!s.is_empty()).then_some(s)
 }
 
-pub fn model(name: &str, ctx_size: i64) -> String {
-    let one_m = if ctx_size >= 1_000_000 {
-        format!(" {LIGHT}1M{RESET}")
-    } else {
-        String::new()
-    };
-    format!("{LIGHT}{}{name}{RESET}{one_m}", glyphs().model)
+pub fn model(name: &str) -> String {
+    format!("{LIGHT}{}{name}{RESET}", glyphs().model)
 }
 
-/// A 5-character bar in 4 shades (░▒▓█), 20 visual steps.
-pub fn context(used: i64) -> String {
+/// A 5-character bar in 4 shades (░▒▓█), 20 visual steps, and the size the
+/// percentage is measured against when given.
+pub fn context(used: i64, window: Option<i64>) -> String {
     let bar: String = (0..5)
         .map(|i| match used.saturating_sub(i * 20) {
             r if r >= 20 => '█',
@@ -298,7 +294,11 @@ pub fn context(used: i64) -> String {
         35.. => Fg::new(148), // yellow-green
         _ => DIM,
     };
-    format!("{color}{bar} {used}%{RESET}")
+    let size = window.map(|w| match w {
+        w if w % 1_000_000 == 0 => format!(" {DIM}of {}M{RESET}", w / 1_000_000),
+        w => format!(" {DIM}of {}k{RESET}", w / 1000),
+    });
+    format!("{color}{bar} {used}%{RESET}{}", size.unwrap_or_default())
 }
 
 /// The version the binary just updated itself to, in the soft green of
@@ -509,7 +509,7 @@ mod tests {
 
     #[test]
     fn context_bar_floor() {
-        assert_eq!(context(i64::MIN).matches('░').count(), 5);
+        assert_eq!(context(i64::MIN, None).matches('░').count(), 5);
     }
 
     #[test]
@@ -532,8 +532,8 @@ mod tests {
 
     #[test]
     fn bar() {
-        assert!(context(0).contains("░░░░░ 0%"));
-        assert!(context(50).contains("██▒░░ 50%"));
-        assert!(context(100).contains("█████ 100%"));
+        assert!(context(0, None).contains("░░░░░ 0%"));
+        assert!(context(50, None).contains("██▒░░ 50%"));
+        assert!(context(100, None).contains("█████ 100%"));
     }
 }
