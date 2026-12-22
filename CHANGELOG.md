@@ -9,6 +9,10 @@
 - Install the statusline for Codex with `--codex` or both apps with `--both`
 - Check for updates when the installed Codex statusline starts
 
+### Changed
+
+- Adjust the colors in terminals with 24-bit color: brighter reset times and violet bolt, less pink red, more vivid green, softer yellows
+
 ### Removed
 
 - Remove the `1M` marker after the model name

@@ -8,7 +8,7 @@ const RESET: &str = "\x1b[0m";
 
 fn color(out: &mut String, fg: Fg, truecolor: bool) {
     out.push_str(if fg.faint { "\x1b[2;" } else { "\x1b[" });
-    match fg.rgb().filter(|_| truecolor) {
+    match fg.to_rgb().filter(|_| truecolor) {
         Some((r, g, b)) => write!(out, "38;2;{r};{g};{b}m"),
         None => write!(out, "38;5;{}m", fg.index),
     }
@@ -62,7 +62,7 @@ mod tests {
         let rows = [
             vec![],
             vec![
-                Field::colored(Fg::faint(249), "2h"),
+                Field::colored(Fg::faint(249, (194, 194, 194)), "2h"),
                 Field::colored(Fg::new(247), "PR").linked("https://example.org"),
             ],
         ];
@@ -72,7 +72,7 @@ mod tests {
         );
         assert_eq!(
             encode(&rows, true),
-            "\x1b[2;38;2;178;178;178m2h\x1b[0m  \x1b]8;;https://example.org\x07\x1b[38;2;158;158;158mPR\x1b[0m\x1b]8;;\x07"
+            "\x1b[2;38;2;194;194;194m2h\x1b[0m  \x1b]8;;https://example.org\x07\x1b[38;2;158;158;158mPR\x1b[0m\x1b]8;;\x07"
         );
     }
 }

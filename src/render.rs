@@ -10,14 +10,16 @@ use crate::git::Diff;
 use crate::status::{BranchLabel, StatusSnapshot};
 
 const DIM: Fg = Fg::new(247);
-const RED: Fg = Fg::new(203);
+const RED: Fg = Fg::rgb(203, (255, 79, 75));
 const ORANGE: Fg = Fg::new(208);
-const YELLOW: Fg = Fg::new(220);
-const GREEN: Fg = Fg::new(114);
+const YELLOW: Fg = Fg::rgb(220, (247, 220, 59));
+const YELLOW_GREEN: Fg = Fg::rgb(148, (178, 212, 78));
+const GREEN: Fg = Fg::rgb(114, (118, 219, 120));
 const WHITE: Fg = Fg::new(255);
 const LIGHT: Fg = Fg::new(252);
 const CYAN: Fg = Fg::new(116);
-const COUNTDOWN: Fg = Fg::faint(249);
+const VIOLET: Fg = Fg::rgb(57, (104, 65, 255));
+const COUNTDOWN: Fg = Fg::faint(249, (194, 194, 194));
 
 /// Line 1's glyphs. `folder` leads the folder's name and `folder_mark`
 /// follows it; `folder` and `model` carry their own space before the name.
@@ -139,9 +141,12 @@ impl Field {
     }
 }
 
+/// A foreground color from the xterm 256-color palette. Truecolor terminals
+/// and Codex get that entry's standard RGB, or its own `rgb`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fg {
     pub index: u8,
+    rgb: Option<(u8, u8, u8)>,
     pub faint: bool,
 }
 
@@ -149,16 +154,30 @@ impl Fg {
     pub const fn new(index: u8) -> Self {
         Fg {
             index,
+            rgb: None,
             faint: false,
         }
     }
 
-    pub const fn faint(index: u8) -> Self {
-        Fg { index, faint: true }
+    /// A color between palette entries; `index` stands in without truecolor.
+    const fn rgb(index: u8, rgb: (u8, u8, u8)) -> Self {
+        Fg {
+            index,
+            rgb: Some(rgb),
+            faint: false,
+        }
     }
 
-    pub fn rgb(self) -> Option<(u8, u8, u8)> {
-        xterm_rgb(self.index)
+    pub const fn faint(index: u8, rgb: (u8, u8, u8)) -> Self {
+        Fg {
+            index,
+            rgb: Some(rgb),
+            faint: true,
+        }
+    }
+
+    pub fn to_rgb(self) -> Option<(u8, u8, u8)> {
+        self.rgb.or_else(|| xterm_rgb(self.index))
     }
 }
 
@@ -347,7 +366,7 @@ fn context(used: i64) -> Field {
         90.. => RED, // compaction imminent or past
         75.. => ORANGE,
         50.. => YELLOW,
-        35.. => Fg::new(148), // yellow-green
+        35.. => YELLOW_GREEN,
         _ => DIM,
     };
     Field::colored(color, format!("{bar} {used}%"))
@@ -366,7 +385,7 @@ fn tpm(g: &Glyphs, tpm: i64) -> Option<Field> {
     };
     let bolt_color = match tpm {
         1_000_000.. => Some(Fg::new(198)), // hot pink: ludicrous, likely a measurement glitch
-        20_000.. => Some(Fg::new(57)),     // deep violet
+        20_000.. => Some(VIOLET),
         10_000.. => Some(RED),
         5000.. => Some(ORANGE),
         1000.. => Some(YELLOW),

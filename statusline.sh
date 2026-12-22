@@ -11,9 +11,9 @@ USAGE_FIRST_WINDOW_S=5   # seconds to show rate limits on first invocation
 CACHE_SHOW_S=900         # show the prompt cache countdown at or below this many seconds left
 
 # Colors are xterm 256-color indexes. Where the terminal takes 24-bit color,
-# each is written as its index's standard RGB: themes may restyle the
-# 256-color palette (Rex softens every entry, so yellow and orange nearly
-# meet), but they leave RGB alone.
+# each is written as RGB, its index's standard one unless given: themes may
+# restyle the 256-color palette (Rex softens every entry, so yellow and
+# orange nearly meet), but they leave RGB alone.
 case "${COLORTERM:-}" in truecolor|24bit) truecolor=1 ;; *) truecolor="" ;; esac
 
 # Line 1's glyphs, as printf format text like the colors: Nerd Font icons
@@ -51,13 +51,16 @@ else
   tpm_glyph='ϟ'
 fi
 
-# def_color name index [faint]: set $name to the escape for a foreground
+# def_color name index [faint] [r;g;b]: set $name to the escape for a foreground
 # color, as printf format text. Assigns rather than prints so the palette
-# costs no subshells. The 6x6x6 cube starts at 16, the gray ramp at 232.
+# costs no subshells. An r;g;b replaces the index's standard RGB when
+# truecolor is on. The 6x6x6 cube starts at 16, the gray ramp at 232.
 def_color() {
   _pre='\033['
   [ -n "${3:-}" ] && _pre='\033[2;'
-  if [ -n "$truecolor" ] && [ "$2" -ge 16 ]; then
+  if [ -n "$truecolor" ] && [ -n "${4:-}" ]; then
+    eval "$1=\"\${_pre}38;2;${4}m\""
+  elif [ -n "$truecolor" ] && [ "$2" -ge 16 ]; then
     if [ "$2" -ge 232 ]; then
       _r=$((8 + 10 * ($2 - 232))); _g=$_r; _b=$_r
     else
@@ -74,19 +77,19 @@ def_color() {
 }
 
 def_color dim 247
-def_color red 203
+def_color red 203 '' '255;79;75'
 def_color orange 208
-def_color yellow 220
-def_color yellow_green 148
-def_color green 114
+def_color yellow 220 '' '247;220;59'
+def_color yellow_green 148 '' '178;212;78'
+def_color green 114 '' '118;219;120'
 def_color cyan 116
 def_color mauve 182
 def_color blue 63
-def_color violet 57
+def_color violet 57 '' '104;65;255'
 def_color pink 198
 def_color white 255
 def_color light 252
-def_color countdown 249 faint
+def_color countdown 249 faint '194;194;194'
 reset="\033[0m"
 
 # Helpers for rate limit display
@@ -837,7 +840,7 @@ if [ "$tpm" -gt 0 ]; then
   if [ "$tpm" -ge 1000000 ]; then
     bolt_color=$pink    # hot pink: ludicrous, likely a measurement glitch
   elif [ "$tpm" -ge 20000 ]; then
-    bolt_color=$violet  # deep violet
+    bolt_color=$violet
   elif [ "$tpm" -ge 10000 ]; then
     bolt_color=$red
   elif [ "$tpm" -ge 5000 ]; then
