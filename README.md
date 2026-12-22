@@ -6,7 +6,7 @@
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
 ![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)
 
-A fast, clean and customizable statusline for [Claude Code](#claude-code) and the [Codex CLI](#codex-cli), written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, machine name, project folder, and cost.
+A fast, clean and customizable statusline for [Claude Code](#claude-code) and the [Codex CLI](#codex-cli), written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, machine name, project folder, effort, and cost.
 
 <img width="685" alt="A calm session: branch, diff, model, context, throughput" src="screenshots/default.png" />
 
@@ -46,6 +46,7 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 | **Session name** | Session or thread name, first on line 1 |
 | **Host** | This machine's name, after the session name |
 | **Project** | Project folder name, after the host |
+| **Effort** | Reasoning effort and Fast mode, after the model (Codex only) |
 | **Cost** | Session cost in US dollars, last on line 1 |
 
 
@@ -108,7 +109,7 @@ curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/cl
 
 ## Codex CLI
 
-After installing with `--codex` or `--both`, restart Codex and choose **claude-code-statusline** in `/statusline`. On older versions, first enable **Custom status line** in `/experimental` if listed.
+After installing with `--codex` or `--both`, restart Codex and choose **claude-code-statusline** in `/statusline`. Before Codex 0.178, first enable **Custom status line** in `/experimental`.
 
 Check the registration with `codex mcp get claude-code-statusline`. Reinstalling at the same path keeps your settings. If the provider is disabled, install `jq` to keep it disabled or enable it before reinstalling.
 
@@ -121,7 +122,7 @@ Set [the usual options](#configuration) in `~/.codex/config.toml`. Restart Codex
 CLAUDE_STATUSLINE_SHOW = "session,effort"
 ```
 
-`effort` shows the reasoning effort after the model, and `fast` in Fast mode. `session` shows the thread name. `cost` appears only on the business and enterprise plans Codex reports it for. Codex supplies no prompt cache countdown. Nerd Font icons aren't on by default in Rex here: add `CLAUDE_STATUSLINE_ICONS = "nerd"` to turn them on. Fields appear when Codex supplies the data.
+Codex has no prompt cache countdown. Nerd Font icons are off by default, even in Rex: add `CLAUDE_STATUSLINE_ICONS = "nerd"` to turn them on.
 
 
 ## Updates
@@ -176,7 +177,8 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 | `session` | Session or thread name, first on line 1. In Claude Code, read from its undocumented session files |
 | `host` | This machine's name, after the session name: its computer name on macOS, its pretty hostname on Linux if set, else its hostname. Set `CLAUDE_STATUSLINE_HOST` to show a name of your own, such as `studio` |
 | `dir` | Folder Claude Code or Codex started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the host |
-| `cost` | Session cost, last on line 1. Claude Code's estimate at API prices, not what a subscription bills |
+| `effort` | Reasoning effort after the model, then `fast` in Fast mode. Codex only |
+| `cost` | Session cost, last on line 1. In Claude Code, its estimate at API prices, not what a subscription bills. In Codex, only on some business and enterprise plans |
 
 ### Icons
 
@@ -200,6 +202,7 @@ To run it:
 - `git`: branch and diff information
 - [`jq`](https://jqlang.github.io/jq/): running the shell script or reinstalling a disabled Codex provider
 - Claude Code 2.1.251 or later for the prompt cache countdown
+- Codex CLI 0.174 or later, if you use it with Codex
 - [`gh`](https://cli.github.com), signed in, for the pull request
 
 `brew install git` or `apt install git`, plus `jq` for the script and `gh` (then `gh auth login`) for the pull request.
