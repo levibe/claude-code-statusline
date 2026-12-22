@@ -11,17 +11,16 @@
 //! inode untouched.
 //!
 //! Debug builds never check on their own (--update still runs); release
-//! builds do, including ones built locally. CLAUDE_STATUSLINE_NO_UPDATE=1
-//! turns it off.
+//! builds check on Claude invocations and at Codex startup with --auto-update.
+//! CLAUDE_STATUSLINE_NO_UPDATE=1 turns it off for either host.
 
 use std::env;
-use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -160,17 +159,26 @@ fn record(result: &Result<Outcome, Failure>, stamp: &Path) {
 /// the last UPDATED_NOTE_FOR, as it is when the updater or install.sh renames
 /// a fresh download into place. Release builds only, so a debug build doesn't
 /// announce itself after every compile.
-pub fn recent_update() -> Option<&'static str> {
+pub fn notice_until() -> Option<SystemTime> {
     if cfg!(debug_assertions) {
         return None;
     }
-    is_new(&env::current_exe().ok()?).then_some(VERSION)
+    deadline(crate::run::executable()?)
 }
 
-fn is_new(file: &Path) -> bool {
+fn deadline(file: &Path) -> Option<SystemTime> {
     fs::metadata(file)
-        .and_then(|m| m.modified())
-        .is_ok_and(|t| t.elapsed().is_ok_and(|age| age < UPDATED_NOTE_FOR))
+        .ok()?
+        .modified()
+        .ok()?
+        .checked_add(UPDATED_NOTE_FOR)
+}
+
+pub fn recent_update(until: Option<SystemTime>, now: SystemTime) -> Option<&'static str> {
+    until?
+        .duration_since(now)
+        .is_ok_and(|left| !left.is_zero() && left <= UPDATED_NOTE_FOR)
+        .then_some(VERSION)
 }
 
 fn stamp_path() -> Option<PathBuf> {
@@ -283,6 +291,10 @@ fn check_writable(exe: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn checksum_hex(bytes: &[u8]) -> String {
+    crate::input::hex(&Sha256::digest(bytes))
+}
+
 /// Check `binary` against `checksum` (a sha256sum line), stage it beside
 /// `exe` with `exe`'s permissions, flush it to disk, make sure it runs and
 /// reports `version`, then rename it over `exe`. On any failure `exe` is
@@ -293,13 +305,7 @@ fn install(binary: &[u8], checksum: &[u8], version: &str, exe: &Path) -> Result<
         .next()
         .unwrap_or("")
         .to_ascii_lowercase();
-    let actual = Sha256::digest(binary)
-        .iter()
-        .fold(String::new(), |mut s, b| {
-            let _ = write!(s, "{b:02x}");
-            s
-        });
-    if expected != actual {
+    if expected != checksum_hex(binary) {
         return Err("checksum mismatch".to_owned());
     }
 
@@ -429,11 +435,7 @@ mod tests {
     }
 
     fn sha256_line(bytes: &[u8]) -> Vec<u8> {
-        let hex: String = Sha256::digest(bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        format!("{hex}  asset\n").into_bytes()
+        format!("{}  asset\n", checksum_hex(bytes)).into_bytes()
     }
 
     fn entries(dir: &Path) -> usize {
@@ -571,6 +573,7 @@ mod tests {
 
     #[test]
     fn a_binary_is_new_for_fifteen_minutes_after_its_file_is_written() {
+        let is_new = |path: &Path| recent_update(deadline(path), SystemTime::now()).is_some();
         let (dir, exe) = fixture("new");
         assert!(is_new(&exe));
         // Seconds either side of the cutoff; the test runs in well under 5s

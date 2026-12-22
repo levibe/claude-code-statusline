@@ -26,11 +26,11 @@ asset="claude-code-statusline-$os-$arch"
 base="https://github.com/levibe/claude-code-statusline/releases/latest/download"
 dest="${CLAUDE_STATUSLINE_INSTALL:-$HOME/.claude/statusline}"
 case "$dest" in /*) ;; *) dest="$PWD/$dest" ;; esac
-# The path settings.json should run: the one asked for, even when it's a
-# link. Shortened to ~/... when it's plain; quoted whole when the shell would
-# otherwise split or expand it.
+# The path settings.json and Codex should run: the one asked for, even when
+# it's a link. Shortened to ~/... when it's plain; quoted whole when the shell
+# would otherwise split or expand it.
 case "$dest" in
-  *[!A-Za-z0-9_./-]*) command="'$dest'" ;;
+  *[!A-Za-z0-9_./-]*) command="'$(printf '%s\n' "$dest" | sed "s/'/'\\\\''/g")'" ;;
   "$HOME"/*) command="~${dest#"$HOME"}" ;;
   *) command=$dest ;;
 esac
@@ -73,14 +73,21 @@ echo "Installed $version to $dest"
 settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
 shown=$settings
 case "$shown" in "$HOME"/*) shown="~${shown#"$HOME"}" ;; esac
+json=$(printf '%s\n' "$command" | sed 's/[\\"]/\\&/g')
 entry='  "statusLine": {
     "type": "command",
-    "command": "'"$command"'",
+    "command": "'"$json"'",
     "refreshInterval": 30
   }'
 if [ -f "$settings" ]; then
-  printf '\n%s\n\n%s\n' "If you haven't yet, turn it on by adding this to $shown (replacing any statusLine entry):" "$entry"
+  printf '\n%s\n\n%s\n' "If you haven't yet, turn it on in Claude Code by adding this to $shown (replacing any statusLine entry):" "$entry"
   printf '\nIf your old command had something in front of it, like CLAUDE_STATUSLINE_HIDE=tpm, keep that.\n'
 else
-  printf '\nTo turn it on, create %s with:\n\n{\n%s\n}\n' "$shown" "$entry"
+  printf '\nTo turn it on in Claude Code, create %s with:\n\n{\n%s\n}\n' "$shown" "$entry"
+fi
+
+# Only printed: adding it again would drop the options set for it in Codex
+if command -v codex >/dev/null 2>&1; then
+  printf '\n%s\n\n  %s\n' "If you haven't yet, turn it on in Codex by running this, then choosing claude-code-statusline in /statusline:" \
+    "codex mcp add claude-code-statusline -- $command --codex --auto-update"
 fi

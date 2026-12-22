@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- Show the statusline in the Codex CLI
+- Show reasoning effort and Fast mode in Codex with `CLAUDE_STATUSLINE_SHOW=effort`
+- Check for updates when the installed Codex statusline starts
+
 ### Changed
 
 - Adjust the colors in terminals with 24-bit color: brighter reset times and violet bolt, less pink red, more vivid green, softer yellows

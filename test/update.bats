@@ -52,3 +52,43 @@ run_bin() {
   [ "$status" -eq 0 ]
   [[ "$(plain)" == *"✔ statusline $version"* ]] || false
 }
+
+@test "update: Codex keeps local builds pinned and honors the installed opt-out" {
+  export XDG_CACHE_HOME="$BATS_TEST_TMPDIR/cache"
+  local ping='{"jsonrpc":"2.0","id":1,"method":"ping"}'
+  run "$bin" --codex <<< "$ping"
+  [ "$status" -eq 0 ]
+  jq -e '.id == 1 and .result == {}' <<< "$output"
+  [ ! -e "$XDG_CACHE_HOME" ]
+  CLAUDE_STATUSLINE_NO_UPDATE=1 run "$bin" --codex --auto-update <<< "$ping"
+  [ "$status" -eq 0 ]
+  jq -e '.id == 1 and .result == {}' <<< "$output"
+  [ ! -e "$XDG_CACHE_HOME" ]
+}
+
+@test "update: Codex at startup and Claude each check, and share one stamp" {
+  export XDG_CACHE_HOME="$BATS_TEST_TMPDIR/cache"
+  unset CLAUDE_STATUSLINE_NO_UPDATE
+  # Block the claim with a stale directory at the stamp. The lock proves a
+  # check was attempted, but the stamp can't be written so no download starts.
+  local dir="$XDG_CACHE_HOME/claude-code-statusline"
+  local stamp="$dir/last-update-check"
+  mkdir -p "$stamp"
+  touch -t 200001010000 "$stamp"
+  run "$bin" --codex --auto-update </dev/null
+  [ "$status" -eq 0 ]
+  [ -e "$stamp.lock" ]
+  rm "$stamp.lock"
+  run "$bin" <<< '{}'
+  [ "$status" -eq 0 ]
+  [ -e "$stamp.lock" ]
+  # Once either has checked, neither checks again
+  rm "$stamp.lock"
+  rmdir "$stamp"
+  printf ok > "$stamp"
+  run "$bin" --codex --auto-update </dev/null
+  [ "$status" -eq 0 ]
+  run "$bin" <<< '{}'
+  [ "$status" -eq 0 ]
+  [ ! -e "$stamp.lock" ]
+}

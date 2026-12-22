@@ -3,15 +3,12 @@
 //! Line 1: @name  ⌂ host  dir/  ⌥ branch  +N -N  ✦ model  ██▒░░ N%  ϟ N tpm  $N.NN
 //! Line 2: 5h N% XhYm  7d N% XdYh  cache Nm  ✔ statusline N.N.N
 
-use std::cell::Cell;
-use std::fmt;
-
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
-use crate::git::{Branch, Diff};
+use crate::git::Diff;
+use crate::status::{BranchLabel, StatusSnapshot};
 
-const RESET: &str = "\x1b[0m";
 const DIM: Fg = Fg::new(247);
 const RED: Fg = Fg::rgb(203, (255, 79, 75));
 const ORANGE: Fg = Fg::new(208);
@@ -20,37 +17,14 @@ const YELLOW_GREEN: Fg = Fg::rgb(148, (178, 212, 78));
 const GREEN: Fg = Fg::rgb(114, (118, 219, 120));
 const WHITE: Fg = Fg::new(255);
 const LIGHT: Fg = Fg::new(252);
+const CYAN: Fg = Fg::new(116);
 const VIOLET: Fg = Fg::rgb(57, (104, 65, 255));
 const COUNTDOWN: Fg = Fg::faint(249, (194, 194, 194));
-pub const SEP: &str = "  ";
-
-// Per thread, so a test that turns it on can't change another test's output.
-// Rendering stays on the thread that calls `use_truecolor`.
-thread_local! {
-    static TRUECOLOR: Cell<bool> = const { Cell::new(false) };
-    static GLYPHS: Cell<&'static Glyphs> = const { Cell::new(&PLAIN) };
-}
-
-/// Write colors as 24-bit RGB from here on. Terminal themes may restyle the
-/// 256-color palette (Rex softens every entry, so yellow and orange nearly
-/// meet), but they leave RGB alone.
-pub fn use_truecolor(on: bool) {
-    TRUECOLOR.set(on);
-}
-
-/// Draw line 1's glyphs as Nerd Font icons from here on, or as plain text
-/// symbols fitted to Rex.
-pub fn use_glyphs(nerd: bool, rex: bool) {
-    GLYPHS.set(match (nerd, rex) {
-        (true, _) => &NERD,
-        (false, true) => &PLAIN_REX,
-        (false, false) => &PLAIN,
-    });
-}
 
 /// Line 1's glyphs. `folder` leads the folder's name and `folder_mark`
 /// follows it; `folder` and `model` carry their own space before the name.
-struct Glyphs {
+#[derive(Clone, Copy)]
+pub struct Glyphs {
     host: &'static str,
     folder: &'static str,
     folder_mark: &'static str,
@@ -58,6 +32,23 @@ struct Glyphs {
     worktree: &'static str,
     model: &'static str,
     tpm: &'static str,
+}
+
+impl Glyphs {
+    /// Nerd Font icons, or plain text symbols fitted to Rex.
+    pub fn pick(nerd: bool, rex: bool) -> Self {
+        match (nerd, rex) {
+            (true, _) => NERD,
+            (false, true) => PLAIN_REX,
+            (false, false) => PLAIN,
+        }
+    }
+}
+
+impl Default for Glyphs {
+    fn default() -> Self {
+        PLAIN
+    }
 }
 
 const PLAIN: Glyphs = Glyphs {
@@ -100,21 +91,69 @@ const NERD: Glyphs = Glyphs {
     tpm: "\u{F140B}", // md-lightning_bolt
 };
 
-fn glyphs() -> &'static Glyphs {
-    GLYPHS.get()
+pub type Rows = [Vec<Field>; 2];
+
+/// One field wraps as a unit. Adjacent spans can have different colors,
+/// e.g. the additions and deletions in a diff. A link covers the whole field.
+#[derive(Debug, PartialEq, Default)]
+pub struct Field {
+    pub spans: Vec<Span>,
+    pub link: Option<String>,
 }
 
-/// A foreground color from the xterm 256-color palette, written as that
-/// entry's standard RGB, or its own `rgb`, once `use_truecolor` is on.
-#[derive(Clone, Copy)]
+#[derive(Debug, PartialEq)]
+pub struct Span {
+    pub text: String,
+    pub fg: Option<Fg>,
+}
+
+impl Field {
+    #[cfg(test)]
+    pub fn plain(text: impl Into<String>) -> Self {
+        let mut field = Self::default();
+        field.push(None, text);
+        field
+    }
+
+    pub fn colored(fg: Fg, text: impl Into<String>) -> Self {
+        let mut field = Self::default();
+        field.push(Some(fg), text);
+        field
+    }
+
+    fn push(&mut self, fg: Option<Fg>, text: impl Into<String>) {
+        self.spans.push(Span {
+            text: text.into(),
+            fg,
+        });
+    }
+
+    fn append(&mut self, fg: Fg, text: impl Into<String>) {
+        if !self.spans.is_empty() {
+            self.push(None, " ");
+        }
+        self.push(Some(fg), text);
+    }
+
+    pub fn linked(mut self, url: &str) -> Self {
+        self.link = Some(url.to_owned());
+        self
+    }
+}
+
+/// A foreground color from the xterm 256-color palette. Truecolor terminals
+/// and Codex get that entry's standard RGB, or its own `rgb`: terminal themes
+/// may restyle the palette (Rex softens every entry, so yellow and orange
+/// nearly meet), but they leave RGB alone.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fg {
-    index: u8,
+    pub index: u8,
     rgb: Option<(u8, u8, u8)>,
-    faint: bool,
+    pub faint: bool,
 }
 
 impl Fg {
-    const fn new(index: u8) -> Self {
+    pub const fn new(index: u8) -> Self {
         Fg {
             index,
             rgb: None,
@@ -131,26 +170,16 @@ impl Fg {
         }
     }
 
-    const fn faint(index: u8, rgb: (u8, u8, u8)) -> Self {
+    pub const fn faint(index: u8, rgb: (u8, u8, u8)) -> Self {
         Fg {
             index,
             rgb: Some(rgb),
             faint: true,
         }
     }
-}
 
-impl fmt::Display for Fg {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(if self.faint { "\x1b[2;" } else { "\x1b[" })?;
-        match self
-            .rgb
-            .or_else(|| xterm_rgb(self.index))
-            .filter(|_| TRUECOLOR.get())
-        {
-            Some((r, g, b)) => write!(f, "38;2;{r};{g};{b}m"),
-            None => write!(f, "38;5;{}m", self.index),
-        }
+    pub fn to_rgb(self) -> Option<(u8, u8, u8)> {
+        self.rgb.or_else(|| xterm_rgb(self.index))
     }
 }
 
@@ -180,7 +209,7 @@ const CACHE_SHOW_S: i64 = 900;
 /// unicode-width counts them (terminals disagree on a few emoji). The cut falls
 /// between grapheme clusters, so an accent stays on its letter and an emoji
 /// sequence stays whole.
-pub fn middle_truncate(s: &str) -> String {
+fn middle_truncate(s: &str) -> String {
     const MAX: usize = 19;
     const SIDE: usize = 9;
     if s.width() <= MAX {
@@ -206,43 +235,56 @@ pub fn middle_truncate(s: &str) -> String {
     )
 }
 
-/// The session's name, dim, so it labels the terminal without competing with
-/// the branch. Marked with @, as Claude Code marks sessions.
-pub fn session_name(name: &str) -> String {
-    format!("{DIM}@{}{RESET}", middle_truncate(name))
+/// Pure layout. No file access, refreshes, clock reads or output encoding.
+pub fn fields(status: &StatusSnapshot, g: &Glyphs) -> Rows {
+    let mut first = Vec::new();
+    let mut second = Vec::new();
+
+    // Marked with @, as Claude Code marks sessions
+    if let Some(name) = &status.name {
+        first.push(Field::colored(DIM, format!("@{}", middle_truncate(name))));
+    }
+    // The house the session lives in, or with Nerd Font icons its OS's logo
+    if let Some(host) = &status.host {
+        first.push(Field::colored(
+            DIM,
+            format!("{} {}", g.host, middle_truncate(host)),
+        ));
+    }
+    // Truncated first, so the folder mark always shows
+    if let Some(dir) = &status.dir {
+        first.push(Field::colored(
+            DIM,
+            format!("{}{}{}", g.folder, middle_truncate(dir), g.folder_mark),
+        ));
+    }
+    if let Some(label) = &status.branch {
+        first.push(branch(label, g));
+    }
+    first.extend(status.diff.as_ref().and_then(diff));
+    first.extend(model(g, status));
+    if let Some(used) = status.context {
+        // The clamp keeps a malformed payload from widening line 1
+        first.push(context(used.clamp(0, 100)));
+    }
+    first.extend(tpm(g, status.tpm));
+    first.extend(cost(status.cost_cents));
+
+    second.extend(status.pr.as_ref().map(pr));
+    for limit in &status.limits {
+        second.push(rate_window(limit.label, limit.percent, limit.remaining));
+    }
+    if let Some(c) = &status.cache {
+        second.extend(cache(c.warm, c.remaining));
+    }
+    // A notice rather than an indicator, so CLAUDE_STATUSLINE_HIDE leaves it
+    if let Some(version) = status.update {
+        second.push(Field::colored(GREEN, format!("✔ statusline {version}")));
+    }
+    [first, second]
 }
 
-/// The machine's name, dim like the session name: the house the session
-/// lives in, or with Nerd Font icons its OS's logo.
-pub fn host(name: &str) -> String {
-    format!("{DIM}{} {}{RESET}", glyphs().host, middle_truncate(name))
-}
-
-/// The project's folder name, dim like the session name, marked as a folder.
-/// Truncated first, so the mark always shows.
-pub fn dir(name: &str) -> String {
-    let g = glyphs();
-    format!(
-        "{DIM}{}{}{}{RESET}",
-        g.folder,
-        middle_truncate(name),
-        g.folder_mark
-    )
-}
-
-/// Commits not pushed (↑) and not pulled (↓), dim, joined to the branch.
-pub fn ahead_behind(ahead: u64, behind: u64) -> Option<String> {
-    let parts: Vec<String> = [("↑", ahead), ("↓", behind)]
-        .iter()
-        .filter(|(_, n)| *n > 0)
-        .map(|(g, n)| format!("{g}{n}"))
-        .collect();
-    (!parts.is_empty()).then(|| format!(" {DIM}{}{RESET}", parts.join(" ")))
-}
-
-/// The PR number and where it stands, colored by state and linked to where
-/// you'd go next (OSC 8, as Claude Code's statusline docs write it).
-pub fn pr(s: &crate::pr::Status) -> String {
+fn pr(s: &crate::pr::Status) -> Field {
     use crate::pr::State;
     let (color, reason) = match &s.state {
         State::CheckFailed(name) => (RED, format!("{} failed", middle_truncate(name))),
@@ -256,49 +298,66 @@ pub fn pr(s: &crate::pr::Status) -> String {
         State::Ready => (GREEN, "ready to merge".to_owned()),
         State::Merged => (Fg::new(140), "merged".to_owned()), // GitHub's merged purple
     };
-    format!(
-        "\x1b]8;;{}\x07{color}#{} {reason}{RESET}\x1b]8;;\x07",
-        s.link, s.number
-    )
+    Field::colored(color, format!("#{} {reason}", s.number)).linked(&s.link)
 }
 
-pub fn branch(b: &Branch) -> String {
-    let g = glyphs();
+fn branch(b: &BranchLabel, g: &Glyphs) -> Field {
     let (glyph, color) = if b.worktree {
         (g.worktree, Fg::new(182)) // a parallel copy of the repo, light mauve
     } else {
-        (g.main, Fg::new(116)) // main checkout, cyan
+        (g.main, CYAN) // main checkout
     };
-    match &b.pair {
-        // Worktree folder leads; the branch trails dimmed
-        Some((folder, branch)) => format!("{color}{glyph} {folder}{RESET} {DIM}{branch}{RESET}"),
-        None => format!("{color}{glyph} {}{RESET}", b.name),
+    let mut field = if let Some(folder) = &b.folder {
+        let mut pair = Field::colored(color, format!("{glyph} {}", middle_truncate(folder)));
+        pair.append(DIM, middle_truncate(&b.name));
+        pair
+    } else {
+        Field::colored(color, format!("{glyph} {}", b.name))
+    };
+    if let Some((ahead, behind)) = b.ahead_behind {
+        let parts: Vec<String> = [("↑", ahead), ("↓", behind)]
+            .iter()
+            .filter(|(_, n)| *n > 0)
+            .map(|(g, n)| format!("{g}{n}"))
+            .collect();
+        if !parts.is_empty() {
+            field.append(DIM, parts.join(" "));
+        }
     }
+    field
 }
 
-pub fn diff(d: &Diff) -> Option<String> {
-    let mut s = String::new();
+fn diff(d: &Diff) -> Option<Field> {
+    let mut field = Field::default();
     if d.capped {
-        // Counting stopped at the cap, so the true count is at least this
-        s += &format!("{GREEN}+{}k+{RESET}", d.added / 1000);
+        field.append(GREEN, format!("+{}k+", d.added / 1000));
     } else if d.added > 0 {
-        s += &format!("{GREEN}+{}{RESET}", d.added);
+        field.append(GREEN, format!("+{}", d.added));
     }
     if d.removed > 0 {
-        if d.added > 0 {
-            s.push(' ');
-        }
-        s += &format!("{RED}-{}{RESET}", d.removed);
+        field.append(RED, format!("-{}", d.removed));
     }
-    (!s.is_empty()).then_some(s)
+    (!field.spans.is_empty()).then_some(field)
 }
 
-pub fn model(name: &str) -> String {
-    format!("{LIGHT}{}{name}{RESET}", glyphs().model)
+/// The model, then its effort level and fast mode: gpt-5.5 high fast. The
+/// level is dim, so it doesn't read as part of the name.
+fn model(g: &Glyphs, status: &StatusSnapshot) -> Option<Field> {
+    let name = status.model.as_ref();
+    let parts = [
+        name.map(|name| (LIGHT, format!("{}{name}", g.model))),
+        status.effort.clone().map(|level| (DIM, level)),
+        status.speed.map(|speed| (CYAN, speed.to_owned())),
+    ];
+    let mut field = Field::default();
+    for (color, text) in parts.into_iter().flatten() {
+        field.append(color, text);
+    }
+    (!field.spans.is_empty()).then_some(field)
 }
 
 /// A 5-character bar in 4 shades (░▒▓█), 20 visual steps.
-pub fn context(used: i64) -> String {
+fn context(used: i64) -> Field {
     let bar: String = (0..5)
         .map(|i| match used.saturating_sub(i * 20) {
             r if r >= 20 => '█',
@@ -314,16 +373,10 @@ pub fn context(used: i64) -> String {
         35.. => YELLOW_GREEN,
         _ => DIM,
     };
-    format!("{color}{bar} {used}%{RESET}")
+    Field::colored(color, format!("{bar} {used}%"))
 }
 
-/// The version the binary just updated itself to, in the soft green of
-/// Claude Code's own "Update installed".
-pub fn updated(version: &str) -> String {
-    format!("{GREEN}✔ statusline {version}{RESET}")
-}
-
-pub fn tpm(tpm: i64) -> Option<String> {
+fn tpm(g: &Glyphs, tpm: i64) -> Option<Field> {
     if tpm <= 0 {
         return None;
     }
@@ -342,21 +395,28 @@ pub fn tpm(tpm: i64) -> Option<String> {
         1000.. => Some(YELLOW),
         _ => None,
     };
-    let glyph = glyphs().tpm;
-    let bolt = match bolt_color {
-        Some(c) => format!("{c}{glyph}{DIM}"),
-        None => glyph.to_owned(),
-    };
-    Some(format!("{DIM}{bolt} {display} tpm{RESET}"))
+    Some(match bolt_color {
+        Some(color) => {
+            // Match the shell's initial dim style even when the bolt overrides it.
+            let mut field = Field::colored(DIM, "");
+            field.push(Some(color), g.tpm);
+            field.push(Some(DIM), format!(" {display} tpm"));
+            field
+        }
+        None => Field::colored(DIM, format!("{} {display} tpm", g.tpm)),
+    })
 }
 
 /// Session cost, dim: dollars and cents under $1000, then rounded to the
 /// nearest dollar. None at zero cents.
-pub fn cost(cents: i64) -> Option<String> {
+fn cost(cents: i64) -> Option<Field> {
     match cents {
         ..=0 => None,
-        100_000.. => Some(format!("{DIM}${}{RESET}", (cents + 50) / 100)),
-        _ => Some(format!("{DIM}${}.{:02}{RESET}", cents / 100, cents % 100)),
+        100_000.. => Some(Field::colored(DIM, format!("${}", (cents + 50) / 100))),
+        _ => Some(Field::colored(
+            DIM,
+            format!("${}.{:02}", cents / 100, cents % 100),
+        )),
     }
 }
 
@@ -378,23 +438,23 @@ fn usage_color(pct: i64) -> Fg {
     }
 }
 
-pub fn rate_window(label: &str, pct: i64, remaining: i64) -> String {
+fn rate_window(label: &str, pct: i64, remaining: Option<i64>) -> Field {
     let value_color = if pct >= 50 { usage_color(pct) } else { WHITE };
-    format!(
-        "{}{label} {value_color}{pct}%{RESET} {COUNTDOWN}{}{RESET}",
-        usage_color(pct),
-        fmt_countdown(remaining)
-    )
+    let mut field = Field::colored(usage_color(pct), format!("{label} "));
+    field.push(Some(value_color), format!("{pct}%"));
+    if let Some(seconds) = remaining {
+        field.append(COUNTDOWN, fmt_countdown(seconds));
+    }
+    field
 }
 
-/// The prompt cache countdown, or `cache cold`. Warmth comes from expires_at
-/// against the clock rather than the `warm` flag: Claude Code re-runs the
-/// statusline the moment a warm cache reaches expires_at, but the payload it
-/// hands over may still say warm. None while comfortably warm.
-pub fn cache(warm: bool, expires_at: i64, now: i64) -> Option<String> {
-    let left = expires_at - now;
+/// The prompt cache countdown, or `cache cold`. Warmth comes from the time
+/// left as well as the `warm` flag: Claude Code re-runs the statusline the
+/// moment a warm cache expires, but the payload may still say warm. None
+/// while comfortably warm.
+fn cache(warm: bool, left: i64) -> Option<Field> {
     if !warm || left <= 0 {
-        return Some(format!("{}cache cold{RESET}", Fg::new(63))); // blue
+        return Some(Field::colored(Fg::new(63), "cache cold")); // blue
     }
     if left > CACHE_SHOW_S {
         return None;
@@ -410,12 +470,65 @@ pub fn cache(warm: bool, expires_at: i64, now: i64) -> Option<String> {
     } else {
         fmt_countdown(left)
     };
-    Some(format!("{color}cache {countdown}{RESET}"))
+    Some(Field::colored(color, format!("cache {countdown}")))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn text(field: Field) -> String {
+        field.spans.into_iter().map(|span| span.text).collect()
+    }
+
+    #[test]
+    fn layout_keeps_multicolor_fields_and_links_together() {
+        let url = "https://github.com/o/r/pull/7";
+        let snapshot = StatusSnapshot {
+            diff: Some(Diff {
+                added: 3,
+                removed: 2,
+                capped: false,
+            }),
+            model: Some("test".into()),
+            context: Some(75),
+            pr: Some(crate::pr::Status {
+                number: 7,
+                state: crate::pr::State::Ready,
+                link: url.into(),
+            }),
+            ..StatusSnapshot::default()
+        };
+        let [first, second] = fields(&snapshot, &PLAIN);
+        let mut changes = Field::colored(GREEN, "+3");
+        changes.append(RED, "-2");
+        assert_eq!(
+            first,
+            [
+                changes,
+                Field::colored(LIGHT, "✦ test"),
+                Field::colored(ORANGE, "███▓░ 75%"),
+            ]
+        );
+        assert_eq!(
+            second,
+            [Field::colored(GREEN, "#7 ready to merge").linked(url)]
+        );
+    }
+
+    #[test]
+    fn effort_is_dim_and_fast_mode_cyan() {
+        let status = StatusSnapshot {
+            model: Some("gpt".into()),
+            effort: Some("high".into()),
+            speed: Some("fast"),
+            ..StatusSnapshot::default()
+        };
+        let mut field = Field::colored(LIGHT, "✦ gpt");
+        field.append(DIM, "high");
+        field.append(CYAN, "fast");
+        assert_eq!(model(&PLAIN, &status), Some(field));
+    }
 
     #[test]
     fn truncation() {
@@ -468,7 +581,7 @@ mod tests {
 
     #[test]
     fn cost_display() {
-        let plain = |c| cost(c).map(|s| s.replace(&DIM.to_string(), "").replace(RESET, ""));
+        let plain = |c| cost(c).map(text);
         assert_eq!(cost(0), None);
         assert_eq!(plain(5).unwrap(), "$0.05");
         assert_eq!(plain(9999).unwrap(), "$99.99");
@@ -489,34 +602,21 @@ mod tests {
 
     #[test]
     fn cache_shows_from_15m() {
-        assert_eq!(cache(true, 901, 0), None);
-        assert!(cache(true, 900, 0).unwrap().contains("cache 15m"));
+        assert_eq!(cache(true, 901), None);
+        assert!(text(cache(true, 900).unwrap()).contains("cache 15m"));
     }
 
     #[test]
     fn cache_tiers() {
-        assert!(
-            cache(true, 600, 0)
-                .unwrap()
-                .starts_with(&YELLOW.to_string())
-        );
-        assert!(
-            cache(true, 599, 0)
-                .unwrap()
-                .starts_with(&ORANGE.to_string())
-        );
-        assert!(
-            cache(true, 300, 0)
-                .unwrap()
-                .starts_with(&ORANGE.to_string())
-        );
-        assert!(cache(true, 299, 0).unwrap().starts_with(&RED.to_string()));
+        for (seconds, fg) in [(600, YELLOW), (599, ORANGE), (300, ORANGE), (299, RED)] {
+            assert_eq!(cache(true, seconds).unwrap().spans[0].fg, Some(fg));
+        }
     }
 
     #[test]
     fn tpm_display() {
-        let plain = |n| tpm(n).map(|s| s.replace(&DIM.to_string(), "").replace(RESET, ""));
-        assert_eq!(tpm(0), None);
+        let plain = |n| tpm(&PLAIN, n).map(text);
+        assert_eq!(tpm(&PLAIN, 0), None);
         assert!(plain(999).unwrap().ends_with("999 tpm"));
         assert!(plain(12_345).unwrap().ends_with("12.3k tpm"));
         assert!(plain(123_456).unwrap().ends_with("123k tpm"));
@@ -525,7 +625,7 @@ mod tests {
 
     #[test]
     fn context_bar_floor() {
-        assert_eq!(context(i64::MIN).matches('░').count(), 5);
+        assert_eq!(text(context(i64::MIN)).matches('░').count(), 5);
     }
 
     #[test]
@@ -539,17 +639,9 @@ mod tests {
     }
 
     #[test]
-    fn truecolor_output() {
-        assert_eq!(COUNTDOWN.to_string(), "\x1b[2;38;5;249m");
-        use_truecolor(true);
-        assert_eq!(COUNTDOWN.to_string(), "\x1b[2;38;2;194;194;194m");
-        assert_eq!(DIM.to_string(), "\x1b[38;2;158;158;158m");
-    }
-
-    #[test]
     fn bar() {
-        assert!(context(0).contains("░░░░░ 0%"));
-        assert!(context(50).contains("██▒░░ 50%"));
-        assert!(context(100).contains("█████ 100%"));
+        assert!(text(context(0)).contains("░░░░░ 0%"));
+        assert!(text(context(50)).contains("██▒░░ 50%"));
+        assert!(text(context(100)).contains("█████ 100%"));
     }
 }

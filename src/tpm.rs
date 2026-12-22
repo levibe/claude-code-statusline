@@ -39,7 +39,7 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 
-const WINDOW_MS: i64 = 300_000;
+pub const WINDOW_MS: i64 = 300_000;
 /// Floor on the divisor: never divide a single early response by a few seconds.
 const WINDOW_MIN_MS: i64 = 60_000;
 /// Bytes read from the end of each transcript file. A busy five minutes can
@@ -52,7 +52,6 @@ pub fn tokens_per_minute(transcript_path: &str, duration_ms: i64, now: SystemTim
         return 0;
     }
     let lookback_ms = duration_ms.min(WINDOW_MS);
-    let window_ms = lookback_ms.max(WINDOW_MIN_MS);
     let now_s = now
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
@@ -66,7 +65,11 @@ pub fn tokens_per_minute(transcript_path: &str, duration_ms: i64, now: SystemTim
         .filter_map(|f| read_tail(f))
         .map(|tail| work_since(&tail, &cutoff))
         .sum();
-    tokens.max(0) * 60_000 / window_ms
+    rate(tokens, lookback_ms)
+}
+
+pub fn rate(tokens: i64, duration_ms: i64) -> i64 {
+    tokens.max(0).saturating_mul(60_000) / duration_ms.clamp(WINDOW_MIN_MS, WINDOW_MS)
 }
 
 /// The transcript and its subagent transcripts, if modified within the window
