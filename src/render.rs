@@ -142,7 +142,9 @@ impl Field {
 }
 
 /// A foreground color from the xterm 256-color palette. Truecolor terminals
-/// and Codex get that entry's standard RGB, or its own `rgb`.
+/// and Codex get that entry's standard RGB, or its own `rgb`: terminal themes
+/// may restyle the palette (Rex softens every entry, so yellow and orange
+/// nearly meet), but they leave RGB alone.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fg {
     pub index: u8,
@@ -262,6 +264,7 @@ pub fn fields(status: &StatusSnapshot, g: &Glyphs) -> Rows {
     first.extend(status.diff.as_ref().and_then(diff));
     first.extend(model(g, status));
     if let Some(used) = status.context {
+        // The clamp keeps a malformed payload from widening line 1
         first.push(context(used.clamp(0, 100)));
     }
     first.extend(tpm(g, status.tpm));
@@ -274,6 +277,7 @@ pub fn fields(status: &StatusSnapshot, g: &Glyphs) -> Rows {
     if let Some(c) = &status.cache {
         second.extend(cache(c.warm, c.remaining));
     }
+    // A notice rather than an indicator, so CLAUDE_STATUSLINE_HIDE leaves it
     if let Some(version) = status.update {
         second.push(Field::colored(GREEN, format!("✔ statusline {version}")));
     }
@@ -444,6 +448,10 @@ fn rate_window(label: &str, pct: i64, remaining: Option<i64>) -> Field {
     field
 }
 
+/// The prompt cache countdown, or `cache cold`. Warmth comes from the time
+/// left as well as the `warm` flag: Claude Code re-runs the statusline the
+/// moment a warm cache expires, but the payload may still say warm. None
+/// while comfortably warm.
 fn cache(warm: bool, left: i64) -> Option<Field> {
     if !warm || left <= 0 {
         return Some(Field::colored(Fg::new(63), "cache cold")); // blue

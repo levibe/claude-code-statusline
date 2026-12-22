@@ -29,7 +29,6 @@ const URI: &str = "ui://claude-code-statusline/footer";
 const TOOL: &str = "statusline";
 const STATE_KEY: &str = "com.openai/codex-statusline-state";
 const TEXT_LIMIT: usize = 16 * 1024;
-pub(crate) const GIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 #[derive(Default)]
 struct Server {
@@ -43,7 +42,7 @@ struct Server {
 
 pub fn serve(auto_update: bool) -> ExitCode {
     // A refresh that never finishes would freeze that folder's Git details
-    crate::git::set_timeout(GIT_TIMEOUT);
+    crate::git::limit_runtime();
     let settings = Settings::from_env();
     let mut server = Server {
         host: settings.opted_in("host").then(crate::host::name).flatten(),
@@ -116,7 +115,12 @@ fn respond(
             "title": env!("CARGO_PKG_NAME"),
             "description": "Show branch, diff, model, context, throughput, pull request, and rate limits in the Codex footer.",
             "inputSchema": { "type": "object", "properties": {} },
-            "_meta": { "openai/ui": { "entrypoints": [{ "type": "statusline", "resourceUri": URI }] } },
+            "_meta": {
+                "openai/ui": { "entrypoints": [{ "type": "statusline", "resourceUri": URI }] },
+                // Codex finds the footer through this tool, but the model has
+                // no use for it: keep it out of what the model is offered
+                "ui": { "visibility": ["app"] },
+            },
         }] })),
         "tools/call" if named("name", TOOL) => Ok(json!({
             "content": [{ "type": "text", "text": format!("The statusline resource is {URI}.") }],
@@ -195,10 +199,14 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
         .as_str()
         .filter(|s| s.len() <= TEXT_LIMIT)
         .unwrap_or_default();
+    let idle = matches!(
+        text(&["thread", "agent", "state"]),
+        Some("ready" | "waiting")
+    );
     let empty = Repo::default();
     let repo = server
         .repos
-        .get(cwd, settings.opted_in("dir"), &settings.hide)
+        .get(cwd, idle, settings.opted_in("dir"), &settings.hide)
         .unwrap_or(&empty);
     status.collect_repo(
         repo,

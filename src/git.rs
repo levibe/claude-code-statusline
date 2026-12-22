@@ -24,8 +24,8 @@ use crate::run;
 /// would freeze that folder's branch and diff until Codex restarts.
 static TIMEOUT: OnceLock<Duration> = OnceLock::new();
 
-pub fn set_timeout(limit: Duration) {
-    let _ = TIMEOUT.set(limit);
+pub fn limit_runtime() {
+    let _ = TIMEOUT.set(Duration::from_secs(10));
 }
 
 /// Untracked text lines are counted up to this many, then shown as a floor.

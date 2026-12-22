@@ -30,7 +30,8 @@ JSON
   [ "${#lines[@]}" -eq 3 ]
   jq -es 'map(.id) == [1,2,3] and .[0].result.capabilities.resources == {} and .[2].result == {} and
     .[1].result.tools[0]._meta["openai/ui"].entrypoints ==
-    [{"type":"statusline","resourceUri":"ui://claude-code-statusline/footer"}]' <<<"$output"
+    [{"type":"statusline","resourceUri":"ui://claude-code-statusline/footer"}] and
+    .[1].result.tools[0]._meta.ui.visibility == ["app"]' <<<"$output"
 }
 
 @test "codex: list and describe the footer and reject unknown names" {
