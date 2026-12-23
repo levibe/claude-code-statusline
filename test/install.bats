@@ -67,3 +67,34 @@ SH
   [ "$status" -ne 0 ]
   [ "$(cat "$CLAUDE_STATUSLINE_INSTALL")" = original ]
 }
+
+@test "install: with Antigravity on the machine, prints its settings without changing them" {
+  run sh "$installer"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *Antigravity* ]] || false
+
+  # Installed but never opened
+  printf '#!/bin/sh\n' > "$bin/agy"
+  chmod +x "$bin/agy"
+  run sh "$installer"
+  [[ "$output" == *Antigravity* ]] || false
+  rm "$bin/agy"
+
+  export CLAUDE_STATUSLINE_INSTALL="$HOME/our team's statusline"
+  local settings="$HOME/.gemini/antigravity-cli/settings.json" command
+  mkdir -p "$(dirname "$settings")"
+  run sh "$installer"
+  [ "$status" -eq 0 ]
+  [ ! -e "$settings" ]
+  # No settings yet: a whole file to create
+  command=$(printf '%s\n' "$output" | sed -n '/Antigravity/,$p' | sed 1d | jq -er '.statusLine.command')
+  [ "$(sh -c "$command --version")" = "$("$ASSET" --version)" ]
+
+  echo '{"colorScheme":"x"}' > "$settings"
+  run sh "$installer"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$settings")" = '{"colorScheme":"x"}' ]
+  # Only the entry to add
+  command=$({ echo '{'; printf '%s\n' "$output" | sed -n '/Antigravity/,$p' | sed 1d; echo '}'; } | jq -er '.statusLine.command')
+  [ "$(sh -c "$command --version")" = "$("$ASSET" --version)" ]
+}

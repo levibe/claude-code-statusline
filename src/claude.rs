@@ -11,8 +11,8 @@ use serde_json::Value;
 
 use crate::input::{cost_cents, is_digits, parse_digits};
 use crate::limits::RateWindow;
-use crate::status::{PromptCache, Repo, StatusSnapshot};
-use crate::{Settings, ansi, context, host, pr, render, session, tpm};
+use crate::status::{PromptCache, Repo, StatusSnapshot, seconds};
+use crate::{Settings, context, host, pr, session, tpm};
 
 struct Payload {
     cwd: String,
@@ -156,12 +156,8 @@ fn is_model_name(s: &str) -> bool {
     name_ok && version_ok
 }
 
-pub fn statusline(raw: &[u8], settings: &Settings, now: SystemTime, truecolor: bool) -> String {
-    let snapshot = snapshot(Payload::parse(raw), settings, now);
-    ansi::encode(&render::fields(&snapshot, &settings.glyphs), truecolor)
-}
-
-fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot {
+pub fn snapshot(raw: &[u8], settings: &Settings, now: SystemTime) -> StatusSnapshot {
+    let p = Payload::parse(raw);
     let start = if p.project_dir.is_empty() {
         &p.cwd
     } else {
@@ -194,7 +190,7 @@ fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot 
         cost_cents: p.cost_cents,
         cache: p.cache_expires.map(|expires| PromptCache {
             warm: p.cache_warm,
-            remaining: expires.saturating_sub(crate::status::seconds(now)),
+            remaining: expires.saturating_sub(seconds(now)),
         }),
         update: crate::update::recent_update(crate::update::notice_until(), now),
         ..StatusSnapshot::default()
@@ -209,7 +205,8 @@ fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot 
             cache: "",
         },
     );
-    status.collect_limits(settings, &p.session_id, p.five_hour, p.seven_day, now);
+    let usage = |now| session::UsageState::load(&session::safe_id(&p.session_id), now);
+    status.collect_limits(settings, usage, p.five_hour, p.seven_day, now);
     status.keep_visible(settings);
     status
 }

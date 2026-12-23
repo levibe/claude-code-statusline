@@ -6,6 +6,7 @@ use std::io::{self, Read};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -14,40 +15,60 @@ use std::time::{Duration, Instant};
 /// `timeout`. stdout and stderr are read as it runs, so a large answer can't
 /// fill a pipe and stall it.
 pub fn output_within(cmd: &mut Command, timeout: Duration) -> io::Result<Output> {
-    collect_within(spawn_group(cmd)?, timeout)
+    cmd.process_group(0);
+    collect_within(spawn(cmd)?, timeout, true)
 }
 
-fn spawn_group(cmd: &mut Command) -> io::Result<Child> {
-    cmd.process_group(0)
-        .stdin(Stdio::null())
+/// The same, with `cmd` left in this process's group, so an app that kills
+/// the statusline's group takes `cmd` with it. Only `cmd` itself is killed at
+/// the timeout, not what it started.
+pub fn output_in_our_group(cmd: &mut Command, timeout: Duration) -> io::Result<Output> {
+    collect_within(spawn(cmd)?, timeout, false)
+}
+
+fn spawn(cmd: &mut Command) -> io::Result<Child> {
+    cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
 }
 
-fn collect_within(mut child: Child, timeout: Duration) -> io::Result<Output> {
-    let stdout = drain(child.stdout.take());
-    let stderr = drain(child.stderr.take());
+/// `own_group`: the child leads a process group, to be killed whole.
+fn collect_within(mut child: Child, timeout: Duration, own_group: bool) -> io::Result<Output> {
+    // Each drain drops its sender at the end of its pipe, which wakes this
+    // thread at once: a redraw waits on several quick git commands, and
+    // polling for each would add up.
+    let (open, closed) = mpsc::channel::<()>();
+    let stdout = drain(child.stdout.take(), open.clone());
+    let stderr = drain(child.stderr.take(), open);
     let deadline = Instant::now() + timeout;
-    let status = loop {
-        // A Git helper can outlive Git and keep the drain threads blocked.
-        // Keep the group leader unreaped until both pipes have closed so
-        // its PID cannot be reused before we signal the group.
-        if stdout.is_finished()
-            && stderr.is_finished()
-            && let Some(status) = child.try_wait()?
-        {
-            break status;
+    // A Git helper can outlive Git and keep the pipes open. Keep the group
+    // leader unreaped until both have closed so its PID cannot be reused
+    // before we signal the group.
+    let closed = closed.recv_timeout(timeout) == Err(RecvTimeoutError::Disconnected);
+    // It exits right after closing its pipes, unless it closed them early
+    let mut pause = Duration::from_micros(50);
+    let mut status = None;
+    while closed && status.is_none() && Instant::now() < deadline {
+        status = child.try_wait()?;
+        if status.is_none() {
+            thread::sleep(pause);
+            pause = (pause * 2).min(Duration::from_millis(20));
         }
-        if Instant::now() >= deadline {
-            // SAFETY: process_group(0) created a private group with this PID.
-            if unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) } != 0 {
-                let _ = child.kill();
-            }
+    }
+    let Some(status) = status else {
+        // SAFETY: process_group(0) created a private group with this PID.
+        let killed =
+            own_group && unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) } == 0;
+        if !killed {
+            let _ = child.kill();
+        }
+        // Stuck on a dead mount, it outlives even SIGKILL. A statusline run
+        // is about to exit, so it leaves the child for init to collect.
+        if own_group {
             let _ = child.wait();
-            return Err(io::Error::new(io::ErrorKind::TimedOut, "timed out"));
         }
-        thread::sleep(Duration::from_millis(20));
+        return Err(io::Error::new(io::ErrorKind::TimedOut, "timed out"));
     };
     Ok(Output {
         status,
@@ -56,8 +77,9 @@ fn collect_within(mut child: Child, timeout: Duration) -> io::Result<Output> {
     })
 }
 
-fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> JoinHandle<Vec<u8>> {
+fn drain<R: Read + Send + 'static>(pipe: Option<R>, open: Sender<()>) -> JoinHandle<Vec<u8>> {
     thread::spawn(move || {
+        let _open = open;
         let mut buf = Vec::new();
         if let Some(mut pipe) = pipe {
             let _ = pipe.read_to_end(&mut buf);
@@ -122,6 +144,20 @@ mod tests {
     }
 
     #[test]
+    fn output_in_our_group_shares_it_and_still_times_out() {
+        // SAFETY: getpgrp has no preconditions.
+        let ours = unsafe { libc::getpgrp() }.to_string();
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "ps -o pgid= -p $$"]);
+        let out = output_in_our_group(&mut cmd, Duration::from_secs(5)).unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), ours);
+
+        let mut cmd = Command::new("sleep");
+        let error = output_in_our_group(cmd.arg("20"), Duration::from_millis(100)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[test]
     fn timeout_stops_a_helper_holding_the_pipes_open() {
         let marker = env::current_exe()
             .unwrap()
@@ -130,13 +166,13 @@ mod tests {
         cmd.env("MARKER", &marker)
             .arg("-c")
             .arg(r#"(echo started > "$MARKER"; sleep 1; echo late >> "$MARKER") &"#);
-        let child = spawn_group(&mut cmd).unwrap();
+        let child = spawn(cmd.process_group(0)).unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
         while !marker.exists() {
             assert!(Instant::now() < deadline);
             thread::sleep(Duration::from_millis(10));
         }
-        let error = collect_within(child, Duration::from_millis(300)).unwrap_err();
+        let error = collect_within(child, Duration::from_millis(300), true).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
         thread::sleep(Duration::from_secs(1));
         let result = std::fs::read_to_string(&marker).unwrap();

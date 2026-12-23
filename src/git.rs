@@ -14,7 +14,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::run;
 
@@ -26,6 +26,15 @@ static TIMEOUT: OnceLock<Duration> = OnceLock::new();
 
 pub fn limit_runtime() {
     let _ = TIMEOUT.set(Duration::from_secs(10));
+}
+
+/// When every git command must be done by, once set: Antigravity kills a run
+/// after 5 seconds, and gives up on the command after 30 in a row. Git stays
+/// in the statusline's process group, so a cancelled run takes it along.
+static DEADLINE: OnceLock<Instant> = OnceLock::new();
+
+pub fn finish_within(limit: Duration) {
+    let _ = DEADLINE.set(Instant::now() + limit);
 }
 
 /// Untracked text lines are counted up to this many, then shown as a floor.
@@ -47,9 +56,12 @@ fn git_stdout_within(cwd: &str, args: &[&str], limit: Option<Duration>) -> Resul
         .args(args)
         .stdin(Stdio::null())
         .stderr(Stdio::null());
-    match limit {
-        Some(limit) => run::output_within(&mut cmd, limit),
-        None => cmd.output(),
+    match (DEADLINE.get(), limit) {
+        (Some(d), _) => {
+            run::output_in_our_group(&mut cmd, d.saturating_duration_since(Instant::now()))
+        }
+        (None, Some(limit)) => run::output_within(&mut cmd, limit),
+        (None, None) => cmd.output(),
     }
     .map(|out| out.stdout)
 }
@@ -122,7 +134,12 @@ pub fn branch(cwd: &str, detect_worktree: bool) -> Result<Option<Branch>> {
         let Some(branch) = name(cwd)? else {
             return Ok(None);
         };
-        let paths = paths.map(|h| h.join().unwrap()).transpose()?;
+        let paths = match paths.map(|h| h.join().unwrap()).transpose() {
+            // A one-shot run shows the branch it has. Codex keeps its last
+            // full result instead, so there it stays an error.
+            Err(_) if DEADLINE.get().is_some() => None,
+            paths => paths?,
+        };
         Ok(Some(with_worktree(branch, paths.as_deref())))
     })
 }
@@ -261,27 +278,34 @@ pub fn diff(cwd: &str) -> Option<Diff> {
         ))
     })?;
     let (added, removed) = parse_shortstat(&String::from_utf8_lossy(&stat));
-    let mut d = Diff {
-        added: added + binary_added,
+    let (untracked, capped) = count_untracked(cwd, &listing, DEADLINE.get().copied())?;
+    Some(Diff {
+        added: added + binary_added + untracked,
         removed: removed + binary_removed,
-        capped: false,
-    };
-    let mut lines = 0;
+        capped,
+    })
+}
+
+/// What the untracked files in `listing` add to the diff, and whether that was
+/// capped. None past the deadline: a partial count would look like the real one.
+fn count_untracked(cwd: &str, listing: &[u8], deadline: Option<Instant>) -> Option<(u64, bool)> {
+    let (mut lines, mut others) = (0, 0);
     for rel in listing.split(|&b| b == 0).filter(|p| !p.is_empty()) {
+        if deadline.is_some_and(|d| Instant::now() >= d) {
+            return None;
+        }
         let path = Path::new(cwd).join(OsStr::from_bytes(rel));
         // An empty or unreadable file has no text lines to count, so it
         // counts as one, the same as a binary file
         match count_text_lines(&path, (UNTRACKED_LINE_CAP + 1).saturating_sub(lines)) {
             Some(n) => lines += n,
-            None => d.added += 1,
+            None => others += 1,
         }
     }
-    if lines > UNTRACKED_LINE_CAP {
-        d.capped = true;
-        lines = UNTRACKED_LINE_CAP;
-    }
-    d.added += lines;
-    Some(d)
+    Some((
+        lines.min(UNTRACKED_LINE_CAP) + others,
+        lines > UNTRACKED_LINE_CAP,
+    ))
 }
 
 /// Lines in a text file, counting an unterminated last line, and stopping
@@ -413,5 +437,12 @@ mod tests {
             "fix/tpm",
             "/r/myrepo/.git"
         ));
+    }
+
+    #[test]
+    fn untracked_count_stops_at_the_deadline() {
+        let count = |deadline| count_untracked("/nonexistent", b"a\0b\0", deadline);
+        assert_eq!(count(None), Some((2, false)));
+        assert_eq!(count(Some(Instant::now())), None);
     }
 }

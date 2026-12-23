@@ -23,7 +23,7 @@ use crate::input::{cost_cents, printable};
 use crate::limits::RateWindow;
 use crate::status::{Repo, StatusSnapshot};
 use crate::tpm::{self, WINDOW_MS};
-use crate::{Settings, context, pr, render, run, update};
+use crate::{Settings, context, pr, render, run, session, update};
 
 const URI: &str = "ui://claude-code-statusline/footer";
 const TOOL: &str = "statusline";
@@ -197,7 +197,8 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
     status.speed = speed(&state["thread"]["model"]);
     let (five_hour, seven_day) = rate_windows(at(&["account", "rate_limits"]));
 
-    status.collect_limits(settings, thread, five_hour, seven_day, now);
+    let usage = |now| session::UsageState::load(&session::safe_id(thread), now);
+    status.collect_limits(settings, usage, five_hour, seven_day, now);
     let cwd = state["thread"]["workspace"]["cwd"]
         .as_str()
         .filter(|s| s.len() <= TEXT_LIMIT)

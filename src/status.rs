@@ -1,5 +1,5 @@
 //! Resolve workspace and session data before laying out the footer.
-//! The two hosts choose when to refresh Git and how to measure throughput.
+//! Each host chooses when to refresh Git and how to measure throughput.
 
 use std::env;
 use std::thread;
@@ -110,7 +110,7 @@ impl StatusSnapshot {
     pub fn collect_limits(
         &mut self,
         settings: &Settings,
-        session_id: &str,
+        usage: impl FnOnce(i64) -> session::UsageState,
         five_hour: Option<RateWindow>,
         seven_day: Option<RateWindow>,
         now: SystemTime,
@@ -119,7 +119,7 @@ impl StatusSnapshot {
             return;
         }
         let now = seconds(now);
-        let usage = session::UsageState::load(&session::safe_id(session_id), now);
+        let usage = usage(now);
         for (label, window, length) in [
             ("5h", five_hour, limits::FIVE_HOUR_S),
             ("7d", seven_day, limits::SEVEN_DAY_S),

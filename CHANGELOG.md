@@ -5,6 +5,7 @@
 ### Added
 
 - Use the statusline in the Codex CLI too, with the same look and settings
+- Use it in the Antigravity CLI too (binary only)
 - Show reasoning effort after the model with `CLAUDE_STATUSLINE_SHOW=effort`
 - Show `Fast` after the model while fast mode is on
 

@@ -6,7 +6,7 @@
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
 ![macOS / Linux](https://img.shields.io/badge/macOS_|_Linux-compatible-lightgrey.svg)
 
-A fast, clean and customizable statusline for [Claude Code](#claude-code) and the [Codex CLI](#codex-cli), written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, machine name, project folder, effort, and cost.
+A fast, clean and customizable statusline for [Claude Code](#claude-code), the [Codex CLI](#codex-cli) and the [Antigravity CLI](#antigravity-cli), written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, machine name, project folder, effort, and cost.
 
 <img width="685" alt="A calm session: branch, diff, model, context, throughput" src="screenshots/default.png" />
 
@@ -53,13 +53,13 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 
 ## Install
 
-One binary works with both apps on macOS and Linux (ARM64 or x86-64):
+One binary works with all three apps on macOS and Linux (ARM64 or x86-64):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh
 ```
 
-It goes in `~/.claude/statusline`, and the installer prints how to turn it on in [Claude Code](#claude-code), and in [Codex](#codex-cli) if you have it. To put it somewhere else, change the end of the command to `| CLAUDE_STATUSLINE_INSTALL=/path/to/file sh`.
+It goes in `~/.claude/statusline`, and the installer prints how to turn it on in [Claude Code](#claude-code), and in [Codex](#codex-cli) and [Antigravity](#antigravity-cli) if you have them. To put it somewhere else, change the end of the command to `| CLAUDE_STATUSLINE_INSTALL=/path/to/file sh`.
 
 ## Claude Code
 
@@ -113,14 +113,31 @@ CLAUDE_STATUSLINE_SHOW = "session,effort"
 
 Codex has no prompt cache countdown. Nerd Font icons are off by default, even in Rex: add `CLAUDE_STATUSLINE_ICONS = "nerd"` to turn them on.
 
+## Antigravity CLI
+
+Add this to `~/.gemini/antigravity-cli/settings.json`, inside the file's outer `{ }`, with your path if you installed it somewhere else:
+
+```json
+"statusLine": {
+  "type": "command",
+  "command": "~/.claude/statusline"
+}
+```
+
+It replaces the built-in status line. To keep both, add `"stack_with_default": true`.
+
+Set [the usual options](#configuration) in front of the command: `"CLAUDE_STATUSLINE_SHOW=session,effort ~/.claude/statusline"`.
+
+Antigravity has no prompt cache countdown. It redraws only when something happens in the session, so pull request checks and reset times can be out of date while you're idle.
+
 
 ## Updates
 
 Each [release](https://github.com/levibe/claude-code-statusline/releases) has the binary for every platform and the matching `statusline.sh`; see the [changelog](CHANGELOG.md) for what changed.
 
-The binary checks for updates in the background at most once a day, when Claude Code redraws or the installed Codex provider starts. A failed download can retry after an hour. All copies on a machine share the check, so keep one copy for both apps. The updater verifies the release checksum before replacing the binary.
+The binary checks for updates in the background at most once a day, when Claude Code or Antigravity redraws, or the installed Codex provider starts. A failed download can retry after an hour. All copies on a machine share the check, so keep one copy for all your apps. The updater verifies the release checksum before replacing the binary.
 
-Claude Code picks up the new version on its next redraw. Restart Codex to load it. For 15 minutes after installation or an update, a green `✔ statusline` shows the version. `CLAUDE_STATUSLINE_HIDE` doesn't hide it.
+Claude Code and Antigravity pick up the new version on their next redraw. Restart Codex to load it. For 15 minutes after installation or an update, a green `✔ statusline` shows the version. `CLAUDE_STATUSLINE_HIDE` doesn't hide it.
 
 - To check now, run `~/.claude/statusline --update`.
 - To turn off automatic checks, set `CLAUDE_STATUSLINE_NO_UPDATE=1` in each app that uses the binary. In Codex, add `CLAUDE_STATUSLINE_NO_UPDATE = "1"` to the server environment above.
@@ -166,9 +183,9 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 |---|---|
 | `session` | Session or thread name, first on line 1. In Claude Code, read from its undocumented session files |
 | `host` | This machine's name, after the session name: its computer name on macOS, its pretty hostname on Linux if set, else its hostname. Set `CLAUDE_STATUSLINE_HOST` to show a name of your own, such as `studio` |
-| `dir` | Folder Claude Code or Codex started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the host |
+| `dir` | Folder the app started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the host |
 | `effort` | Reasoning effort, after the model |
-| `cost` | Session cost, last on line 1. In Claude Code, its estimate at API prices, not what a subscription bills. In Codex, only on some business and enterprise plans |
+| `cost` | Session cost, last on line 1. In Claude Code, its estimate at API prices, not what a subscription bills. In Codex, only on some business and enterprise plans. In Antigravity, when it reports one |
 
 ### Icons
 
@@ -193,6 +210,7 @@ To run it:
 - [`jq`](https://jqlang.github.io/jq/): running the shell script
 - Claude Code 2.1.251 or later for the prompt cache countdown, and 2.1.336 or later for context measured against autocompact
 - Codex CLI 0.176 or later, if you use it with Codex
+- Antigravity CLI 1.6.2 or later, if you use it with Antigravity (the version it's tested with)
 - [`gh`](https://cli.github.com), signed in, for the pull request
 
 `brew install git` or `apt install git`, plus `jq` for the script and `gh` (then `gh auth login`) for the pull request.
@@ -204,9 +222,12 @@ To work on it, you also need the tools in [Development](#development).
 
 - In Claude Code, 100% context is where it autocompacts, about 33k tokens before its autocompact window fills. With autocompact off in your user or project settings, it's the full context window. `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, which compacts earlier, isn't counted
 - In Codex, 100% context is 90% of the model's window, where it compacts, or `model_auto_compact_token_limit` in `~/.codex/config.toml` if that's lower. Limits set anywhere else, such as a profile, aren't counted. If you moved that folder with `CODEX_HOME`, set it in the server's `env` too
+- In Antigravity, 100% context is where it autocompacts, as it reports it. After compacting, the old percentage stays until the next response
+- In Antigravity, rate limits are the ones the current model uses: Gemini models share one pair, Claude and GPT models another. Orchestrator can use both, so it shows none. First use lasts until your first message
+- In Antigravity, Git gets 4 seconds a redraw, and what it hasn't finished by then is left out: Antigravity stops a statusline that takes longer than 5
 - Tracks text diffs, untracked files, and binary file changes (binary files count as +1 added or -1 removed)
 - Counts untracked lines up to 10k, then shows the total as a floor (`+10k+`), so huge untracked files don't slow it down
-- In Claude Code, throughput counts new conversation tokens and model output over the last 5 minutes, including subagents. Reading or caching existing context again adds nothing
+- In Claude Code, throughput counts new conversation tokens and model output over the last 5 minutes, including subagents. Reading or caching existing context again adds nothing. Antigravity is measured the same way, without subagents
 - In Codex, throughput counts uncached input and output over up to 5 minutes, starting with the first reading for each thread. A cache miss can count old context again
 - In Codex, refreshes Git in the background every 5 seconds while Codex works, and every 30 while it waits for you. Git details appear after the first scan
 - Shows short SHA on detached HEAD; falls back to symbolic ref in empty repos

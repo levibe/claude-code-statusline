@@ -28,6 +28,12 @@
 //! sees nothing from the previous process. Only files modified inside the
 //! window are read, and only their last 16MB.
 //!
+//! Antigravity's transcript has one line per step, and a response's carries its
+//! token counts directly. It's measured the same way, except that its payload
+//! has no session length, so the first response in the transcript stands in.
+//! Its subagents are separate conversations the payload doesn't point to, so
+//! they aren't counted.
+//!
 //! The cutoff is a UTC ISO-8601 string compared lexically against the
 //! transcript's timestamps, which are always UTC with a Z suffix.
 
@@ -63,9 +69,37 @@ pub fn tokens_per_minute(transcript_path: &str, duration_ms: i64, now: SystemTim
     let tokens: i64 = window_files(transcript_path, now)
         .iter()
         .filter_map(|f| read_tail(f))
-        .map(|tail| work_since(&tail, &cutoff))
+        .map(|tail| work_since(&claude_messages(&tail), &cutoff))
         .sum();
     rate(tokens, lookback_ms)
+}
+
+pub fn antigravity_tokens_per_minute(transcript_path: &str, now: SystemTime) -> i64 {
+    let since = now - Duration::from_millis(WINDOW_MS as u64);
+    let path = Path::new(transcript_path);
+    if !modified_after(path, since) {
+        return 0;
+    }
+    let Some(tail) = read_tail(path) else {
+        return 0;
+    };
+    let messages = antigravity_messages(&tail);
+    let Some(first) = messages
+        .first()
+        .and_then(|m| humantime::parse_rfc3339(&m.ts).ok())
+    else {
+        return 0;
+    };
+    let age_ms = if tail.len() as u64 >= TAIL_BYTES {
+        // The first response may be further back than the tail reaches
+        WINDOW_MS
+    } else {
+        now.duration_since(first)
+            .map_or(0, |age| age.as_millis() as i64)
+    };
+    // Whole seconds, like its timestamps
+    let cutoff = humantime::format_rfc3339_seconds(since).to_string();
+    rate(work_since(&messages, &cutoff), age_ms)
 }
 
 pub fn rate(tokens: i64, duration_ms: i64) -> i64 {
@@ -89,10 +123,12 @@ fn window_files(transcript_path: &str, now: SystemTime) -> Vec<PathBuf> {
     std::iter::once(PathBuf::from(transcript_path))
         .chain(children)
         .filter(|p| p.extension().is_some_and(|e| e == "jsonl"))
-        .filter(|p| {
-            fs::metadata(p).is_ok_and(|m| m.is_file() && m.modified().is_ok_and(|t| t > since))
-        })
+        .filter(|p| modified_after(p, since))
         .collect()
+}
+
+fn modified_after(path: &Path, since: SystemTime) -> bool {
+    fs::metadata(path).is_ok_and(|m| m.is_file() && m.modified().is_ok_and(|t| t > since))
 }
 
 fn read_tail(path: &Path) -> Option<Vec<u8>> {
@@ -115,15 +151,29 @@ struct Message {
     out: i64,
 }
 
-/// Tokens of work in one transcript's messages at or after `cutoff`.
-fn work_since(transcript: &[u8], cutoff: &str) -> i64 {
-    let marker = memchr::memmem::Finder::new(br#""type":"assistant""#);
+/// The messages in a Claude Code transcript, oldest first.
+fn claude_messages(transcript: &[u8]) -> Vec<Message> {
+    messages(transcript, br#""type":"assistant""#, parse_message)
+}
+
+/// The responses in an Antigravity transcript, oldest first.
+fn antigravity_messages(transcript: &[u8]) -> Vec<Message> {
+    messages(transcript, br#""output_tokens""#, parse_step)
+}
+
+/// Each id at its largest output, from the lines that contain `marker`.
+fn messages(
+    transcript: &[u8],
+    marker: &[u8],
+    parse: fn(&[u8]) -> Option<(String, Message)>,
+) -> Vec<Message> {
+    let marker = memchr::memmem::Finder::new(marker);
     let mut by_id: HashMap<String, Message> = HashMap::new();
     for line in transcript.split(|&b| b == b'\n') {
         if marker.find(line).is_none() {
             continue;
         }
-        let Some((id, msg)) = parse_message(line) else {
+        let Some((id, msg)) = parse(line) else {
             continue;
         };
         match by_id.get(&id) {
@@ -136,9 +186,14 @@ fn work_since(transcript: &[u8], cutoff: &str) -> i64 {
 
     let mut messages: Vec<(String, Message)> = by_id.into_iter().collect();
     messages.sort_by(|(a_id, a), (b_id, b)| a.ts.cmp(&b.ts).then_with(|| a_id.cmp(b_id)));
+    messages.into_iter().map(|(_, m)| m).collect()
+}
+
+/// Tokens of work in one transcript's messages at or after `cutoff`.
+fn work_since(messages: &[Message], cutoff: &str) -> i64 {
     let mut total = 0;
     let mut prev: Option<&Message> = None;
-    for (_, m) in &messages {
+    for m in messages {
         if m.ts.as_str() >= cutoff {
             let growth = prev.map_or(0, |p| (m.ctx - p.ctx - p.out).max(0));
             total += m.out + growth;
@@ -187,6 +242,30 @@ fn parse_message(line: &[u8]) -> Option<(String, Message)> {
     ))
 }
 
+/// One step of an Antigravity transcript, if it's a response.
+fn parse_step(line: &[u8]) -> Option<(String, Message)> {
+    let v: Value = serde_json::from_slice(line).ok()?;
+    let ts = v.get("created_at")?.as_str()?;
+    if !is_utc_timestamp(ts) {
+        return None;
+    }
+    let step = v.get("step_index")?.as_u64()?;
+    let tokens = |key: &str| v.get(key).and_then(Value::as_i64).unwrap_or(0).max(0);
+    let ctx = tokens("input_tokens").saturating_add(tokens("cache_read_tokens"));
+    if ctx == 0 {
+        return None;
+    }
+    Some((
+        // Padded so steps within the same second sort in order
+        format!("{step:020}"),
+        Message {
+            ts: ts.to_owned(),
+            ctx,
+            out: tokens("output_tokens"),
+        },
+    ))
+}
+
 /// YYYY-MM-DDT…Z
 fn is_utc_timestamp(ts: &str) -> bool {
     let b = ts.as_bytes();
@@ -217,7 +296,10 @@ mod tests {
             line("2026-01-01T00:00:10.000Z", "b", 0, 500, 1000, 100),
         ]
         .join("\n");
-        assert_eq!(work_since(t.as_bytes(), "2026-01-01T00:00:00.000Z"), 600);
+        assert_eq!(
+            work_since(&claude_messages(t.as_bytes()), "2026-01-01T00:00:00.000Z"),
+            600
+        );
     }
 
     #[test]
@@ -227,7 +309,10 @@ mod tests {
             line("2026-01-01T00:10:00.000Z", "b", 0, 0, 1300, 100),
         ]
         .join("\n");
-        assert_eq!(work_since(t.as_bytes(), "2026-01-01T00:05:00.000Z"), 350);
+        assert_eq!(
+            work_since(&claude_messages(t.as_bytes()), "2026-01-01T00:05:00.000Z"),
+            350
+        );
     }
 
     #[test]
@@ -239,7 +324,10 @@ mod tests {
             line("2026-01-01T00:00:10.000Z", "b", 0, 0, 1090, 5),
         ]
         .join("\n");
-        assert_eq!(work_since(t.as_bytes(), "2026-01-01T00:00:00.000Z"), 95);
+        assert_eq!(
+            work_since(&claude_messages(t.as_bytes()), "2026-01-01T00:00:00.000Z"),
+            95
+        );
     }
 
     #[test]
@@ -249,7 +337,30 @@ mod tests {
             r#"{"type":"assistant","timestamp":"2026-01-01T00:00:01.000Z","message":{"id":"1","usage":{"cache_read_input_tokens":1010,"output_tokens":20}}}"#,
         ]
         .join("\n");
-        assert_eq!(work_since(t.as_bytes(), "2026-01-01T00:00:00.000Z"), 30);
+        assert_eq!(
+            work_since(&claude_messages(t.as_bytes()), "2026-01-01T00:00:00.000Z"),
+            30
+        );
+    }
+
+    #[test]
+    fn antigravity_counts_growth_and_output_in_step_order() {
+        let step = |i: i64, input: i64, cached: i64, out: i64| {
+            format!(
+                r#"{{"step_index":{i},"type":"PLANNER_RESPONSE","created_at":"2026-01-01T00:00:00Z","input_tokens":{input},"cache_read_tokens":{cached},"output_tokens":{out}}}"#
+            )
+        };
+        // Steps 9 and 10 share a second; a tool result has no counts
+        let t = [
+            step(9, 1000, 0, 50),
+            r#"{"step_index":11,"type":"GENERIC","created_at":"2026-01-01T00:00:00Z","content":"\"output_tokens\""}"#.to_owned(),
+            step(10, 200, 1000, 100),
+        ]
+        .join("\n");
+        let messages = antigravity_messages(t.as_bytes());
+        assert_eq!(messages.len(), 2);
+        assert_eq!(work_since(&messages, "2026-01-01T00:00:00Z"), 300);
+        assert_eq!(work_since(&messages, "2026-01-01T00:00:01Z"), 0);
     }
 
     #[test]

@@ -7,16 +7,16 @@ bats test/
 cargo build --release && STATUSLINE_BIN=target/release/claude-code-statusline bats test/
 ```
 
-Four differences are deliberate: only the binary shows the update note and the pull request, serves Codex's status line (`--codex`, tested in `test/codex.bats`), and truncates wide names by display width (#55). Where a test expects different output from each, branch on `STATUSLINE_BIN`.
+Five differences are deliberate: only the binary shows the update note and the pull request, serves Codex's status line (`--codex`, tested in `test/codex.bats`), reads Antigravity's payload (tested in `test/antigravity.bats`), and truncates wide names by display width (#55). Where a test expects different output from each, branch on `STATUSLINE_BIN`.
 
 Before pushing, run what `.github/workflows/ci.yml` runs.
 
-## Codex and installation
+## Codex, Antigravity and installation
 
-- Keep host input in `src/claude.rs` and `src/codex.rs`. Share the layout in `src/render.rs`. Check equivalent rows in `test/codex.bats`.
-- One install for both apps. The installer prints the Codex command but never runs it: adding the server again drops the options set for it.
+- Keep host input in `src/claude.rs`, `src/codex.rs` and `src/antigravity.rs`. Share the layout in `src/render.rs`. Check equivalent rows in `test/codex.bats`.
+- One install for every app. The installer prints how to turn it on in each but never does it: adding the Codex server again drops the options set for it.
 - Test installer changes in `test/install.bats`, which uses an isolated home.
-- Before release, try the shared binary in both apps. Check Codex discovery, selection in `/statusline` and the footer after restart.
+- Before release, try the shared binary in every app. Check Codex discovery, selection in `/statusline` and the footer after restart.
 
 ## Copy
 

@@ -11,6 +11,16 @@ set -eu
 
 fail() { echo "$*" >&2; exit 1; }
 
+# How to turn it on in an app with a settings file.
+# Args: app, settings file, that path as shown, the entry
+print_entry() {
+  if [ -f "$2" ]; then
+    printf '\n%s\n\n%s\n' "If you haven't yet, turn it on in $1 by adding this to $3 (replacing any statusLine entry):" "$4"
+  else
+    printf '\nTo turn it on in %s, create %s with:\n\n{\n%s\n}\n' "$1" "$3" "$4"
+  fi
+}
+
 case "$(uname -s)" in
   Darwin) os=macos ;;
   Linux) os=linux ;;
@@ -26,7 +36,7 @@ asset="claude-code-statusline-$os-$arch"
 base="https://github.com/levibe/claude-code-statusline/releases/latest/download"
 dest="${CLAUDE_STATUSLINE_INSTALL:-$HOME/.claude/statusline}"
 case "$dest" in /*) ;; *) dest="$PWD/$dest" ;; esac
-# The path settings.json and Codex should run: the one asked for, even when
+# The path each app should run: the one asked for, even when
 # it's a link. Shortened to ~/... when it's plain; quoted whole when the shell
 # would otherwise split or expand it.
 case "$dest" in
@@ -79,15 +89,24 @@ entry='  "statusLine": {
     "command": "'"$json"'",
     "refreshInterval": 30
   }'
+print_entry "Claude Code" "$settings" "$shown" "$entry"
 if [ -f "$settings" ]; then
-  printf '\n%s\n\n%s\n' "If you haven't yet, turn it on in Claude Code by adding this to $shown (replacing any statusLine entry):" "$entry"
   printf '\nIf your old command had something in front of it, like CLAUDE_STATUSLINE_HIDE=tpm, keep that.\n'
-else
-  printf '\nTo turn it on in Claude Code, create %s with:\n\n{\n%s\n}\n' "$shown" "$entry"
 fi
 
 # Only printed: adding it again would drop the options set for it in Codex
 if command -v codex >/dev/null 2>&1; then
   printf '\n%s\n\n  %s\n' "If you haven't yet, turn it on in Codex by running this, then choosing claude-code-statusline in /statusline:" \
     "codex mcp add claude-code-statusline -- $command --codex --auto-update"
+fi
+
+# Its /statusline command would save this too, but how it takes a quoted path
+# isn't documented
+agy="$HOME/.gemini/antigravity-cli"
+if command -v agy >/dev/null 2>&1 || [ -d "$agy" ]; then
+  entry='  "statusLine": {
+    "type": "command",
+    "command": "'"$json"'"
+  }'
+  print_entry Antigravity "$agy/settings.json" '~/.gemini/antigravity-cli/settings.json' "$entry"
 fi
