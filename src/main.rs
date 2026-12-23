@@ -30,15 +30,17 @@ mod update;
 use std::env;
 use std::io::{self, Read, Write};
 use std::process::ExitCode;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
+
+/// How long Git can hold up a redraw. Leaves a second to draw the rest before
+/// Antigravity's 5-second limit; Claude Code has none, but shouldn't wait on
+/// Git for the model and context.
+const GIT_TIME: Duration = Duration::from_secs(4);
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some(pr::REFRESH_FLAG) {
         if let [_, cwd, branch, number, path] = args.as_slice() {
-            // Nothing waits for this process, so a Git that hangs would
-            // leave it running for good
-            git::limit_runtime();
             pr::refresh(cwd, branch, number, path);
         }
         return ExitCode::SUCCESS;
@@ -107,6 +109,7 @@ fn main() -> ExitCode {
     let truecolor = matches!(env::var("COLORTERM").as_deref(), Ok("truecolor" | "24bit"));
     let settings = Settings::from_env();
     let now = SystemTime::now();
+    git::finish_within(GIT_TIME);
     let snapshot = match antigravity::payload(&raw) {
         Some(payload) => antigravity::snapshot(&payload, &settings, now),
         None => claude::snapshot(&raw, &settings, now),

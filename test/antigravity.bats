@@ -134,14 +134,6 @@ add_step() {
   [ "$(plain)" = '✦ Orchestrator (Neon)  ██▒░░ 50%' ]
 }
 
-@test "antigravity: a Git that hangs leaves the rest within 5 seconds" {
-  fake git 'sleep 20'
-  local start=$SECONDS
-  PATH="$BATS_TEST_TMPDIR/bin:$PATH" run run_agy '.workspace.current_dir = "/tmp"'
-  [ $((SECONDS - start)) -le 5 ]
-  [ "$(plain)" = '✦ Gemini Carbon  ██▒░░ 50%' ]
-}
-
 @test "antigravity: the Git limit covers lookups that run one after another" {
   # HEAD is a detached checkout, which takes a second lookup
   fake git 'sleep 3; echo HEAD'

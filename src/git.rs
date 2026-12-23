@@ -11,26 +11,23 @@ use std::io::{Read, Result};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::run;
 
-/// How long one git command may run, once set. A Claude Code run that hangs
-/// on git is replaced by the next run, but the Codex server refreshes each
-/// folder from one background job at a time, so a git that never returns
-/// would freeze that folder's branch and diff until Codex restarts.
-static TIMEOUT: OnceLock<Duration> = OnceLock::new();
+/// How long one git command may run when there's no DEADLINE. One that never
+/// returned would freeze a folder's branch and diff in the Codex server, which
+/// refreshes each from one background job at a time, or leave a pull request
+/// lookup running for good.
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(10);
 
-pub fn limit_runtime() {
-    let _ = TIMEOUT.set(Duration::from_secs(10));
-}
-
-/// When every git command must be done by, once set: Antigravity kills a run
-/// after 5 seconds, and gives up on the command after 30 in a row. Git stays
-/// in the statusline's process group, so a cancelled run takes it along.
+/// When every git command must be done by, once set: Claude Code and
+/// Antigravity wait for git on each redraw. Antigravity also kills a run after
+/// 5 seconds, and gives up on the command after 30 in a row. Git stays in the
+/// statusline's process group, so a cancelled run takes it along.
 static DEADLINE: OnceLock<Instant> = OnceLock::new();
 
 pub fn finish_within(limit: Duration) {
@@ -45,23 +42,11 @@ const BINARY_SNIFF_BYTES: u64 = 8000;
 
 /// Keep empty output distinct from a command that couldn't finish.
 fn git_stdout(cwd: &str, args: &[&str]) -> Result<Vec<u8>> {
-    git_stdout_within(cwd, args, TIMEOUT.get().copied())
-}
-
-fn git_stdout_within(cwd: &str, args: &[&str], limit: Option<Duration>) -> Result<Vec<u8>> {
     let mut cmd = Command::new("git");
-    cmd.arg("--no-optional-locks")
-        .arg("-C")
-        .arg(cwd)
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null());
-    match (DEADLINE.get(), limit) {
-        (Some(d), _) => {
-            run::output_in_our_group(&mut cmd, d.saturating_duration_since(Instant::now()))
-        }
-        (None, Some(limit)) => run::output_within(&mut cmd, limit),
-        (None, None) => cmd.output(),
+    cmd.args(["--no-optional-locks", "-C", cwd]).args(args);
+    match DEADLINE.get() {
+        Some(d) => run::output_in_our_group(&mut cmd, d.saturating_duration_since(Instant::now())),
+        None => run::output_within(&mut cmd, COMMAND_TIMEOUT),
     }
     .map(|out| out.stdout)
 }
@@ -360,26 +345,6 @@ fn parse_shortstat(stat: &str) -> (u64, u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_hung_git_gives_up_at_the_timeout() {
-        // A shell alias stands in for a git that never returns
-        let started = std::time::Instant::now();
-        let out = git_stdout_within(
-            ".",
-            &["-c", "alias.hang=!sleep 5; echo late", "hang"],
-            Some(Duration::from_millis(300)),
-        );
-        assert_eq!(out.unwrap_err().kind(), std::io::ErrorKind::TimedOut);
-        assert!(started.elapsed() < Duration::from_secs(3));
-        // Within the limit, output arrives as usual
-        let out = git_stdout_within(
-            ".",
-            &["-c", "alias.quick=!echo done", "quick"],
-            Some(Duration::from_secs(5)),
-        );
-        assert_eq!(out.unwrap(), b"done\n");
-    }
 
     #[test]
     fn shortstat() {

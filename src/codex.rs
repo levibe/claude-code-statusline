@@ -43,8 +43,6 @@ struct Server {
 }
 
 pub fn serve(auto_update: bool) -> ExitCode {
-    // A refresh that never finishes would freeze that folder's Git details
-    crate::git::limit_runtime();
     let settings = Settings::from_env();
     let mut server = Server {
         host: settings.opted_in("host").then(crate::host::name).flatten(),

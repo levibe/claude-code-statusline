@@ -8,7 +8,7 @@
 //! The payload also carries the account's email address: never store or show it.
 
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use serde_json::Value;
 
@@ -16,10 +16,7 @@ use crate::input::{at, cost_cents, printable};
 use crate::limits::RateWindow;
 use crate::session::UsageState;
 use crate::status::{Repo, StatusSnapshot, seconds};
-use crate::{Settings, git, host, pr, tpm, update};
-
-/// Leaves a second to draw the rest before Antigravity's 5-second limit.
-const GIT_TIME: Duration = Duration::from_secs(4);
+use crate::{Settings, host, pr, tpm, update};
 
 /// The payload, if Antigravity sent it.
 pub fn payload(raw: &[u8]) -> Option<Value> {
@@ -29,7 +26,6 @@ pub fn payload(raw: &[u8]) -> Option<Value> {
 }
 
 pub fn snapshot(root: &Value, settings: &Settings, now: SystemTime) -> StatusSnapshot {
-    git::finish_within(GIT_TIME);
     let text = |path: &[&str]| {
         at(root, path)
             .and_then(Value::as_str)
