@@ -134,3 +134,23 @@ add_step() {
   [ $((SECONDS - start)) -le 5 ]
   [ "$(plain)" = '✦ Gemini Carbon  ██▒░░ 50%' ]
 }
+
+@test "antigravity: the Git limit covers lookups that run one after another" {
+  mkdir "$BATS_TEST_TMPDIR/bin"
+  # HEAD is a detached checkout, which takes a second lookup
+  printf '#!/bin/sh\nsleep 3\necho HEAD\n' > "$BATS_TEST_TMPDIR/bin/git"
+  chmod +x "$BATS_TEST_TMPDIR/bin/git"
+  local start=$SECONDS
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" run run_agy '.workspace.current_dir = "/tmp"'
+  [ $((SECONDS - start)) -le 5 ]
+  [ "$(plain)" = '✦ Gemini Carbon  ██▒░░ 50%' ]
+}
+
+@test "antigravity: a slow worktree lookup doesn't cost the branch" {
+  make_git_repo feature
+  mkdir "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/sh\ncase "$*" in *--git-common-dir*) sleep 20 ;; esac\nexec "%s" "$@"\n' "$(command -v git)" > "$BATS_TEST_TMPDIR/bin/git"
+  chmod +x "$BATS_TEST_TMPDIR/bin/git"
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" run run_agy ".workspace.current_dir = \"$TEST_GIT_REPO\""
+  [ "$(plain)" = '⌥ feature  ✦ Gemini Carbon  ██▒░░ 50%' ]
+}
