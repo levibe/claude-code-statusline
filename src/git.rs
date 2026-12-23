@@ -29,7 +29,8 @@ pub fn limit_runtime() {
 }
 
 /// When every git command must be done by, once set: Antigravity kills a run
-/// after 5 seconds, and gives up on the command after 30 in a row.
+/// after 5 seconds, and gives up on the command after 30 in a row. Git stays
+/// in the statusline's process group, so a cancelled run takes it along.
 static DEADLINE: OnceLock<Instant> = OnceLock::new();
 
 pub fn finish_within(limit: Duration) {
@@ -44,10 +45,7 @@ const BINARY_SNIFF_BYTES: u64 = 8000;
 
 /// Keep empty output distinct from a command that couldn't finish.
 fn git_stdout(cwd: &str, args: &[&str]) -> Result<Vec<u8>> {
-    let left = DEADLINE
-        .get()
-        .map(|d| d.saturating_duration_since(Instant::now()));
-    git_stdout_within(cwd, args, left.or_else(|| TIMEOUT.get().copied()))
+    git_stdout_within(cwd, args, TIMEOUT.get().copied())
 }
 
 fn git_stdout_within(cwd: &str, args: &[&str], limit: Option<Duration>) -> Result<Vec<u8>> {
@@ -58,9 +56,12 @@ fn git_stdout_within(cwd: &str, args: &[&str], limit: Option<Duration>) -> Resul
         .args(args)
         .stdin(Stdio::null())
         .stderr(Stdio::null());
-    match limit {
-        Some(limit) => run::output_within(&mut cmd, limit),
-        None => cmd.output(),
+    match (DEADLINE.get(), limit) {
+        (Some(d), _) => {
+            run::output_in_our_group(&mut cmd, d.saturating_duration_since(Instant::now()))
+        }
+        (None, Some(limit)) => run::output_within(&mut cmd, limit),
+        (None, None) => cmd.output(),
     }
     .map(|out| out.stdout)
 }
@@ -133,7 +134,12 @@ pub fn branch(cwd: &str, detect_worktree: bool) -> Result<Option<Branch>> {
         let Some(branch) = name(cwd)? else {
             return Ok(None);
         };
-        let paths = paths.map(|h| h.join().unwrap()).transpose()?;
+        let paths = match paths.map(|h| h.join().unwrap()).transpose() {
+            // A one-shot run shows the branch it has. Codex keeps its last
+            // full result instead, so there it stays an error.
+            Err(_) if DEADLINE.get().is_some() => None,
+            paths => paths?,
+        };
         Ok(Some(with_worktree(branch, paths.as_deref())))
     })
 }
@@ -277,8 +283,18 @@ pub fn diff(cwd: &str) -> Option<Diff> {
         removed: removed + binary_removed,
         capped: false,
     };
+    add_untracked(&mut d, cwd, &listing, DEADLINE.get().copied())?;
+    Some(d)
+}
+
+/// Count the untracked files in `listing` into `d`. None past the deadline:
+/// a partial count would look like the real one.
+fn add_untracked(d: &mut Diff, cwd: &str, listing: &[u8], deadline: Option<Instant>) -> Option<()> {
     let mut lines = 0;
     for rel in listing.split(|&b| b == 0).filter(|p| !p.is_empty()) {
+        if deadline.is_some_and(|d| Instant::now() >= d) {
+            return None;
+        }
         let path = Path::new(cwd).join(OsStr::from_bytes(rel));
         // An empty or unreadable file has no text lines to count, so it
         // counts as one, the same as a binary file
@@ -292,7 +308,7 @@ pub fn diff(cwd: &str) -> Option<Diff> {
         lines = UNTRACKED_LINE_CAP;
     }
     d.added += lines;
-    Some(d)
+    Some(())
 }
 
 /// Lines in a text file, counting an unterminated last line, and stopping
@@ -424,5 +440,19 @@ mod tests {
             "fix/tpm",
             "/r/myrepo/.git"
         ));
+    }
+
+    #[test]
+    fn untracked_count_stops_at_the_deadline() {
+        let count = |deadline| {
+            let mut d = Diff {
+                added: 1,
+                removed: 0,
+                capped: false,
+            };
+            add_untracked(&mut d, "/nonexistent", b"a\0b\0", deadline).map(|()| d.added)
+        };
+        assert_eq!(count(None), Some(3));
+        assert_eq!(count(Some(Instant::now())), None);
     }
 }
