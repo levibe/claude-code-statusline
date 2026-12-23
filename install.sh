@@ -11,6 +11,16 @@ set -eu
 
 fail() { echo "$*" >&2; exit 1; }
 
+# How to turn it on in an app with a settings file.
+# Args: app, settings file, that path as shown, the entry
+print_entry() {
+  if [ -f "$2" ]; then
+    printf '\n%s\n\n%s\n' "If you haven't yet, turn it on in $1 by adding this to $3 (replacing any statusLine entry):" "$4"
+  else
+    printf '\nTo turn it on in %s, create %s with:\n\n{\n%s\n}\n' "$1" "$3" "$4"
+  fi
+}
+
 case "$(uname -s)" in
   Darwin) os=macos ;;
   Linux) os=linux ;;
@@ -79,11 +89,9 @@ entry='  "statusLine": {
     "command": "'"$json"'",
     "refreshInterval": 30
   }'
+print_entry "Claude Code" "$settings" "$shown" "$entry"
 if [ -f "$settings" ]; then
-  printf '\n%s\n\n%s\n' "If you haven't yet, turn it on in Claude Code by adding this to $shown (replacing any statusLine entry):" "$entry"
   printf '\nIf your old command had something in front of it, like CLAUDE_STATUSLINE_HIDE=tpm, keep that.\n'
-else
-  printf '\nTo turn it on in Claude Code, create %s with:\n\n{\n%s\n}\n' "$shown" "$entry"
 fi
 
 # Only printed: adding it again would drop the options set for it in Codex
@@ -100,9 +108,5 @@ if command -v agy >/dev/null 2>&1 || [ -d "$agy" ]; then
     "type": "command",
     "command": "'"$json"'"
   }'
-  if [ -f "$agy/settings.json" ]; then
-    printf '\n%s\n\n%s\n' "If you haven't yet, turn it on in Antigravity by adding this to ~/.gemini/antigravity-cli/settings.json (replacing any statusLine entry):" "$entry"
-  else
-    printf '\nTo turn it on in Antigravity, create ~/.gemini/antigravity-cli/settings.json with:\n\n{\n%s\n}\n' "$entry"
-  fi
+  print_entry Antigravity "$agy/settings.json" '~/.gemini/antigravity-cli/settings.json' "$entry"
 fi

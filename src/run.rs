@@ -46,28 +46,29 @@ fn collect_within(mut child: Child, timeout: Duration, own_group: bool) -> io::R
     // leader unreaped until both have closed so its PID cannot be reused
     // before we signal the group.
     let closed = closed.recv_timeout(timeout) == Err(RecvTimeoutError::Disconnected);
+    // It exits right after closing its pipes, unless it closed them early
     let mut pause = Duration::from_micros(50);
-    let status = loop {
-        if closed && let Some(status) = child.try_wait()? {
-            break status;
+    let mut status = None;
+    while closed && status.is_none() && Instant::now() < deadline {
+        status = child.try_wait()?;
+        if status.is_none() {
+            thread::sleep(pause);
+            pause = (pause * 2).min(Duration::from_millis(20));
         }
-        if !closed || Instant::now() >= deadline {
-            // SAFETY: process_group(0) created a private group with this PID.
-            let killed =
-                own_group && unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) } == 0;
-            if !killed {
-                let _ = child.kill();
-            }
-            // Stuck on a dead mount, it outlives even SIGKILL. A statusline run
-            // is about to exit, so it leaves the child for init to collect.
-            if own_group {
-                let _ = child.wait();
-            }
-            return Err(io::Error::new(io::ErrorKind::TimedOut, "timed out"));
+    }
+    let Some(status) = status else {
+        // SAFETY: process_group(0) created a private group with this PID.
+        let killed =
+            own_group && unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) } == 0;
+        if !killed {
+            let _ = child.kill();
         }
-        // It exits right after closing its pipes, unless it closed them early
-        thread::sleep(pause);
-        pause = (pause * 2).min(Duration::from_millis(20));
+        // Stuck on a dead mount, it outlives even SIGKILL. A statusline run
+        // is about to exit, so it leaves the child for init to collect.
+        if own_group {
+            let _ = child.wait();
+        }
+        return Err(io::Error::new(io::ErrorKind::TimedOut, "timed out"));
     };
     Ok(Output {
         status,

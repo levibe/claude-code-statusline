@@ -475,9 +475,7 @@ make_tracking_repo() {
 
 @test "git: a Git that hangs doesn't hold up the rest in the binary" {
   [ -n "${STATUSLINE_BIN:-}" ] || skip "the script has no time limit"
-  mkdir "$BATS_TEST_TMPDIR/bin"
-  printf '#!/bin/sh\nsleep 20\n' > "$BATS_TEST_TMPDIR/bin/git"
-  chmod +x "$BATS_TEST_TMPDIR/bin/git"
+  fake git 'sleep 20'
   local start=$SECONDS
   PATH="$BATS_TEST_TMPDIR/bin:$PATH" run run_sl "Opus 4.6" 25 "$TEST_SID" 60000 5000 3000 /tmp
   [ $((SECONDS - start)) -le 5 ]

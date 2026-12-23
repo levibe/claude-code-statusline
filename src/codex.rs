@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 
 use crate::input::{cost_cents, printable};
 use crate::limits::RateWindow;
-use crate::status::{Repo, StatusSnapshot, seconds};
+use crate::status::{Repo, StatusSnapshot};
 use crate::tpm::{self, WINDOW_MS};
 use crate::{Settings, context, pr, render, run, session, update};
 
@@ -43,8 +43,6 @@ struct Server {
 }
 
 pub fn serve(auto_update: bool) -> ExitCode {
-    // A refresh that never finishes would freeze that folder's Git details
-    crate::git::limit_runtime();
     let settings = Settings::from_env();
     let mut server = Server {
         host: settings.opted_in("host").then(crate::host::name).flatten(),
@@ -197,7 +195,7 @@ fn snapshot(state: &Value, server: &mut Server, now: SystemTime) -> StatusSnapsh
     status.speed = speed(&state["thread"]["model"]);
     let (five_hour, seven_day) = rate_windows(at(&["account", "rate_limits"]));
 
-    let usage = session::UsageState::load(&session::safe_id(thread), seconds(now));
+    let usage = |now| session::UsageState::load(&session::safe_id(thread), now);
     status.collect_limits(settings, usage, five_hour, seven_day, now);
     let cwd = state["thread"]["workspace"]["cwd"]
         .as_str()

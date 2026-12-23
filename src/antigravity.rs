@@ -16,7 +16,7 @@ use crate::input::{at, cost_cents, printable};
 use crate::limits::RateWindow;
 use crate::session::UsageState;
 use crate::status::{Repo, StatusSnapshot, seconds};
-use crate::{Settings, ansi, host, pr, render, tpm, update};
+use crate::{Settings, host, pr, tpm, update};
 
 /// The payload, if Antigravity sent it.
 pub fn payload(raw: &[u8]) -> Option<Value> {
@@ -25,17 +25,7 @@ pub fn payload(raw: &[u8]) -> Option<Value> {
         .filter(|root: &Value| root["product"] == "antigravity")
 }
 
-pub fn statusline(
-    payload: &Value,
-    settings: &Settings,
-    now: SystemTime,
-    truecolor: bool,
-) -> String {
-    let snapshot = snapshot(payload, settings, now);
-    ansi::encode(&render::fields(&snapshot, &settings.glyphs), truecolor)
-}
-
-fn snapshot(root: &Value, settings: &Settings, now: SystemTime) -> StatusSnapshot {
+pub fn snapshot(root: &Value, settings: &Settings, now: SystemTime) -> StatusSnapshot {
     let text = |path: &[&str]| {
         at(root, path)
             .and_then(Value::as_str)
@@ -90,7 +80,7 @@ fn snapshot(root: &Value, settings: &Settings, now: SystemTime) -> StatusSnapsho
     );
     let (five_hour, weekly) = rate_windows(&root["quota"], model, now);
     // The id is empty until the first message
-    let usage = UsageState::until_started(text(&["session_id"]).is_some());
+    let usage = |_| UsageState::until_started(text(&["session_id"]).is_some());
     status.collect_limits(settings, usage, five_hour, weekly, now);
     status.keep_visible(settings);
     status

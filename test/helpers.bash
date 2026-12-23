@@ -173,6 +173,20 @@ transcript_path() {
   printf '%s/%s.jsonl' "$BATS_TEST_TMPDIR" "$TEST_SID"
 }
 
+# A stand-in for a command, for tests that put $BATS_TEST_TMPDIR/bin on PATH.
+# Args: name script
+fake() {
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/sh\n%s\n' "$2" > "$BATS_TEST_TMPDIR/bin/$1"
+  chmod +x "$BATS_TEST_TMPDIR/bin/$1"
+}
+
+# UTC time $1 seconds ago, with $2 (such as .000) after the seconds
+utc_ago() {
+  date -u -v-"$1"S +"%Y-%m-%dT%H:%M:%S${2:-}Z" 2>/dev/null \
+    || date -u -d "-$1 seconds" +"%Y-%m-%dT%H:%M:%S${2:-}Z"
+}
+
 # Append an assistant message to a transcript file (the main one by default).
 # Args: age_seconds input cache_creation cache_read output [message_id] [file]
 add_message() {
@@ -180,8 +194,7 @@ add_message() {
   local id="${6:-msg_${RANDOM}${RANDOM}}"
   local file="${7:-$(transcript_path)}"
   local ts
-  ts=$(date -u -v-"${age}S" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null \
-    || date -u -d "-${age} seconds" +%Y-%m-%dT%H:%M:%S.000Z)
+  ts=$(utc_ago "$age" .000)
   mkdir -p "$(dirname "$file")"
   printf '{"type":"assistant","timestamp":"%s","message":{"id":"%s","usage":{"input_tokens":%s,"cache_creation_input_tokens":%s,"cache_read_input_tokens":%s,"output_tokens":%s}}}\n' \
     "$ts" "$id" "$in" "$cc" "$cr" "$out" >> "$file"

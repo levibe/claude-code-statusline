@@ -41,9 +41,6 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some(pr::REFRESH_FLAG) {
         if let [_, cwd, branch, number, path] = args.as_slice() {
-            // Nothing waits for this process, so a Git that hangs would
-            // leave it running for good
-            git::limit_runtime();
             pr::refresh(cwd, branch, number, path);
         }
         return ExitCode::SUCCESS;
@@ -113,10 +110,11 @@ fn main() -> ExitCode {
     let settings = Settings::from_env();
     let now = SystemTime::now();
     git::finish_within(GIT_TIME);
-    let out = match antigravity::payload(&raw) {
-        Some(payload) => antigravity::statusline(&payload, &settings, now, truecolor),
-        None => claude::statusline(&raw, &settings, now, truecolor),
+    let snapshot = match antigravity::payload(&raw) {
+        Some(payload) => antigravity::snapshot(&payload, &settings, now),
+        None => claude::snapshot(&raw, &settings, now),
     };
+    let out = ansi::encode(&render::fields(&snapshot, &settings.glyphs), truecolor);
     let mut stdout = io::stdout().lock();
     let _ = stdout.write_all(out.as_bytes());
     let _ = stdout.flush();

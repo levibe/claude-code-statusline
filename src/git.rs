@@ -11,21 +11,18 @@ use std::io::{Read, Result};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::run;
 
-/// How long one git command may run, once set. The Codex server refreshes each
-/// folder from one background job at a time, so a git that never returns
-/// would freeze that folder's branch and diff until Codex restarts.
-static TIMEOUT: OnceLock<Duration> = OnceLock::new();
-
-pub fn limit_runtime() {
-    let _ = TIMEOUT.set(Duration::from_secs(10));
-}
+/// How long one git command may run when there's no DEADLINE. One that never
+/// returned would freeze a folder's branch and diff in the Codex server, which
+/// refreshes each from one background job at a time, or leave a pull request
+/// lookup running for good.
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// When every git command must be done by, once set: Claude Code and
 /// Antigravity wait for git on each redraw. Antigravity also kills a run after
@@ -45,23 +42,11 @@ const BINARY_SNIFF_BYTES: u64 = 8000;
 
 /// Keep empty output distinct from a command that couldn't finish.
 fn git_stdout(cwd: &str, args: &[&str]) -> Result<Vec<u8>> {
-    git_stdout_within(cwd, args, TIMEOUT.get().copied())
-}
-
-fn git_stdout_within(cwd: &str, args: &[&str], limit: Option<Duration>) -> Result<Vec<u8>> {
     let mut cmd = Command::new("git");
-    cmd.arg("--no-optional-locks")
-        .arg("-C")
-        .arg(cwd)
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null());
-    match (DEADLINE.get(), limit) {
-        (Some(d), _) => {
-            run::output_in_our_group(&mut cmd, d.saturating_duration_since(Instant::now()))
-        }
-        (None, Some(limit)) => run::output_within(&mut cmd, limit),
-        (None, None) => cmd.output(),
+    cmd.args(["--no-optional-locks", "-C", cwd]).args(args);
+    match DEADLINE.get() {
+        Some(d) => run::output_in_our_group(&mut cmd, d.saturating_duration_since(Instant::now())),
+        None => run::output_within(&mut cmd, COMMAND_TIMEOUT),
     }
     .map(|out| out.stdout)
 }
@@ -278,19 +263,18 @@ pub fn diff(cwd: &str) -> Option<Diff> {
         ))
     })?;
     let (added, removed) = parse_shortstat(&String::from_utf8_lossy(&stat));
-    let mut d = Diff {
-        added: added + binary_added,
+    let (untracked, capped) = count_untracked(cwd, &listing, DEADLINE.get().copied())?;
+    Some(Diff {
+        added: added + binary_added + untracked,
         removed: removed + binary_removed,
-        capped: false,
-    };
-    add_untracked(&mut d, cwd, &listing, DEADLINE.get().copied())?;
-    Some(d)
+        capped,
+    })
 }
 
-/// Count the untracked files in `listing` into `d`. None past the deadline:
-/// a partial count would look like the real one.
-fn add_untracked(d: &mut Diff, cwd: &str, listing: &[u8], deadline: Option<Instant>) -> Option<()> {
-    let mut lines = 0;
+/// What the untracked files in `listing` add to the diff, and whether that was
+/// capped. None past the deadline: a partial count would look like the real one.
+fn count_untracked(cwd: &str, listing: &[u8], deadline: Option<Instant>) -> Option<(u64, bool)> {
+    let (mut lines, mut others) = (0, 0);
     for rel in listing.split(|&b| b == 0).filter(|p| !p.is_empty()) {
         if deadline.is_some_and(|d| Instant::now() >= d) {
             return None;
@@ -300,15 +284,13 @@ fn add_untracked(d: &mut Diff, cwd: &str, listing: &[u8], deadline: Option<Insta
         // counts as one, the same as a binary file
         match count_text_lines(&path, (UNTRACKED_LINE_CAP + 1).saturating_sub(lines)) {
             Some(n) => lines += n,
-            None => d.added += 1,
+            None => others += 1,
         }
     }
-    if lines > UNTRACKED_LINE_CAP {
-        d.capped = true;
-        lines = UNTRACKED_LINE_CAP;
-    }
-    d.added += lines;
-    Some(())
+    Some((
+        lines.min(UNTRACKED_LINE_CAP) + others,
+        lines > UNTRACKED_LINE_CAP,
+    ))
 }
 
 /// Lines in a text file, counting an unterminated last line, and stopping
@@ -363,26 +345,6 @@ fn parse_shortstat(stat: &str) -> (u64, u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_hung_git_gives_up_at_the_timeout() {
-        // A shell alias stands in for a git that never returns
-        let started = std::time::Instant::now();
-        let out = git_stdout_within(
-            ".",
-            &["-c", "alias.hang=!sleep 5; echo late", "hang"],
-            Some(Duration::from_millis(300)),
-        );
-        assert_eq!(out.unwrap_err().kind(), std::io::ErrorKind::TimedOut);
-        assert!(started.elapsed() < Duration::from_secs(3));
-        // Within the limit, output arrives as usual
-        let out = git_stdout_within(
-            ".",
-            &["-c", "alias.quick=!echo done", "quick"],
-            Some(Duration::from_secs(5)),
-        );
-        assert_eq!(out.unwrap(), b"done\n");
-    }
 
     #[test]
     fn shortstat() {
@@ -444,15 +406,8 @@ mod tests {
 
     #[test]
     fn untracked_count_stops_at_the_deadline() {
-        let count = |deadline| {
-            let mut d = Diff {
-                added: 1,
-                removed: 0,
-                capped: false,
-            };
-            add_untracked(&mut d, "/nonexistent", b"a\0b\0", deadline).map(|()| d.added)
-        };
-        assert_eq!(count(None), Some(3));
+        let count = |deadline| count_untracked("/nonexistent", b"a\0b\0", deadline);
+        assert_eq!(count(None), Some((2, false)));
         assert_eq!(count(Some(Instant::now())), None);
     }
 }

@@ -77,10 +77,13 @@ pub fn tokens_per_minute(transcript_path: &str, duration_ms: i64, now: SystemTim
 pub fn antigravity_tokens_per_minute(transcript_path: &str, now: SystemTime) -> i64 {
     let since = now - Duration::from_millis(WINDOW_MS as u64);
     let path = Path::new(transcript_path);
-    if transcript_path.is_empty() || !modified_after(path, since) {
+    if !modified_after(path, since) {
         return 0;
     }
-    let messages = read_tail(path).map_or_else(Vec::new, |t| antigravity_messages(&t));
+    let Some(tail) = read_tail(path) else {
+        return 0;
+    };
+    let messages = antigravity_messages(&tail);
     let Some(first) = messages
         .first()
         .and_then(|m| humantime::parse_rfc3339(&m.ts).ok())
