@@ -119,6 +119,14 @@ run_cache() {
   [[ "$output" == *$'\033[38;5;63m'"cache cold"* ]] || false
 }
 
+@test "cache: cold uses its own blue when COLORTERM is truecolor" {
+  export COLORTERM=truecolor
+  now=$(date +%s)
+  run run_cache true $((now - 5))
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\033[38;2;91;139;255m'"cache cold"* ]] || false
+}
+
 @test "cache: cold at the exact expiry second" {
   now=$(date +%s)
   run run_cache true "$now"
