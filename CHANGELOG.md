@@ -12,6 +12,7 @@
 ### Changed
 
 - Adjust the colors in terminals with 24-bit color: brighter reset times and violet bolt, less pink red, more vivid green, softer yellows
+- Change `cache cold` to a brighter blue and merged pull requests to a bluer purple in terminals with 24-bit color
 
 ### Fixed
 
