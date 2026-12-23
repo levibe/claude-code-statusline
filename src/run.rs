@@ -6,6 +6,7 @@ use std::io::{self, Read};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -34,22 +35,23 @@ fn spawn(cmd: &mut Command) -> io::Result<Child> {
 
 /// `own_group`: the child leads a process group, to be killed whole.
 fn collect_within(mut child: Child, timeout: Duration, own_group: bool) -> io::Result<Output> {
-    let stdout = drain(child.stdout.take());
-    let stderr = drain(child.stderr.take());
+    // Each drain drops its sender at the end of its pipe, which wakes this
+    // thread at once: a redraw waits on several quick git commands, and
+    // polling for each would add up.
+    let (open, closed) = mpsc::channel::<()>();
+    let stdout = drain(child.stdout.take(), open.clone());
+    let stderr = drain(child.stderr.take(), open);
     let deadline = Instant::now() + timeout;
-    // Short at first: a redraw waits on several quick git commands
-    let mut pause = Duration::from_micros(500);
+    // A Git helper can outlive Git and keep the pipes open. Keep the group
+    // leader unreaped until both have closed so its PID cannot be reused
+    // before we signal the group.
+    let closed = closed.recv_timeout(timeout) == Err(RecvTimeoutError::Disconnected);
+    let mut pause = Duration::from_micros(50);
     let status = loop {
-        // A Git helper can outlive Git and keep the drain threads blocked.
-        // Keep the group leader unreaped until both pipes have closed so
-        // its PID cannot be reused before we signal the group.
-        if stdout.is_finished()
-            && stderr.is_finished()
-            && let Some(status) = child.try_wait()?
-        {
+        if closed && let Some(status) = child.try_wait()? {
             break status;
         }
-        if Instant::now() >= deadline {
+        if !closed || Instant::now() >= deadline {
             // SAFETY: process_group(0) created a private group with this PID.
             let killed =
                 own_group && unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) } == 0;
@@ -63,8 +65,9 @@ fn collect_within(mut child: Child, timeout: Duration, own_group: bool) -> io::R
             }
             return Err(io::Error::new(io::ErrorKind::TimedOut, "timed out"));
         }
+        // It exits right after closing its pipes, unless it closed them early
         thread::sleep(pause);
-        pause = (pause * 5 / 4).min(Duration::from_millis(20));
+        pause = (pause * 2).min(Duration::from_millis(20));
     };
     Ok(Output {
         status,
@@ -73,8 +76,9 @@ fn collect_within(mut child: Child, timeout: Duration, own_group: bool) -> io::R
     })
 }
 
-fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> JoinHandle<Vec<u8>> {
+fn drain<R: Read + Send + 'static>(pipe: Option<R>, open: Sender<()>) -> JoinHandle<Vec<u8>> {
     thread::spawn(move || {
+        let _open = open;
         let mut buf = Vec::new();
         if let Some(mut pipe) = pipe {
             let _ = pipe.read_to_end(&mut buf);
