@@ -112,6 +112,15 @@ add_step() {
   [ "$(plain)" = '✦ Gemini Carbon  ██▒░░ 50%' ]
 }
 
+@test "antigravity: throughput is over 5 minutes once the transcript outgrows what's read" {
+  add_step 3000 1 1000 0 100
+  head -c 17825792 /dev/zero | tr '\0' x >> "$(transcript_path)"
+  echo >> "$(transcript_path)"
+  add_step 60 2 1000 0 600
+  run run_agy ".transcript_path = \"$(transcript_path)\""
+  [ "$(plain)" = '✦ Gemini Carbon  ██▒░░ 50%  ϟ 120 tpm' ]
+}
+
 @test "antigravity: a used-up limit shows, one with no value doesn't" {
   run run_agy '.quota = {"gemini-5h": {remaining_fraction: 0, reset_in_seconds: 0}, "gemini-weekly": {reset_in_seconds: 60}}'
   [ "$(plain)" = $'✦ Gemini Carbon  ██▒░░ 50%\n5h 100% 0s' ]

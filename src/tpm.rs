@@ -90,9 +90,13 @@ pub fn antigravity_tokens_per_minute(transcript_path: &str, now: SystemTime) -> 
     else {
         return 0;
     };
-    let age_ms = now
-        .duration_since(first)
-        .map_or(0, |age| age.as_millis() as i64);
+    let age_ms = if tail.len() as u64 >= TAIL_BYTES {
+        // The first response may be further back than the tail reaches
+        WINDOW_MS
+    } else {
+        now.duration_since(first)
+            .map_or(0, |age| age.as_millis() as i64)
+    };
     // Whole seconds, like its timestamps
     let cutoff = humantime::format_rfc3339_seconds(since).to_string();
     rate(work_since(&messages, &cutoff), age_ms)
