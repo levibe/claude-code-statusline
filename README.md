@@ -10,6 +10,8 @@ A fast, clean and customizable statusline for [Claude Code](#claude-code), the [
 
 <img width="685" alt="A calm session: branch, diff, model, context, throughput" src="screenshots/default.png" />
 
+*Shown with [Nerd Font icons](#icons).*
+
 ## Design principles
 
 - **Essential**: relevant indicators shown without extra labels, dividers, or empty states

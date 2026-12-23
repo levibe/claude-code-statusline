@@ -4,13 +4,13 @@
 #
 # Each case feeds a hand-built JSON payload to statusline.sh, converts the
 # ANSI output to HTML, and screenshots it at 2x with headless Chrome. The
-# `everything` and `icons-worktree` cases run the release binary instead, since only it shows the
-# pull request.
+# `everything` and `icons-worktree` cases run the release binary instead,
+# since only it shows the pull request. All but `icons-off` use Nerd Font icons.
 #
 # Usage: screenshots/generate.sh [case ...]     (all cases when none given)
 # Env:   CHROME=/path/to/chrome to override browser detection
-#        NERD_FONT=/path/to/SymbolsNerdFontMono-Regular.ttf for the icons-on
-#          case (default: downloaded from the Nerd Fonts releases)
+#        NERD_FONT=/path/to/SymbolsNerdFontMono-Regular.ttf for the
+#          icons (default: downloaded from the Nerd Fonts releases)
 #        STATUSLINE_BIN=/path/to/binary (default: build target/release/claude-code-statusline)
 
 set -eu
@@ -264,7 +264,7 @@ screenshot() {
 reset_case() {
   MODEL="Fable 5.2"; USED=8; CTX=200000; TPM=503
   RL5=""; RL5_IN=0; RL7=""; RL7_IN=0; CACHE=""; CACHE_IN=0; COST=""; SHOW=""; EFFORT=""; FAST=false
-  BIN=""; ICONS=""; SESSION=""; HOST=""; WIDTH=685
+  BIN=""; ICONS=nerd; SESSION=""; HOST=""; WIDTH=685
 }
 
 # The case's statusline: the binary when it set BIN, else the script
@@ -334,11 +334,11 @@ run_case() {
       git_q -C "$repo" branch -q -D up 56-search ;;
     icons-off | icons-on) # session, host and folder, with plain glyphs or Nerd Font icons
       reset_case; USED=34; TPM=4800; SESSION=search-fix; HOST=studio; SHOW=session,host,dir
-      [ "$1" = icons-on ] && ICONS=nerd
+      [ "$1" = icons-off ] && ICONS=""
       WIDTH=760
       render "$1" "$repo" ;;
     icons-worktree) # a linked worktree with Nerd Font icons, running hot, its PR ready
-      reset_case; USED=67; TPM=12400; SHOW=dir; ICONS=nerd; RL7=38; RL7_IN=301000
+      reset_case; USED=67; TPM=12400; SHOW=dir; RL7=38; RL7_IN=301000
       WIDTH=760
       cp "$bin" "$tmp/statusline"; touch -t 200001010000 "$tmp/statusline"
       BIN=$tmp/statusline
