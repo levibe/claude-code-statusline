@@ -28,8 +28,7 @@ use sha2::{Digest, Sha256};
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const BACKGROUND_FLAG: &str = "--background-update";
 const NAME: &str = env!("CARGO_PKG_NAME");
-const LATEST_RELEASE: &str =
-    "https://api.github.com/repos/levibe/claude-code-statusline/releases/latest";
+const LATEST_RELEASE: &str = "https://api.github.com/repos/levibe/statusline/releases/latest";
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 const RETRY_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// Stamp contents after a check that completed, or failed in a way another

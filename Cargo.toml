@@ -7,7 +7,7 @@ edition = "2024"
 rust-version = "1.89"
 description = "Fast, clean and customizable statusline for Claude Code, the Codex CLI and the Antigravity CLI"
 license = "MIT"
-repository = "https://github.com/levibe/claude-code-statusline"
+repository = "https://github.com/levibe/statusline"
 
 [dependencies]
 humantime = "2.4.0"

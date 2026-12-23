@@ -2,7 +2,7 @@
 # Install the claude-code-statusline binary for this machine from the latest
 # GitHub release. Once installed, it keeps itself up to date.
 #
-#   curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/levibe/statusline/main/install.sh | sh
 #
 # Env: CLAUDE_STATUSLINE_INSTALL=/path/to/binary (default ~/.claude/statusline)
 #      CLAUDE_CONFIG_DIR, where Claude Code's settings.json is (default ~/.claude)
@@ -33,7 +33,7 @@ case "$(uname -m)" in
 esac
 
 asset="claude-code-statusline-$os-$arch"
-base="https://github.com/levibe/claude-code-statusline/releases/latest/download"
+base="https://github.com/levibe/statusline/releases/latest/download"
 dest="${CLAUDE_STATUSLINE_INSTALL:-$HOME/.claude/statusline}"
 case "$dest" in /*) ;; *) dest="$PWD/$dest" ;; esac
 # The path each app should run: the one asked for, even when

@@ -1,6 +1,6 @@
-# claude-code-statusline
+# statusline
 
-[![Release](https://img.shields.io/github/v/release/levibe/claude-code-statusline)](https://github.com/levibe/claude-code-statusline/releases/latest)
+[![Release](https://img.shields.io/github/v/release/levibe/statusline)](https://github.com/levibe/statusline/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust binary](https://img.shields.io/badge/Binary-Rust-orange.svg)](src)
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
@@ -56,7 +56,7 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 One binary works with all three apps on macOS and Linux (ARM64 or x86-64):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/levibe/statusline/main/install.sh | sh
 ```
 
 It goes in `~/.claude/statusline`, and the installer prints how to turn it on in [Claude Code](#claude-code), and in [Codex](#codex-cli) and [Antigravity](#antigravity-cli) if you have them. To put it somewhere else, change the end of the command to `| CLAUDE_STATUSLINE_INSTALL=/path/to/file sh`.
@@ -89,7 +89,7 @@ echo '{"model":{"display_name":"Fable 5.2"}}' | ~/.claude/statusline
 The POSIX script is for systems the binary doesn't support, or if you'd rather not run a binary. It needs `jq`, omits the pull request and update note, and is slower: with a 10 MB transcript, about 200 ms a redraw against 30 ms. To use it, download it and set the command above to `~/.claude/statusline.sh`.
 
 ```bash
-curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/claude-code-statusline/releases/latest/download/statusline.sh && chmod +x ~/.claude/statusline.sh
+curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/statusline/releases/latest/download/statusline.sh && chmod +x ~/.claude/statusline.sh
 ```
 
 ## Codex CLI
@@ -133,7 +133,7 @@ Antigravity has no prompt cache countdown. It redraws only when something happen
 
 ## Updates
 
-Each [release](https://github.com/levibe/claude-code-statusline/releases) has the binary for every platform and the matching `statusline.sh`; see the [changelog](CHANGELOG.md) for what changed.
+Each [release](https://github.com/levibe/statusline/releases) has the binary for every platform and the matching `statusline.sh`; see the [changelog](CHANGELOG.md) for what changed.
 
 The binary checks for updates in the background at most once a day, when Claude Code or Antigravity redraws, or the installed Codex provider starts. A failed download can retry after an hour. All copies on a machine share the check, so keep one copy for all your apps. The updater verifies the release checksum before replacing the binary.
 
@@ -145,7 +145,7 @@ Claude Code and Antigravity pick up the new version on their next redraw. Restar
 The script doesn't update itself: run its download command again to get the latest release. To follow `main` instead, clone the repo and link the script into place, then `git pull` to update:
 
 ```bash
-git clone https://github.com/levibe/claude-code-statusline && ln -sf "$PWD/claude-code-statusline/statusline.sh" ~/.claude/statusline.sh
+git clone https://github.com/levibe/statusline && ln -sf "$PWD/statusline/statusline.sh" ~/.claude/statusline.sh
 ```
 
 
@@ -293,7 +293,7 @@ Each case in `screenshots/generate.sh` feeds a hand-built payload to `statusline
 
 ## Contributing
 
-[Issues and feature requests](https://github.com/levibe/claude-code-statusline/issues)
+[Issues and feature requests](https://github.com/levibe/statusline/issues)
 
 
 ## License
