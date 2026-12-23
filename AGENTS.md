@@ -30,15 +30,14 @@ Terse and plain: the fewest everyday words that say what the user sees or does. 
 
 A release that changes what the statusline shows gets an image in its GitHub release notes, not in `CHANGELOG.md`.
 
-- Use the fewest images that show every visible change. Combine changes in one: the last version and this one on the same session, or one labeled row per app or state. Skip docs, fixes and spacing.
+- Use the fewest images that show every visible change: the last version and this one on the same session, or one row per app or state. Skip docs, spacing and fixes that don't show.
 - Run each version's own binary or script (`git show v1.15.2:statusline.sh`) on the same made-up session, with an isolated home and cache. Never draw or edit the output by hand.
-- Label each row in plain text. Don't draw one app's prompt around another app's statusline.
-- Match what people see now: 24-bit color, and Nerd Font icons from 1.15.0 on.
-- Before showing the images, check every changelog line against them: is the change there, are the numbers right, is an indicator missing?
-- Save them as `screenshots/releases/<version>.png`, 640px wide at 2x. Link them by commit, so later changes don't alter old notes: `<img width="640" alt="..." src="https://github.com/levibe/statusline/raw/<commit>/screenshots/releases/<version>.png" />`. The alt text says what the image shows.
-- Place them after the list of changes, above any Kudos line.
+- Use 24-bit color and Nerd Font icons. Label each row in plain text, with no app's prompt around it.
+- Check the images against every changelog line before showing them: is each change there, are the numbers right, is an indicator missing?
+- Commit them before the release as `screenshots/releases/<version>.png`, or `<version>-<what>.png` for more than one, 640px wide at 2x.
+- Put them after the list of changes, above any Kudos line, with alt text that says what they show: `<img width="640" alt="..." src="https://github.com/levibe/statusline/raw/v<version>/screenshots/releases/<version>.png" />`
 
-README screenshots come from `screenshots/generate.sh`. Retake them when a release changes colors, icons or indicators, and keep every indicator in `everything`.
+When colors, icons or indicators change, retake the README's screenshots too (`screenshots/generate.sh`). Its `everything` case shows every indicator.
 
 ## Glyphs
 
