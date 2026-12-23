@@ -110,7 +110,7 @@ impl StatusSnapshot {
     pub fn collect_limits(
         &mut self,
         settings: &Settings,
-        usage: session::UsageState,
+        usage: impl FnOnce(i64) -> session::UsageState,
         five_hour: Option<RateWindow>,
         seven_day: Option<RateWindow>,
         now: SystemTime,
@@ -119,6 +119,7 @@ impl StatusSnapshot {
             return;
         }
         let now = seconds(now);
+        let usage = usage(now);
         for (label, window, length) in [
             ("5h", five_hour, limits::FIVE_HOUR_S),
             ("7d", seven_day, limits::SEVEN_DAY_S),

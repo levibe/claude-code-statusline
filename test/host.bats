@@ -35,11 +35,6 @@ machine_name() {
 
 # Only the script runs scutil and uname: the binary reads the same names from
 # a file and the kernel, which a test can't stand in for
-fake() {
-  mkdir -p "$BATS_TEST_TMPDIR/bin"
-  printf '#!/bin/sh\n%s\n' "$2" > "$BATS_TEST_TMPDIR/bin/$1"
-  chmod +x "$BATS_TEST_TMPDIR/bin/$1"
-}
 
 @test "host: off by default" {
   CLAUDE_STATUSLINE_HOST=studio run run_sl

@@ -107,10 +107,11 @@ fn main() -> ExitCode {
     let truecolor = matches!(env::var("COLORTERM").as_deref(), Ok("truecolor" | "24bit"));
     let settings = Settings::from_env();
     let now = SystemTime::now();
-    let out = match antigravity::payload(&raw) {
-        Some(payload) => antigravity::statusline(&payload, &settings, now, truecolor),
-        None => claude::statusline(&raw, &settings, now, truecolor),
+    let snapshot = match antigravity::payload(&raw) {
+        Some(payload) => antigravity::snapshot(&payload, &settings, now),
+        None => claude::snapshot(&raw, &settings, now),
     };
+    let out = ansi::encode(&render::fields(&snapshot, &settings.glyphs), truecolor);
     let mut stdout = io::stdout().lock();
     let _ = stdout.write_all(out.as_bytes());
     let _ = stdout.flush();

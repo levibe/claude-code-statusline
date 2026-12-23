@@ -278,19 +278,18 @@ pub fn diff(cwd: &str) -> Option<Diff> {
         ))
     })?;
     let (added, removed) = parse_shortstat(&String::from_utf8_lossy(&stat));
-    let mut d = Diff {
-        added: added + binary_added,
+    let (untracked, capped) = count_untracked(cwd, &listing, DEADLINE.get().copied())?;
+    Some(Diff {
+        added: added + binary_added + untracked,
         removed: removed + binary_removed,
-        capped: false,
-    };
-    add_untracked(&mut d, cwd, &listing, DEADLINE.get().copied())?;
-    Some(d)
+        capped,
+    })
 }
 
-/// Count the untracked files in `listing` into `d`. None past the deadline:
-/// a partial count would look like the real one.
-fn add_untracked(d: &mut Diff, cwd: &str, listing: &[u8], deadline: Option<Instant>) -> Option<()> {
-    let mut lines = 0;
+/// What the untracked files in `listing` add to the diff, and whether that was
+/// capped. None past the deadline: a partial count would look like the real one.
+fn count_untracked(cwd: &str, listing: &[u8], deadline: Option<Instant>) -> Option<(u64, bool)> {
+    let (mut lines, mut others) = (0, 0);
     for rel in listing.split(|&b| b == 0).filter(|p| !p.is_empty()) {
         if deadline.is_some_and(|d| Instant::now() >= d) {
             return None;
@@ -300,15 +299,13 @@ fn add_untracked(d: &mut Diff, cwd: &str, listing: &[u8], deadline: Option<Insta
         // counts as one, the same as a binary file
         match count_text_lines(&path, (UNTRACKED_LINE_CAP + 1).saturating_sub(lines)) {
             Some(n) => lines += n,
-            None => d.added += 1,
+            None => others += 1,
         }
     }
-    if lines > UNTRACKED_LINE_CAP {
-        d.capped = true;
-        lines = UNTRACKED_LINE_CAP;
-    }
-    d.added += lines;
-    Some(())
+    Some((
+        lines.min(UNTRACKED_LINE_CAP) + others,
+        lines > UNTRACKED_LINE_CAP,
+    ))
 }
 
 /// Lines in a text file, counting an unterminated last line, and stopping
@@ -444,15 +441,8 @@ mod tests {
 
     #[test]
     fn untracked_count_stops_at_the_deadline() {
-        let count = |deadline| {
-            let mut d = Diff {
-                added: 1,
-                removed: 0,
-                capped: false,
-            };
-            add_untracked(&mut d, "/nonexistent", b"a\0b\0", deadline).map(|()| d.added)
-        };
-        assert_eq!(count(None), Some(3));
+        let count = |deadline| count_untracked("/nonexistent", b"a\0b\0", deadline);
+        assert_eq!(count(None), Some((2, false)));
         assert_eq!(count(Some(Instant::now())), None);
     }
 }

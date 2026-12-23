@@ -21,7 +21,7 @@ run_agy() {
 # Args: age_seconds step input cached output
 add_step() {
   local ts
-  ts=$(date -u -v-"$1"S +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "-$1 seconds" +%Y-%m-%dT%H:%M:%SZ)
+  ts=$(utc_ago "$1")
   printf '{"step_index":%s,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"%s","input_tokens":%s,"cache_read_tokens":%s,"output_tokens":%s}\n' \
     "$2" "$ts" "$3" "$4" "$5" >> "$(transcript_path)"
 }
@@ -126,9 +126,7 @@ add_step() {
 }
 
 @test "antigravity: a Git that hangs leaves the rest within 5 seconds" {
-  mkdir "$BATS_TEST_TMPDIR/bin"
-  printf '#!/bin/sh\nsleep 20\n' > "$BATS_TEST_TMPDIR/bin/git"
-  chmod +x "$BATS_TEST_TMPDIR/bin/git"
+  fake git 'sleep 20'
   local start=$SECONDS
   PATH="$BATS_TEST_TMPDIR/bin:$PATH" run run_agy '.workspace.current_dir = "/tmp"'
   [ $((SECONDS - start)) -le 5 ]
@@ -136,10 +134,8 @@ add_step() {
 }
 
 @test "antigravity: the Git limit covers lookups that run one after another" {
-  mkdir "$BATS_TEST_TMPDIR/bin"
   # HEAD is a detached checkout, which takes a second lookup
-  printf '#!/bin/sh\nsleep 3\necho HEAD\n' > "$BATS_TEST_TMPDIR/bin/git"
-  chmod +x "$BATS_TEST_TMPDIR/bin/git"
+  fake git 'sleep 3; echo HEAD'
   local start=$SECONDS
   PATH="$BATS_TEST_TMPDIR/bin:$PATH" run run_agy '.workspace.current_dir = "/tmp"'
   [ $((SECONDS - start)) -le 5 ]
@@ -148,9 +144,7 @@ add_step() {
 
 @test "antigravity: a slow worktree lookup doesn't cost the branch" {
   make_git_repo feature
-  mkdir "$BATS_TEST_TMPDIR/bin"
-  printf '#!/bin/sh\ncase "$*" in *--git-common-dir*) sleep 20 ;; esac\nexec "%s" "$@"\n' "$(command -v git)" > "$BATS_TEST_TMPDIR/bin/git"
-  chmod +x "$BATS_TEST_TMPDIR/bin/git"
+  fake git "case \"\$*\" in *--git-common-dir*) sleep 20 ;; esac; exec '$(command -v git)' \"\$@\""
   PATH="$BATS_TEST_TMPDIR/bin:$PATH" run run_agy ".workspace.current_dir = \"$TEST_GIT_REPO\""
   [ "$(plain)" = '⌥ feature  ✦ Gemini Carbon  ██▒░░ 50%' ]
 }
