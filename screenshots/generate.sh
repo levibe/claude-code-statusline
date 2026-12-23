@@ -4,7 +4,7 @@
 #
 # Each case feeds a hand-built JSON payload to statusline.sh, converts the
 # ANSI output to HTML, and screenshots it at 2x with headless Chrome. The
-# `everything` case runs the release binary instead, since only it shows the
+# `everything` and `icons-worktree` cases run the release binary instead, since only it shows the
 # pull request.
 #
 # Usage: screenshots/generate.sh [case ...]     (all cases when none given)
@@ -37,7 +37,9 @@ fi
 # What the statusline reads from the environment, so the developer's shell (a
 # 24-bit-color terminal, Rex, their own settings) doesn't leak into the PNGs.
 # Each case sets its own below. Mirrors test/helpers.bash.
-unset CLAUDE_STATUSLINE_HIDE CLAUDE_STATUSLINE_ICONS COLORTERM TERM_PROGRAM
+unset CLAUDE_STATUSLINE_HIDE CLAUDE_STATUSLINE_ICONS TERM_PROGRAM
+# Every render uses the 24-bit colors
+export COLORTERM=truecolor
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/statusline-screenshots-XXXXXX")
 trap 'rm -rf "$tmp"; rm -f /tmp/claude-code-statusline-*-screenshot-*' EXIT
@@ -46,7 +48,7 @@ git_q() { git -c user.name=screenshot -c user.email=screenshot@example.com -c co
 
 # Main checkout on `main` with +121 -8 uncommitted (21 tracked lines added,
 # 8 removed, plus a 100-line untracked file).
-repo="$tmp/repo"
+repo="$tmp/app"
 git_q init -q -b main "$repo"
 seq 1 40 | sed 's/^/line /' > "$repo/app.js"
 git_q -C "$repo" add -A
@@ -111,6 +113,7 @@ ansi_to_html() {
           else if (c >= 30 && c <= 37) fg = PAL[c - 30 + 1]
           else if (c >= 90 && c <= 97) fg = PAL[c - 90 + 9]
           else if (c == 38 && p[i + 1] == 5) { fg = xterm(p[i + 2] + 0); i += 2 }
+          else if (c == 38 && p[i + 1] == 2) { fg = sprintf("#%02x%02x%02x", p[i + 2], p[i + 3], p[i + 4]); i += 4 }
         }
       }
       print out span(line)
@@ -119,8 +122,9 @@ ansi_to_html() {
 
 # ─── Rendering ───
 
-# Geometry matches a Claude Code prompt box in Cursor at 1x: 685px wide,
-# 100px tall for a one-line statusline, plus 18px per extra line.
+# Geometry matches a Claude Code prompt box in Cursor at 1x: 685px wide (or
+# $WIDTH, for a line that needs more), 100px tall for a one-line statusline,
+# plus 18px per extra line.
 render() {
   name=$1; cwd=$2; sid="screenshot-$name"
   rm -f /tmp/claude-code-statusline-*-"$sid" /tmp/claude-code-statusline-*-"$sid".restart
@@ -141,11 +145,13 @@ render() {
     --arg cwd "$cwd" --arg sid "$sid" --arg model "$MODEL" --arg transcript "$transcript" \
     --argjson used "$USED" --argjson ctx "$CTX" --argjson tpm "$TPM" --argjson now "$now" \
     --arg rl5 "$RL5" --arg rl5_in "$RL5_IN" --arg rl7 "$RL7" --arg rl7_in "$RL7_IN" \
-    --arg cache "$CACHE" --arg cache_in "$CACHE_IN" --arg cost "$COST" '
+    --arg cache "$CACHE" --arg cache_in "$CACHE_IN" --arg cost "$COST" --arg effort "$EFFORT" --argjson fast "$FAST" '
     { cwd: $cwd, session_id: $sid, transcript_path: $transcript, model: { display_name: $model },
       context_window: { used_percentage: $used, context_window_size: $ctx,
                         total_input_tokens: $tpm, total_output_tokens: 0 },
       cost: { total_duration_ms: 60000 } }
+    | if $fast then .fast_mode = true else . end
+    | if $effort != "" then .effort.level = $effort else . end
     | if $cost != "" then .cost.total_cost_usd = ($cost | tonumber) else . end
     | if $rl5 != "" then .rate_limits.five_hour = { used_percentage: ($rl5 | tonumber), resets_at: ($now + ($rl5_in | tonumber)) } else . end
     | if $rl7 != "" then .rate_limits.seven_day = { used_percentage: ($rl7 | tonumber), resets_at: ($now + ($rl7_in | tonumber)) } else . end
@@ -204,6 +210,7 @@ render() {
   <div class="rule"></div>
 EOF
     # Before the line, so Chrome lays out its icons with the font loaded
+    [ "$WIDTH" = 685 ] || printf '  <style>.card { width: %spx; }</style>\n' "$WIDTH"
     if [ -n "$ICONS" ]; then
       printf '  <style>@font-face { font-family: "Symbols Nerd Font Mono"; src: url(data:font/ttf;base64,%s); }</style>\n' "$font"
     fi
@@ -236,7 +243,7 @@ screenshot() {
   rm -f "$png"
   "$chrome" --headless=new --disable-gpu --no-first-run --no-default-browser-check \
     --user-data-dir="$tmp/chrome" --hide-scrollbars --default-background-color=00000000 \
-    --force-device-scale-factor=2 --window-size=685,"$height" \
+    --force-device-scale-factor=2 --window-size="$WIDTH","$height" \
     --screenshot="$png" "file://$html" >"$log" 2>&1 &
   pid=$!
   i=0
@@ -256,8 +263,8 @@ screenshot() {
 # a countdown down across a boundary.
 reset_case() {
   MODEL="Fable 5.2"; USED=8; CTX=200000; TPM=503
-  RL5=""; RL5_IN=0; RL7=""; RL7_IN=0; CACHE=""; CACHE_IN=0; COST=""; SHOW=""
-  BIN=""; ICONS=""; SESSION=""; HOST=""
+  RL5=""; RL5_IN=0; RL7=""; RL7_IN=0; CACHE=""; CACHE_IN=0; COST=""; SHOW=""; EFFORT=""; FAST=false
+  BIN=""; ICONS=""; SESSION=""; HOST=""; WIDTH=685
 }
 
 # The case's statusline: the binary when it set BIN, else the script
@@ -265,13 +272,16 @@ statusline() { if [ -n "$BIN" ]; then "$BIN"; else sh "$script"; fi; }
 
 # Seed the binary's cache with the pull request for branch $2 in $1, as its
 # background lookup would have written it from `gh pr view`
+# Pull request #$3 for branch $2 in checkout $1: checks running 3/5, or with
+# $4=ready, all passed and ready to merge
 seed_pr() {
   pr_key=$(printf '%s\0%s' "$1" "$2" | shasum -a 256 | cut -c1-16)
   mkdir -p "$tmp/cache/claude-code-statusline/pr"
   passed='{"__typename":"CheckRun","name":"build","status":"COMPLETED","conclusion":"SUCCESS"}'
   running='{"__typename":"CheckRun","name":"test","status":"IN_PROGRESS","conclusion":""}'
-  printf '{"number":57,"url":"https://github.com/you/app/pull/57","headRefName":"%s","state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","reviewDecision":"","mergeStateStatus":"BLOCKED","statusCheckRollup":[%s,%s,%s,%s,%s],"asked":null}' \
-    "$2" "$passed" "$passed" "$passed" "$running" "$running" \
+  if [ "${4:-}" = ready ]; then last=$passed; merge=CLEAN; else last=$running; merge=BLOCKED; fi
+  printf '{"number":%s,"url":"https://github.com/you/app/pull/%s","headRefName":"%s","state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","reviewDecision":"","mergeStateStatus":"%s","statusCheckRollup":[%s,%s,%s,%s,%s],"asked":null}' \
+    "$3" "$3" "$2" "$merge" "$passed" "$passed" "$passed" "$last" "$last" \
     > "$tmp/cache/claude-code-statusline/pr/$pr_key"
 }
 
@@ -296,8 +306,9 @@ run_case() {
     worktree)     # linked worktree on a feature branch
       reset_case; USED=52; TPM=6700
       render worktree "$wt" ;;
-    everything)   # most segments at once: all that fit on one line
-      reset_case; USED=91; TPM=24000; COST=4.87; SHOW=cost
+    everything)   # every indicator, off by default or not
+      reset_case; USED=91; TPM=24000; COST=4.87; MODEL="Opus 5.6"; EFFORT=high; FAST=true
+      SESSION=search-fix; HOST=studio; SHOW=session,host,dir,effort,cost; WIDTH=930
       RL5=88; RL5_IN=3330; RL7=54; RL7_IN=190830; CACHE=warm; CACHE_IN=90
       # A copy dated in the past, so it doesn't read as just installed and
       # end line 2 with the update note
@@ -307,7 +318,7 @@ run_case() {
       # against a local "up" branch; undone after, so cases run later render
       # from the same repo as before
       git_q -C "$repo" checkout -q -b 56-search
-      seed_pr "$repo" 56-search
+      seed_pr "$repo" 56-search 57
       git_q -C "$repo" branch -q -f up
       git_q -C "$repo" branch -q -u up
       git_q -C "$repo" commit -q --allow-empty -m "push 1"
@@ -324,16 +335,25 @@ run_case() {
     icons-off | icons-on) # session, host and folder, with plain glyphs or Nerd Font icons
       reset_case; USED=34; TPM=4800; SESSION=search-fix; HOST=studio; SHOW=session,host,dir
       [ "$1" = icons-on ] && ICONS=nerd
+      WIDTH=760
       render "$1" "$repo" ;;
+    icons-worktree) # a linked worktree with Nerd Font icons, running hot, its PR ready
+      reset_case; USED=67; TPM=12400; SHOW=dir; ICONS=nerd; RL7=38; RL7_IN=301000
+      WIDTH=760
+      cp "$bin" "$tmp/statusline"; touch -t 200001010000 "$tmp/statusline"
+      BIN=$tmp/statusline
+      seed_pr "$wt" 32-cache-countdown 33 ready
+      render icons-worktree "$wt"
+      case $ansi in *"#33 "*) ;; *) echo "icons-worktree.png has no pull request; update seed_pr" >&2; exit 1 ;; esac ;;
     *) echo "unknown case: $1" >&2; exit 1 ;;
   esac
 }
 
 if [ $# -eq 0 ]; then
-  set -- default context rate-limits cache cache-cold worktree everything icons-off icons-on
+  set -- default context rate-limits cache cache-cold worktree everything icons-off icons-on icons-worktree
 fi
 # Check the binary before any PNG is rewritten
-case " $* " in *" everything "*)
+case " $* " in *" everything "* | *" icons-worktree "*)
   if [ -z "${STATUSLINE_BIN:-}" ]; then (cd "$here/.." && cargo build --release -q); fi
   [ -x "$bin" ] || { echo "no binary at $bin" >&2; exit 1; } ;;
 esac

@@ -27,13 +27,9 @@ A fast, clean and customizable statusline for [Claude Code](#claude-code), the [
 | **Model** | Active model |  |
 | **Context** | Context usage bar and percentage, where 100% is autocompact | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
 | **Throughput** | Tokens per minute | Grey <1k, yellow 1k, orange 5k, red 10k, violet 20k |
-| **Pull request** | The branch's pull request and where it stands, linked | Binary only. Shown while the branch has one. Yellow checks running or awaiting review, red failed, orange conflict or changes requested, green ready to merge, purple merged, grey draft or open |
+| **Pull request** | The branch's pull request and where it stands, linked | Shown while the branch has one. Yellow checks running or awaiting review, red failed, orange conflict or changes requested, green ready to merge, purple merged, grey draft or open |
 | **Rate limits** | 5-hour and 7-day usage, with time to reset | Shown on first use, when on pace to hit the limit, and at 75% and above. Grey <50%, yellow 50%, orange 75%, red 90% |
 | **Prompt cache** | Claude Code cache countdown, then `cache cold` | Shown in the last 15 minutes and once cold. Yellow from 15m, orange under 10m, red under 5m, blue when cold |
-
-<img width="685" alt="Most indicators at once" src="screenshots/everything.png" />
-
-*Most indicators at once: commits to push and pull, context near compaction, throughput in the top tier, the session cost, the pull request's checks running, both rate limit windows on pace, and the prompt cache about to go cold.*
 
 Indicators without data are hidden rather than shown empty, and any indicator can be turned off. See [Configuration](#configuration).
 
@@ -48,6 +44,12 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 | **Project** | Project folder name, after the host |
 | **Effort** | Reasoning effort, after the model |
 | **Cost** | Session cost in US dollars, last on line 1 |
+
+### Everything at once
+
+<img width="930" alt="Every indicator at once, on two lines" src="screenshots/everything.png" />
+
+*Line 1: session name, host, project, branch with commits to push and pull, diff, model with effort and fast mode, context, throughput, and cost. Line 2: pull request, 5-hour and 7-day usage, and prompt cache.*
 
 
 ## Install
@@ -188,7 +190,7 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 
 ### Icons
 
-<img width="685" alt="The session, host, folder, branch, model and throughput with Nerd Font icons" src="screenshots/icons-on.png" />
+<img width="760" alt="The session, host, folder, branch, model and throughput with Nerd Font icons" src="screenshots/icons-on.png" />
 
 Set `CLAUDE_STATUSLINE_ICONS=nerd`, the same way as `CLAUDE_STATUSLINE_HIDE`, to draw line 1 with Nerd Font icons, including your OS's logo before the host. Rex shows them by default; `CLAUDE_STATUSLINE_ICONS=plain` turns them off.
 
@@ -287,7 +289,7 @@ screenshots/generate.sh            # all cases
 screenshots/generate.sh default    # one case
 ```
 
-Each case in `screenshots/generate.sh` feeds a hand-built payload to `statusline.sh` and renders the output in the style of Claude Code in Cursor's terminal. The `everything` case runs the binary instead (built first, or set `STATUSLINE_BIN`), since only it shows the pull request.
+Each case in `screenshots/generate.sh` feeds a hand-built payload to `statusline.sh` and renders the output in the style of Claude Code in Cursor's terminal. The `everything` and `icons-worktree` cases run the binary instead (built first, or set `STATUSLINE_BIN`), since only it shows the pull request.
 
 
 ## Contributing
