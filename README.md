@@ -8,7 +8,7 @@
 
 A fast, clean and customizable statusline for [Claude Code](#claude-code), the [Codex CLI](#codex-cli) and the [Antigravity CLI](#antigravity-cli), written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, machine name, project folder, effort, and cost.
 
-<img width="685" alt="A calm session: branch, diff, model, context, throughput" src="screenshots/default.png" />
+<img width="1370" height="200" alt="image" src="https://github.com/user-attachments/assets/b83b1bce-7743-469f-b7ed-aaf1114f46a9" />
 
 ## Design principles
 
@@ -32,7 +32,7 @@ A fast, clean and customizable statusline for [Claude Code](#claude-code), the [
 | **Rate limits** | 5-hour and 7-day usage, with time to reset | Shown on first use, when on pace to hit the limit, and at 75% and above. Grey <50%, yellow 50%, orange 75%, red 90% |
 | **Prompt cache** | Claude Code cache countdown, then `cache cold` | Shown in the last 15 minutes and once cold. Yellow from 15m, orange under 10m, red under 5m, blue when cold |
 
-<img width="685" alt="Most indicators at once" src="screenshots/everything.png" />
+<img width="1860" height="236" alt="image" src="https://github.com/user-attachments/assets/28276dfb-ff54-428f-be29-b1dc00cc041e" />
 
 *Most indicators at once: commits to push and pull, context near compaction, throughput in the top tier, the session cost, the pull request's checks running, both rate limit windows on pace, and the prompt cache about to go cold.*
 
