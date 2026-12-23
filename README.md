@@ -1,6 +1,6 @@
-# claude-code-statusline
+# statusline
 
-[![Release](https://img.shields.io/github/v/release/levibe/claude-code-statusline)](https://github.com/levibe/claude-code-statusline/releases/latest)
+[![Release](https://img.shields.io/github/v/release/levibe/statusline)](https://github.com/levibe/statusline/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust binary](https://img.shields.io/badge/Binary-Rust-orange.svg)](src)
 [![POSIX shell](https://img.shields.io/badge/Shell-POSIX-green.svg)](statusline.sh)
@@ -8,7 +8,9 @@
 
 A fast, clean and customizable statusline for [Claude Code](#claude-code), the [Codex CLI](#codex-cli) and the [Antigravity CLI](#antigravity-cli), written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, machine name, project folder, effort, and cost.
 
-<img width="1370" height="200" alt="image" src="https://github.com/user-attachments/assets/b83b1bce-7743-469f-b7ed-aaf1114f46a9" />
+<img width="685" alt="Statusline under a Claude Code prompt: main branch, 121 lines added and 8 removed, Fable 5.2, context at 8%, 503 tokens per minute" src="screenshots/default.png" />
+
+*Shown with [Nerd Font icons](#icons).*
 
 ## Design principles
 
@@ -25,16 +27,11 @@ A fast, clean and customizable statusline for [Claude Code](#claude-code), the [
 | **Branch** | Current git branch, with commits to push (↑) and pull (↓) |  |
 | **Diff** | Uncommitted additions and deletions |  |
 | **Model** | Active model |  |
-| **Fast mode** | `Fast` after the model | Shown while fast mode is on |
 | **Context** | Context usage bar and percentage, where 100% is autocompact | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
 | **Throughput** | Tokens per minute | Grey <1k, yellow 1k, orange 5k, red 10k, violet 20k |
-| **Pull request** | The branch's pull request and where it stands, linked | Binary only. Shown while the branch has one. Yellow checks running or awaiting review, red failed, orange conflict or changes requested, green ready to merge, purple merged, grey draft or open |
+| **Pull request** | The branch's pull request and where it stands, linked | Shown while the branch has one. Yellow checks running or awaiting review, red failed, orange conflict or changes requested, green ready to merge, purple merged, grey draft or open |
 | **Rate limits** | 5-hour and 7-day usage, with time to reset | Shown on first use, when on pace to hit the limit, and at 75% and above. Grey <50%, yellow 50%, orange 75%, red 90% |
 | **Prompt cache** | Claude Code cache countdown, then `cache cold` | Shown in the last 15 minutes and once cold. Yellow from 15m, orange under 10m, red under 5m, blue when cold |
-
-<img width="1860" height="236" alt="image" src="https://github.com/user-attachments/assets/28276dfb-ff54-428f-be29-b1dc00cc041e" />
-
-*Most indicators at once: commits to push and pull, context near compaction, throughput in the top tier, the session cost, the pull request's checks running, both rate limit windows on pace, and the prompt cache about to go cold.*
 
 Indicators without data are hidden rather than shown empty, and any indicator can be turned off. See [Configuration](#configuration).
 
@@ -50,13 +47,19 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 | **Effort** | Reasoning effort, after the model |
 | **Cost** | Session cost in US dollars, last on line 1 |
 
+### Everything at once
+
+<img width="930" alt="Two-line statusline with every indicator. Line 1: session search-fix, host studio, project app, branch 56-search with 2 commits to push and 1 to pull, 121 lines added and 8 removed, Opus 5.6 on high effort in fast mode, context at 91%, 24,000 tokens per minute, $4.87. Line 2: pull request 57 with 3 of 5 checks done, 5-hour usage at 88%, 7-day usage at 54%, 1 minute of prompt cache left" src="screenshots/everything.png" />
+
+*Line 1: session name, host, project, branch with commits to push and pull, diff, model with effort and fast mode, context, throughput, and cost. Line 2: pull request, 5-hour and 7-day usage, and prompt cache.*
+
 
 ## Install
 
 One binary works with all three apps on macOS and Linux (ARM64 or x86-64):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/levibe/claude-code-statusline/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/levibe/statusline/main/install.sh | sh
 ```
 
 It goes in `~/.claude/statusline`, and the installer prints how to turn it on in [Claude Code](#claude-code), and in [Codex](#codex-cli) and [Antigravity](#antigravity-cli) if you have them. To put it somewhere else, change the end of the command to `| CLAUDE_STATUSLINE_INSTALL=/path/to/file sh`.
@@ -89,7 +92,7 @@ echo '{"model":{"display_name":"Fable 5.2"}}' | ~/.claude/statusline
 The POSIX script is for systems the binary doesn't support, or if you'd rather not run a binary. It needs `jq`, omits the pull request and update note, and is slower: with a 10 MB transcript, about 200 ms a redraw against 30 ms. To use it, download it and set the command above to `~/.claude/statusline.sh`.
 
 ```bash
-curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/claude-code-statusline/releases/latest/download/statusline.sh && chmod +x ~/.claude/statusline.sh
+curl -fsSL --create-dirs -o ~/.claude/statusline.sh https://github.com/levibe/statusline/releases/latest/download/statusline.sh && chmod +x ~/.claude/statusline.sh
 ```
 
 ## Codex CLI
@@ -133,7 +136,7 @@ Antigravity has no prompt cache countdown. It redraws only when something happen
 
 ## Updates
 
-Each [release](https://github.com/levibe/claude-code-statusline/releases) has the binary for every platform and the matching `statusline.sh`; see the [changelog](CHANGELOG.md) for what changed.
+Each [release](https://github.com/levibe/statusline/releases) has the binary for every platform and the matching `statusline.sh`; see the [changelog](CHANGELOG.md) for what changed.
 
 The binary checks for updates in the background at most once a day, when Claude Code or Antigravity redraws, or the installed Codex provider starts. A failed download can retry after an hour. All copies on a machine share the check, so keep one copy for all your apps. The updater verifies the release checksum before replacing the binary.
 
@@ -145,7 +148,7 @@ Claude Code and Antigravity pick up the new version on their next redraw. Restar
 The script doesn't update itself: run its download command again to get the latest release. To follow `main` instead, clone the repo and link the script into place, then `git pull` to update:
 
 ```bash
-git clone https://github.com/levibe/claude-code-statusline && ln -sf "$PWD/claude-code-statusline/statusline.sh" ~/.claude/statusline.sh
+git clone https://github.com/levibe/statusline && ln -sf "$PWD/statusline/statusline.sh" ~/.claude/statusline.sh
 ```
 
 
@@ -189,7 +192,7 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 
 ### Icons
 
-<img width="685" alt="The session, host, folder, branch, model and throughput with Nerd Font icons" src="screenshots/icons-on.png" />
+<img width="760" alt="Statusline with Nerd Font icons: an Apple logo before the host, a folder before the project, a branch, a four-pointed star before the model, and a lightning bolt before the throughput" src="screenshots/icons-on.png" />
 
 Set `CLAUDE_STATUSLINE_ICONS=nerd`, the same way as `CLAUDE_STATUSLINE_HIDE`, to draw line 1 with Nerd Font icons, including your OS's logo before the host. Rex shows them by default; `CLAUDE_STATUSLINE_ICONS=plain` turns them off.
 
@@ -288,12 +291,12 @@ screenshots/generate.sh            # all cases
 screenshots/generate.sh default    # one case
 ```
 
-Each case in `screenshots/generate.sh` feeds a hand-built payload to `statusline.sh` and renders the output in the style of Claude Code in Cursor's terminal. The `everything` case runs the binary instead (built first, or set `STATUSLINE_BIN`), since only it shows the pull request.
+Each case in `screenshots/generate.sh` feeds a hand-built payload to `statusline.sh` and renders the output in the style of Claude Code in Cursor's terminal. The `everything` and `icons-worktree` cases run the binary instead (built first, or set `STATUSLINE_BIN`), since only it shows the pull request.
 
 
 ## Contributing
 
-[Issues and feature requests](https://github.com/levibe/claude-code-statusline/issues)
+[Issues and feature requests](https://github.com/levibe/statusline/issues)
 
 
 ## License
