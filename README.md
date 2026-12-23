@@ -8,7 +8,7 @@
 
 A fast, clean and customizable statusline for [Claude Code](#claude-code), the [Codex CLI](#codex-cli) and the [Antigravity CLI](#antigravity-cli), written in Rust. It shows branch, diff, model, context, throughput, pull request, rate limits, and prompt cache, with optional session name, machine name, project folder, effort, and cost.
 
-<img width="685" alt="A calm session: branch, diff, model, context, throughput" src="screenshots/default.png" />
+<img width="685" alt="Statusline under a Claude Code prompt: main branch, 121 lines added and 8 removed, Fable 5.2, context at 8%, 503 tokens per minute" src="screenshots/default.png" />
 
 *Shown with [Nerd Font icons](#icons).*
 
@@ -49,7 +49,7 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 
 ### Everything at once
 
-<img width="930" alt="Every indicator at once, on two lines" src="screenshots/everything.png" />
+<img width="930" alt="Two-line statusline with every indicator. Line 1: session search-fix, host studio, project app, branch 56-search with 2 commits to push and 1 to pull, 121 lines added and 8 removed, Opus 5.6 on high effort in fast mode, context at 91%, 24,000 tokens per minute, $4.87. Line 2: pull request 57 with 3 of 5 checks done, 5-hour usage at 88%, 7-day usage at 54%, 1 minute of prompt cache left" src="screenshots/everything.png" />
 
 *Line 1: session name, host, project, branch with commits to push and pull, diff, model with effort and fast mode, context, throughput, and cost. Line 2: pull request, 5-hour and 7-day usage, and prompt cache.*
 
@@ -192,7 +192,7 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 
 ### Icons
 
-<img width="760" alt="The session, host, folder, branch, model and throughput with Nerd Font icons" src="screenshots/icons-on.png" />
+<img width="760" alt="Statusline with Nerd Font icons: an Apple logo before the host, a folder before the project, a branch, a four-pointed star before the model, and a lightning bolt before the throughput" src="screenshots/icons-on.png" />
 
 Set `CLAUDE_STATUSLINE_ICONS=nerd`, the same way as `CLAUDE_STATUSLINE_HIDE`, to draw line 1 with Nerd Font icons, including your OS's logo before the host. Rex shows them by default; `CLAUDE_STATUSLINE_ICONS=plain` turns them off.
 
