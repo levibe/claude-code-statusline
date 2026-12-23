@@ -13,6 +13,12 @@ setup() {
   cat > "$bin/curl" <<'SH'
 #!/bin/sh
 set -eu
+# The last argument is the URL: only the latest release's own files
+for url; do :; done
+case "$url" in
+  https://github.com/levibe/statusline/releases/latest/download/claude-code-statusline-*) ;;
+  *) echo "unexpected URL: $url" >&2; exit 1 ;;
+esac
 case "$2" in
   -o) cp "$ASSET" "$3" ;;
   *.sha256)

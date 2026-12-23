@@ -230,7 +230,7 @@ nerd_font() {
   font="$tmp/nerd/SymbolsNerdFontMono-Regular.ttf"
   if [ ! -s "$font" ]; then
     mkdir -p "$tmp/nerd"
-    curl -fsSL -o "$tmp/nerd/symbols.zip" https://github.com/ryanoasis/nerd-fonts/releases/latest/download/NerdFontsSymbolsOnly.zip
+    curl -fsSL --max-time 60 -o "$tmp/nerd/symbols.zip" https://github.com/ryanoasis/nerd-fonts/releases/latest/download/NerdFontsSymbolsOnly.zip
     unzip -q -o "$tmp/nerd/symbols.zip" SymbolsNerdFontMono-Regular.ttf -d "$tmp/nerd"
   fi
   printf '%s' "$font"
@@ -327,7 +327,7 @@ run_case() {
       render everything "$repo"
       # The seeded cache is the binary's private format; if it no longer
       # matches, the pull request drops out of the picture without an error
-      case $ansi in *"#57 "*) ;; *) echo "everything.png has no pull request; update seed_pr" >&2; exit 1 ;; esac
+      case $ansi in *"#57 checks running 3/5"*) ;; *) echo "everything.png has no pull request; update seed_pr" >&2; exit 1 ;; esac
       git_q -C "$repo" branch -q --unset-upstream
       git_q -C "$repo" reset -q --soft HEAD~2
       git_q -C "$repo" checkout -q main
@@ -344,7 +344,7 @@ run_case() {
       BIN=$tmp/statusline
       seed_pr "$wt" 32-cache-countdown 33 ready
       render icons-worktree "$wt"
-      case $ansi in *"#33 "*) ;; *) echo "icons-worktree.png has no pull request; update seed_pr" >&2; exit 1 ;; esac ;;
+      case $ansi in *"#33 ready to merge"*) ;; *) echo "icons-worktree.png has no pull request; update seed_pr" >&2; exit 1 ;; esac ;;
     *) echo "unknown case: $1" >&2; exit 1 ;;
   esac
 }
