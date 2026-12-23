@@ -26,6 +26,9 @@ struct Payload {
     used: i64,
     /// Validated model name, or "unknown".
     model: String,
+    /// Reasoning effort, such as "high"; None when the model has no levels.
+    effort: Option<String>,
+    fast: bool,
     duration_ms: i64,
     /// Session cost in US cents, rounded; 0 when missing, not a positive
     /// number, under half a cent, or a billion dollars or more.
@@ -61,6 +64,11 @@ impl Payload {
             transcript_path: text(at(&["transcript_path"])),
             used: floor(at(&["context_window", "used_percentage"])),
             model,
+            effort: at(&["effort", "level"])
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_lowercase()))
+                .map(str::to_owned),
+            fast: at(&["fast_mode"]) == Some(&Value::Bool(true)),
             duration_ms: floor(at(&["cost", "total_duration_ms"])),
             // Rounded to the cent, as statusline.sh rounds it in jq: floor
             // alone would show 0.29 (28.999… cents in binary) as $0.28
@@ -175,6 +183,8 @@ fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot 
             .flatten(),
         host: settings.opted_in("host").then(host::name).flatten(),
         model: Some(model),
+        effort: p.effort,
+        speed: p.fast.then_some("fast"),
         context: Some(p.used),
         tpm,
         cost_cents: p.cost_cents,

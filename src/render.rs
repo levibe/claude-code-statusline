@@ -342,20 +342,30 @@ fn diff(d: &Diff) -> Option<Field> {
     (!field.spans.is_empty()).then_some(field)
 }
 
-/// The model, then its effort level and fast mode: gpt-5.5 high fast. The
+/// The model, then its effort level and fast mode: gpt-5.5 High Fast. The
 /// level is dim, so it doesn't read as part of the name.
 fn model(g: &Glyphs, status: &StatusSnapshot) -> Option<Field> {
     let name = status.model.as_ref();
     let parts = [
         name.map(|name| (LIGHT, format!("{}{name}", g.model))),
-        status.effort.clone().map(|level| (DIM, level)),
-        status.speed.map(|speed| (CYAN, speed.to_owned())),
+        status
+            .effort
+            .as_deref()
+            .map(|level| (DIM, capitalize(level))),
+        status.speed.map(|speed| (CYAN, capitalize(speed))),
     ];
     let mut field = Field::default();
     for (color, text) in parts.into_iter().flatten() {
         field.append(color, text);
     }
     (!field.spans.is_empty()).then_some(field)
+}
+
+fn capitalize(word: &str) -> String {
+    let mut chars = word.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
 }
 
 /// A 5-character bar in 4 shades (░▒▓█), 20 visual steps.
@@ -527,8 +537,8 @@ mod tests {
             ..StatusSnapshot::default()
         };
         let mut field = Field::colored(LIGHT, "✦ gpt");
-        field.append(DIM, "high");
-        field.append(CYAN, "fast");
+        field.append(DIM, "High");
+        field.append(CYAN, "Fast");
         assert_eq!(model(&PLAIN, &status), Some(field));
     }
 

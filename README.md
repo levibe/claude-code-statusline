@@ -25,6 +25,7 @@ A fast, clean and customizable statusline for [Claude Code](#claude-code) and th
 | **Branch** | Current git branch, with commits to push (↑) and pull (↓) |  |
 | **Diff** | Uncommitted additions and deletions |  |
 | **Model** | Active model |  |
+| **Fast mode** | `Fast` after the model | Shown while fast mode is on |
 | **Context** | Context usage bar and percentage. In Claude Code, 100% is autocompact | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
 | **Throughput** | Tokens per minute | Grey <1k, yellow 1k, orange 5k, red 10k, violet 20k |
 | **Pull request** | The branch's pull request and where it stands, linked | Binary only. Shown while the branch has one. Yellow checks running or awaiting review, red failed, orange conflict or changes requested, green ready to merge, purple merged, grey draft or open |
@@ -46,7 +47,7 @@ Turn these on with `CLAUDE_STATUSLINE_SHOW` (see [Configuration](#configuration)
 | **Session name** | Session or thread name, first on line 1 |
 | **Host** | This machine's name, after the session name |
 | **Project** | Project folder name, after the host |
-| **Effort** | Reasoning effort and Fast mode, after the model (Codex only) |
+| **Effort** | Reasoning effort, after the model |
 | **Cost** | Session cost in US dollars, last on line 1 |
 
 
@@ -117,7 +118,7 @@ Codex has no prompt cache countdown. Nerd Font icons are off by default, even in
 
 Each [release](https://github.com/levibe/claude-code-statusline/releases) has the binary for every platform and the matching `statusline.sh`; see the [changelog](CHANGELOG.md) for what changed.
 
-The binary checks for updates in the background at most once a day, when Claude Code redraws or the installed Codex provider starts. A failed download can retry after an hour. Both apps share the check when they use the same file. The updater verifies the release checksum before replacing the binary.
+The binary checks for updates in the background at most once a day, when Claude Code redraws or the installed Codex provider starts. A failed download can retry after an hour. All copies on a machine share the check, so keep one copy for both apps. The updater verifies the release checksum before replacing the binary.
 
 Claude Code picks up the new version on its next redraw. Restart Codex to load it. For 15 minutes after installation or an update, a green `✔ statusline` shows the version. `CLAUDE_STATUSLINE_HIDE` doesn't hide it.
 
@@ -150,6 +151,7 @@ Or add it to the `env` block in the same file, which the statusline inherits:
 | `branch` | Branch name, worktree marker, and commits to push and pull |
 | `diff` | Uncommitted additions and deletions |
 | `model` | Model name |
+| `fast` | Fast mode |
 | `context` | Context usage bar and percentage |
 | `tpm` | Throughput (tokens per minute) |
 | `pr` | Pull request |
@@ -165,7 +167,7 @@ Some indicators are off until you ask for them. Turn them on with `CLAUDE_STATUS
 | `session` | Session or thread name, first on line 1. In Claude Code, read from its undocumented session files |
 | `host` | This machine's name, after the session name: its computer name on macOS, its pretty hostname on Linux if set, else its hostname. Set `CLAUDE_STATUSLINE_HOST` to show a name of your own, such as `studio` |
 | `dir` | Folder Claude Code or Codex started in (`~/` at home). If it started in a worktree, the main checkout's folder. After the host |
-| `effort` | Reasoning effort after the model, then `fast` in Fast mode. Codex only |
+| `effort` | Reasoning effort, after the model |
 | `cost` | Session cost, last on line 1. In Claude Code, its estimate at API prices, not what a subscription bills. In Codex, only on some business and enterprise plans |
 
 ### Icons
@@ -204,7 +206,7 @@ To work on it, you also need the tools in [Development](#development).
 - Counts untracked lines up to 10k, then shows the total as a floor (`+10k+`), so huge untracked files don't slow it down
 - In Claude Code, throughput counts new conversation tokens and model output over the last 5 minutes, including subagents. Reading or caching existing context again adds nothing
 - In Codex, throughput counts uncached input and output over up to 5 minutes, starting with the first reading for each thread. A cache miss can count old context again
-- Codex refreshes Git in the background every 5 seconds while the footer is active. Git details appear after the first scan
+- In Codex, refreshes Git in the background every 5 seconds while Codex works, and every 30 while it waits for you. Git details appear after the first scan
 - Shows short SHA on detached HEAD; falls back to symbolic ref in empty repos
 - Counts commits to push and pull against the branch's upstream as of the last fetch; it never fetches, so `↓` updates when you or your editor do
 - Marks a linked git worktree with a distinct icon and color, separating it from the main checkout. When the worktree's folder name differs from its branch, both are shown, each shortened in the middle past 19 columns (characters in the script). Flattened slashes, Claude Code's own `worktree-<name>` branch prefix, and a repo-name folder prefix don't count as a difference
@@ -245,7 +247,14 @@ To try a local build in Codex, run `cargo build --release`, then register it and
 codex mcp add statusline-dev -- "$PWD/target/release/claude-code-statusline" --codex
 ```
 
-Choose **statusline-dev** in `/statusline` and put its options under `[mcp_servers.statusline-dev.env]`. Rebuild and restart Codex to pick up changes. Without `--auto-update`, a local build stays as it is. Debug builds skip automatic updates. When testing a release build with Claude Code, set `CLAUDE_STATUSLINE_NO_UPDATE=1`.
+Both copies are called **claude-code-statusline** in `/statusline`. To be sure of the local one, choose it in `~/.codex/config.toml`, and put its options under `[mcp_servers.statusline-dev.env]`:
+
+```toml
+[tui]
+status_line_provider = { server = "statusline-dev", tool = "statusline" }
+```
+
+Rebuild and restart Codex to pick up changes. Without `--auto-update`, a local build stays as it is. Debug builds skip automatic updates. When testing a release build with Claude Code, set `CLAUDE_STATUSLINE_NO_UPDATE=1`.
 
 A release needs `version` in `Cargo.toml` to match its tag; publishing it runs `.github/workflows/release.yml`, which attaches a binary and `.sha256` per platform, plus `statusline.sh` and its `.sha256`.
 
