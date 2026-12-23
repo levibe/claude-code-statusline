@@ -73,6 +73,13 @@ SH
   [ "$status" -eq 0 ]
   [[ "$output" != *Antigravity* ]] || false
 
+  # Installed but never opened
+  printf '#!/bin/sh\n' > "$bin/agy"
+  chmod +x "$bin/agy"
+  run sh "$installer"
+  [[ "$output" == *Antigravity* ]] || false
+  rm "$bin/agy"
+
   export CLAUDE_STATUSLINE_INSTALL="$HOME/our team's statusline"
   local settings="$HOME/.gemini/antigravity-cli/settings.json" command
   mkdir -p "$(dirname "$settings")"
