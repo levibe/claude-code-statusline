@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::input::{cost_cents, is_digits, parse_digits};
 use crate::limits::RateWindow;
 use crate::status::{PromptCache, Repo, StatusSnapshot};
-use crate::{Settings, ansi, host, pr, render, session, tpm};
+use crate::{Settings, ansi, context, host, pr, render, session, tpm};
 
 struct Payload {
     cwd: String,
@@ -24,6 +24,8 @@ struct Payload {
     /// Context usage percentage as Claude Code sends it, measured against the
     /// autocompact window.
     used: i64,
+    /// Tokens in the context, which `used` is a percentage of a window of.
+    used_tokens: i64,
     /// Validated model name, or "unknown".
     model: String,
     /// Reasoning effort, such as "high"; None when the model has no levels.
@@ -63,6 +65,7 @@ impl Payload {
             session_id: text(at(&["session_id"])),
             transcript_path: text(at(&["transcript_path"])),
             used: floor(at(&["context_window", "used_percentage"])),
+            used_tokens: floor(at(&["context_window", "total_input_tokens"])),
             model,
             effort: at(&["effort", "level"])
                 .and_then(Value::as_str)
@@ -185,7 +188,8 @@ fn snapshot(p: Payload, settings: &Settings, now: SystemTime) -> StatusSnapshot 
         model: Some(model),
         effort: p.effort,
         speed: p.fast.then_some("fast"),
-        context: Some(p.used),
+        context: (!settings.hide.has("context"))
+            .then(|| context::claude(p.used.clamp(0, 100), p.used_tokens, start)),
         tpm,
         cost_cents: p.cost_cents,
         cache: p.cache_expires.map(|expires| PromptCache {

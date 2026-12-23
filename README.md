@@ -26,7 +26,7 @@ A fast, clean and customizable statusline for [Claude Code](#claude-code) and th
 | **Diff** | Uncommitted additions and deletions |  |
 | **Model** | Active model |  |
 | **Fast mode** | `Fast` after the model | Shown while fast mode is on |
-| **Context** | Context usage bar and percentage. In Claude Code, 100% is autocompact | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
+| **Context** | Context usage bar and percentage, where 100% is autocompact | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
 | **Throughput** | Tokens per minute | Grey <1k, yellow 1k, orange 5k, red 10k, violet 20k |
 | **Pull request** | The branch's pull request and where it stands, linked | Binary only. Shown while the branch has one. Yellow checks running or awaiting review, red failed, orange conflict or changes requested, green ready to merge, purple merged, grey draft or open |
 | **Rate limits** | 5-hour and 7-day usage, with time to reset | Shown on first use, when on pace to hit the limit, and at 75% and above. Grey <50%, yellow 50%, orange 75%, red 90% |
@@ -191,7 +191,7 @@ To run it:
 
 - `git`: branch and diff information
 - [`jq`](https://jqlang.github.io/jq/): running the shell script
-- Claude Code 2.1.251 or later for the prompt cache countdown
+- Claude Code 2.1.251 or later for the prompt cache countdown, and 2.1.336 or later for context measured against autocompact
 - Codex CLI 0.176 or later, if you use it with Codex
 - [`gh`](https://cli.github.com), signed in, for the pull request
 
@@ -202,6 +202,8 @@ To work on it, you also need the tools in [Development](#development).
 
 ## How it works
 
+- In Claude Code, 100% context is where it autocompacts, about 33k tokens before its autocompact window fills. With autocompact off in your user or project settings, it's the full context window. `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, which compacts earlier, isn't counted
+- In Codex, 100% context is 90% of the model's window, where it compacts, or `model_auto_compact_token_limit` in `~/.codex/config.toml` if that's lower. Limits set anywhere else, such as a profile, aren't counted. If you moved that folder with `CODEX_HOME`, set it in the server's `env` too
 - Tracks text diffs, untracked files, and binary file changes (binary files count as +1 added or -1 removed)
 - Counts untracked lines up to 10k, then shows the total as a floor (`+10k+`), so huge untracked files don't slow it down
 - In Claude Code, throughput counts new conversation tokens and model output over the last 5 minutes, including subagents. Reading or caching existing context again adds nothing

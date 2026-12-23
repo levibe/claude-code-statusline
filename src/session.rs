@@ -146,6 +146,18 @@ impl UsageState {
     }
 }
 
+/// Claude Code's config directory, `${CLAUDE_CONFIG_DIR:-~/.claude}`.
+pub fn config_dir() -> Option<PathBuf> {
+    env::var_os("CLAUDE_CONFIG_DIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            env::var_os("HOME")
+                .filter(|v| !v.is_empty())
+                .map(|h| Path::new(&h).join(".claude"))
+        })
+}
+
 /// The session's name from Claude Code's session registry, one
 /// `<pid>.json` per process in `${CLAUDE_CONFIG_DIR:-~/.claude}/sessions`.
 /// The statusline payload only carries a name the user set or the AI
@@ -159,15 +171,7 @@ pub fn name(session_id: &str) -> Option<String> {
     if session_id.is_empty() {
         return None;
     }
-    let config = env::var_os("CLAUDE_CONFIG_DIR")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| {
-            env::var_os("HOME")
-                .filter(|v| !v.is_empty())
-                .map(|h| Path::new(&h).join(".claude"))
-        })?;
-    let mut paths: Vec<PathBuf> = fs::read_dir(config.join("sessions"))
+    let mut paths: Vec<PathBuf> = fs::read_dir(config_dir()?.join("sessions"))
         .ok()?
         .flatten()
         .map(|e| e.path())

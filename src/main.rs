@@ -12,6 +12,7 @@
 mod ansi;
 mod claude;
 mod codex;
+mod context;
 mod git;
 mod host;
 mod input;

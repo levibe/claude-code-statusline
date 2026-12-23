@@ -8,6 +8,7 @@ SCRIPT="$BATS_TEST_DIRNAME/../statusline.sh"
 # The suite sets these per test; a value from the developer's own shell (or a
 # Claude Code session's env block) would change every expected output
 unset CLAUDE_STATUSLINE_HIDE CLAUDE_STATUSLINE_ICONS COLORTERM TERM_PROGRAM
+unset DISABLE_AUTO_COMPACT DISABLE_COMPACT
 
 # The binary looks up the branch's pull request with gh in the background:
 # give it a fake gh (test/fake-gh/gh), never the real one
@@ -38,6 +39,7 @@ setup() {
 # A test file with its own setup() calls this first
 common_setup() {
   export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/config"
+  export CODEX_HOME="$BATS_TEST_TMPDIR/codex"
   # The binary's caches (the PR lookups) start empty each test
   export XDG_CACHE_HOME="$BATS_TEST_TMPDIR/cache"
   unset CLAUDE_STATUSLINE_SHOW
