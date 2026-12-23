@@ -25,7 +25,6 @@ A fast, clean and customizable statusline for [Claude Code](#claude-code), the [
 | **Branch** | Current git branch, with commits to push (↑) and pull (↓) |  |
 | **Diff** | Uncommitted additions and deletions |  |
 | **Model** | Active model |  |
-| **Fast mode** | `Fast` after the model | Shown while fast mode is on |
 | **Context** | Context usage bar and percentage, where 100% is autocompact | Grey <35%, yellow-green 35%, yellow 50%, orange 75%, red 90% |
 | **Throughput** | Tokens per minute | Grey <1k, yellow 1k, orange 5k, red 10k, violet 20k |
 | **Pull request** | The branch's pull request and where it stands, linked | Binary only. Shown while the branch has one. Yellow checks running or awaiting review, red failed, orange conflict or changes requested, green ready to merge, purple merged, grey draft or open |
